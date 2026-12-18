@@ -17,6 +17,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
 import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
@@ -111,5 +113,17 @@ public class RegistroTrabalhoControllerTest {
                 .andExpect(jsonPath("$[0].horasCumpridas").value(2.5));
     }
 
-}
+    @ParameterizedTest(name = "horario \"{0}\" e recusado")
+    @ValueSource(strings = {"8h", "25:00", "08:60", "oito horas"})
+    @DisplayName("Horario mal formatado e recusado na entrada em vez de virar 0 hora")
+    void deveRecusarHorarioMalFormatado(String horario) throws Exception {
+        String corpo = "{\"penaId\":1,\"dataTrabalho\":\"2026-12-01\",\"horarioInicio\":\"" + horario
+                + "\",\"horarioSaida\":\"17:00\"}";
 
+        mockMvc.perform(post("/registros-trabalho")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(corpo))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errors[0].field").value("horarioInicio"));
+    }
+}

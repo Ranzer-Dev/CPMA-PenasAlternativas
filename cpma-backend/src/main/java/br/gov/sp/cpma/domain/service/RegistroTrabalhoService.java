@@ -10,6 +10,7 @@ import br.gov.sp.cpma.domain.entity.RegistroDeTrabalho;
 import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.repository.RegistroDeTrabalhoRepository;
+import br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -101,15 +102,12 @@ public class RegistroTrabalhoService {
         return new ResumoCumprimentoResponse(pena.getIdPena(), usuarioId, usuarioNome, pena.getHorasTotais(), horasCumpridas);
     }
 
+    // Os horarios ja chegam validados pelo CadastroRegistroTrabalhoRequest (formato HH:mm).
     private Double calcularHorasPelosHorarios(String inicio, String almoco, String volta, String saida) {
-        try {
-            LocalTime tInicio = (inicio != null && !inicio.isBlank()) ? LocalTime.parse(inicio.trim()) : null;
-            LocalTime tAlmoco = (almoco != null && !almoco.isBlank()) ? LocalTime.parse(almoco.trim()) : null;
-            LocalTime tVolta = (volta != null && !volta.isBlank()) ? LocalTime.parse(volta.trim()) : null;
-            LocalTime tSaida = (saida != null && !saida.isBlank()) ? LocalTime.parse(saida.trim()) : null;
-            return br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal.calcularHorasPorTurnos(tInicio, tAlmoco, tVolta, tSaida);
-        } catch (Exception ex) {
-            return 0.0;
-        }
+        return CalculadoraExecucaoPenal.calcularHorasPorTurnos(horario(inicio), horario(almoco), horario(volta), horario(saida));
+    }
+
+    private static LocalTime horario(String valor) {
+        return valor == null || valor.isBlank() ? null : LocalTime.parse(valor.trim());
     }
 }

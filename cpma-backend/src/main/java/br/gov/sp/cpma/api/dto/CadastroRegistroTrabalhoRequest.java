@@ -1,9 +1,14 @@
 package br.gov.sp.cpma.api.dto;
 
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
 
 public class CadastroRegistroTrabalhoRequest {
+
+    /** Horario HH:mm (ou HH:mm:ss), 00:00 a 23:59. Vazio equivale a nao informado. */
+    public static final String FORMATO_HORARIO = "^$|^([01]\\d|2[0-3]):[0-5]\\d(:[0-5]\\d)?$";
+    private static final String MENSAGEM_HORARIO = "Horario invalido: use HH:mm entre 00:00 e 23:59";
 
     @NotNull(message = "ID da pena e obrigatorio")
     private Long penaId;
@@ -15,9 +20,13 @@ public class CadastroRegistroTrabalhoRequest {
 
     private Double horasCumpridas;
     private String atividades;
+    @Pattern(regexp = FORMATO_HORARIO, message = MENSAGEM_HORARIO)
     private String horarioInicio;
+    @Pattern(regexp = FORMATO_HORARIO, message = MENSAGEM_HORARIO)
     private String horarioAlmoco;
+    @Pattern(regexp = FORMATO_HORARIO, message = MENSAGEM_HORARIO)
     private String horarioVolta;
+    @Pattern(regexp = FORMATO_HORARIO, message = MENSAGEM_HORARIO)
     private String horarioSaida;
 
     public Long getPenaId() { return penaId; }
