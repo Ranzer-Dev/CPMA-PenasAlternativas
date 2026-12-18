@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import contrato from '../../../contracts/prontuario-apenado.json';
+import contrato from '@contracts/prontuario-apenado.json';
 import { ProntuarioApenado } from '../types';
 import { TotemKioskView } from './TotemKioskView';
 import { totemApi } from '../services/totemApi';

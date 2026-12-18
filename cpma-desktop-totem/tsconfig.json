@@ -10,7 +10,8 @@
     "isolatedModules": true,
     "noEmit": true,
     "jsx": "react-jsx",
-    "strict": false
+    "strict": false,
+    "paths": { "@contracts/*": ["../contracts/*"] }
   },
   "include": ["src-web"]
 }

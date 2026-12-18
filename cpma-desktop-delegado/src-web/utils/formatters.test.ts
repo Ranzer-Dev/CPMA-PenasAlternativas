@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import horasTurnos from '../../../contracts/horas-turnos.json';
-import cpfCasos from '../../../contracts/cpf-casos.json';
+import horasTurnos from '@contracts/horas-turnos.json';
+import cpfCasos from '@contracts/cpf-casos.json';
 import {
   calcularHorasTrabalhadas,
   formatarCEP,

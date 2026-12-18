@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import prontuario from '../../../contracts/prontuario-apenado.json';
+import prontuario from '@contracts/prontuario-apenado.json';
 import { getTotemApiBaseUrl, normalizarFotoBase64, saveTotemConfig, totemApi, TotemApiError } from './totemApi';
 
 const BASE = 'http://127.0.0.1:8080/api/v1';

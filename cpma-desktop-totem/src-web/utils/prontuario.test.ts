@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import contrato from '../../../contracts/prontuario-apenado.json';
+import contrato from '@contracts/prontuario-apenado.json';
 import { PenaResponse, RegistroTrabalhoResponse, ResumoCumprimentoResponse } from '../types';
 import { fimDoDia, formatarDataBr, horasDaPena, inicioDoDia, mascararCpf, nomeDaInstituicao } from './prontuario';
 
