@@ -1,0 +1,15 @@
+{
+  "descricao": "Contrato de POST /compare entre o backend (BiometriaClientService) e o cpma-facial-service. O backend envia o pedido e le so match e confidence da resposta.",
+  "pedido": {
+    "imageA": "<captura do totem em base64>",
+    "imageB": "<foto cadastrada em base64>",
+    "threshold": 0.65
+  },
+  "resposta": {
+    "match": true,
+    "confidence": 0.9132,
+    "threshold": 0.65,
+    "isLive": true,
+    "spoofReason": "VIVACIDADE_CONFIRMADA"
+  }
+}
