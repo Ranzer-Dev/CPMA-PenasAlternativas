@@ -44,6 +44,10 @@ describe('mascaras', () => {
     ['1532221', '(15) 3222-1'], ['1532221234', '(15) 3222-1234'], ['15991234567', '(15) 99123-4567'],
   ])('telefone %s -> %s', (entrada, saida) => expect(formatarTelefone(entrada)).toBe(saida));
 
+  it('telefone so com letras fica vazio (antes mostrava "(")', () => {
+    expect(formatarTelefone('abc')).toBe('');
+  });
+
   it.each([['', ''], ['18110', '18110'], ['181100', '18110-0'], ['18110000999', '18110-000']])(
     'CEP %s -> %s', (entrada, saida) => expect(formatarCEP(entrada)).toBe(saida));
 

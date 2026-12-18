@@ -160,4 +160,14 @@ describe('URL do backend', () => {
     expect(await modulo.initApiBaseUrl()).toBe('http://192.168.0.10:8080/api/v1');
     delete window.electronAPI;
   });
+
+  it('Electron sem URL ou com erro cai na URL padrao', async () => {
+    vi.resetModules();
+    window.electronAPI = { getApiBaseUrl: async () => { throw new Error('ipc'); } };
+    expect(await (await import('./api')).initApiBaseUrl()).toBe(BASE);
+    vi.resetModules();
+    window.electronAPI = { getApiBaseUrl: async () => '  ' };
+    expect(await (await import('./api')).initApiBaseUrl()).toBe(BASE);
+    delete window.electronAPI;
+  });
 });

@@ -67,16 +67,10 @@ export function getApiBaseUrlSync(): string {
 }
 
 export async function initApiBaseUrl(): Promise<string> {
-  try {
-    if (window.electronAPI?.getApiBaseUrl) {
-      const electronUrl = await window.electronAPI.getApiBaseUrl();
-      if (electronUrl && electronUrl.trim()) {
-        cachedBaseUrl = electronUrl.trim().replace(/\/+$/, '');
-        return cachedBaseUrl;
-      }
-    }
-  } catch {
-    // fallback para URL padrão local
+  const doElectron = await window.electronAPI?.getApiBaseUrl?.().catch(() => undefined);
+  if (doElectron?.trim()) {
+    cachedBaseUrl = doElectron.trim().replace(/\/+$/, '');
+    return cachedBaseUrl;
   }
   return getApiBaseUrlSync();
 }
@@ -142,114 +136,110 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
 }
 
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
-  const baseUrl = getApiBaseUrlSync();
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
-  const url = `${baseUrl}${cleanPath}`;
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 15000);
+  try {
+    const response = await fetch(`${getApiBaseUrlSync()}${cleanPath}`, {
+      ...options,
+      headers: montarCabecalhos(cleanPath, options),
+      body: serializarCorpo(options.body),
+      signal: controller.signal,
+    });
+    if (response.status === 204) {
+      return undefined as T;
+    }
+    const data = await lerCorpo(response);
+    if (!response.ok) {
+      throw erroDaResposta(response.status, data, cleanPath, options);
+    }
+    return data as T;
+  } catch (err: any) {
+    throw err instanceof ApiError ? err : erroDeConexao(err);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
+function montarCabecalhos(cleanPath: string, options: RequestOptions): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     ...(options.headers as Record<string, string> | undefined),
   };
-
   if (options.body !== undefined && !(options.body instanceof FormData)) {
     headers['Content-Type'] = 'application/json';
   }
-
   const token = obterTokenJwt();
   if (token && !headers['Authorization']) {
     headers['Authorization'] = `Bearer ${token}`;
   }
-
   if (cleanPath.startsWith('/totem') && !headers['X-Totem-Terminal-Key']) {
     headers['X-Totem-Terminal-Key'] = TOTEM_TERMINAL_KEY;
   }
+  return headers;
+}
 
-  const controller = new AbortController();
-  const timeout = options.timeoutMs ?? 15000;
-  const timer = setTimeout(() => controller.abort(), timeout);
+function serializarCorpo(body: unknown): BodyInit | undefined {
+  if (body === undefined) return undefined;
+  return body instanceof FormData ? body : JSON.stringify(body);
+}
 
-  try {
-    const response = await fetch(url, {
-      ...options,
-      headers,
-      body:
-        options.body === undefined
-          ? undefined
-          : options.body instanceof FormData
-          ? options.body
-          : JSON.stringify(options.body),
-      signal: controller.signal,
-    });
-
-    clearTimeout(timer);
-
-    if (response.status === 204) {
-      return undefined as T;
-    }
-
-    const contentType = response.headers.get('content-type') || '';
-    let data: any = null;
-    if (contentType.includes('application/json')) {
-      data = await response.json().catch(() => null);
-    } else {
-      const text = await response.text().catch(() => '');
-      try {
-        data = text ? JSON.parse(text) : null;
-      } catch {
-        data = { message: text };
-      }
-    }
-
-    if (!response.ok) {
-      const fieldErrors: Record<string, string> = {};
-      if (Array.isArray(data?.errors)) {
-        for (const item of data.errors as FieldValidationError[]) {
-          if (item?.field && item?.message) {
-            fieldErrors[item.field] = item.message;
-          }
-        }
-      }
-
-      const rawMessage =
-        data?.message ||
-        data?.mensagem ||
-        data?.error ||
-        `Erro HTTP ${response.status} ao comunicar com o servidor.`;
-      const code = data?.code || (response.status === 401 ? 'UNAUTHORIZED' : 'API_ERROR');
-
-      if (
-        response.status === 401 &&
-        !options.skipAuthRedirect &&
-        !cleanPath.startsWith('/auth/')
-      ) {
-        limparSessaoAdmin();
-        if (unauthorizedHandler) {
-          unauthorizedHandler();
-        }
-      }
-
-      throw new ApiError(rawMessage, response.status, code, fieldErrors);
-    }
-
-    return data as T;
-  } catch (err: any) {
-    clearTimeout(timer);
-    if (err instanceof ApiError) {
-      throw err;
-    }
-    if (err?.name === 'AbortError') {
-      throw new ApiError(
-        'Tempo limite esgotado ao conectar ao servidor backend (porta 8080).',
-        0,
-        'TIMEOUT_ERROR'
-      );
-    }
-    throw new ApiError(
-      'Servidor backend (127.0.0.1:8080) indisponível. Verifique se a API Spring Boot está em execução.',
-      0,
-      'NETWORK_ERROR'
-    );
+/** JSON quando o servidor diz que e JSON; senao tenta ler o texto como JSON, ou guarda o texto em message. */
+async function lerCorpo(response: Response): Promise<any> {
+  if ((response.headers.get('content-type') || '').includes('application/json')) {
+    return response.json().catch(() => null);
   }
+  const text = await response.text().catch(() => '');
+  if (!text) return null;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return { message: text };
+  }
+}
+
+/** Erro no formato StandardApiError do backend. 401 fora de /auth/ encerra a sessao. */
+function erroDaResposta(status: number, data: any, cleanPath: string, options: RequestOptions): ApiError {
+  if (status === 401 && !options.skipAuthRedirect && !cleanPath.startsWith('/auth/')) {
+    encerrarSessao();
+  }
+  const corpo = data ?? {};
+  return new ApiError(mensagemDoErro(status, corpo), status, codigoDoErro(status, corpo), errosPorCampo(corpo.errors));
+}
+
+function encerrarSessao(): void {
+  limparSessaoAdmin();
+  unauthorizedHandler?.();
+}
+
+function mensagemDoErro(status: number, corpo: any): string {
+  return corpo.message || corpo.mensagem || corpo.error || `Erro HTTP ${status} ao comunicar com o servidor.`;
+}
+
+function codigoDoErro(status: number, corpo: any): string {
+  return corpo.code || (status === 401 ? 'UNAUTHORIZED' : 'API_ERROR');
+}
+
+function errosPorCampo(errors: unknown): Record<string, string> {
+  const campos: Record<string, string> = {};
+  if (!Array.isArray(errors)) return campos;
+  for (const item of errors as FieldValidationError[]) {
+    if (item?.field && item?.message) {
+      campos[item.field] = item.message;
+    }
+  }
+  return campos;
+}
+
+function erroDeConexao(err: any): ApiError {
+  if (err?.name === 'AbortError') {
+    return new ApiError('Tempo limite esgotado ao conectar ao servidor backend (porta 8080).', 0, 'TIMEOUT_ERROR');
+  }
+  return new ApiError(
+    'Servidor backend (127.0.0.1:8080) indisponível. Verifique se a API Spring Boot está em execução.',
+    0,
+    'NETWORK_ERROR',
+  );
 }
 
 export const api = {

@@ -3,14 +3,24 @@
  * Matching Java classes ValidadorCPF, FormatacaoUtils, CodigoPenaUtil, and HashUtil.
  */
 
-// Format CPF with 000.000.000-00 mask
+/**
+ * Mascara progressiva: cada 0 do padrao recebe um digito e os outros caracteres aparecem
+ * so antes de um digito (a mascara acompanha a digitacao, sem separador sobrando no fim).
+ */
+export function aplicarMascara(texto: string, padrao: string): string {
+  const digits = (texto || '').replace(/\D/g, '');
+  let saida = '';
+  let i = 0;
+  for (const c of padrao) {
+    if (i >= digits.length) break;
+    saida += c === '0' ? digits[i++] : c;
+  }
+  return saida;
+}
+
+// CPF 000.000.000-00
 export function formatarCPF(cpf: string): string {
-  if (!cpf) return '';
-  const digits = cpf.replace(/\D/g, '').slice(0, 11);
-  if (digits.length <= 3) return digits;
-  if (digits.length <= 6) return `${digits.slice(0, 3)}.${digits.slice(3)}`;
-  if (digits.length <= 9) return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6)}`;
-  return `${digits.slice(0, 3)}.${digits.slice(3, 6)}.${digits.slice(6, 9)}-${digits.slice(9, 11)}`;
+  return aplicarMascara(cpf, '000.000.000-00');
 }
 
 // Clean CPF leaving only numbers
@@ -21,44 +31,29 @@ export function limparCPF(cpf: string): string {
 // Validates CPF using official check digits algorithm (matching ValidadorCPF.java)
 export function validarCPF(cpf: string): boolean {
   const digits = limparCPF(cpf);
-  if (digits.length !== 11) return false;
-  if (/^(\d)\1{10}$/.test(digits)) return false; // Repeated digits like 111.111.111-11
-
-  // 1st digit verification
-  let sum = 0;
-  for (let i = 0; i < 9; i++) {
-    sum += parseInt(digits.charAt(i), 10) * (10 - i);
-  }
-  let rev = 11 - (sum % 11);
-  if (rev === 10 || rev === 11) rev = 0;
-  if (rev !== parseInt(digits.charAt(9), 10)) return false;
-
-  // 2nd digit verification
-  sum = 0;
-  for (let i = 0; i < 10; i++) {
-    sum += parseInt(digits.charAt(i), 10) * (11 - i);
-  }
-  rev = 11 - (sum % 11);
-  if (rev === 10 || rev === 11) rev = 0;
-  return rev === parseInt(digits.charAt(10), 10);
+  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false; // ex.: 111.111.111-11
+  return digitoVerificador(digits, 9) === Number(digits[9]) && digitoVerificador(digits, 10) === Number(digits[10]);
 }
 
-// Format Phone (00) 00000-0000
+/** Digito verificador calculado sobre os `quantos` primeiros digitos (pesos quantos+1 ... 2). */
+function digitoVerificador(digits: string, quantos: number): number {
+  let soma = 0;
+  for (let i = 0; i < quantos; i++) {
+    soma += Number(digits[i]) * (quantos + 1 - i);
+  }
+  const resto = 11 - (soma % 11);
+  return resto >= 10 ? 0 : resto;
+}
+
+// Telefone (00) 0000-0000 ou celular (00) 00000-0000
 export function formatarTelefone(telefone: string): string {
-  if (!telefone) return '';
-  const digits = telefone.replace(/\D/g, '').slice(0, 11);
-  if (digits.length <= 2) return `(${digits}`;
-  if (digits.length <= 6) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`;
-  if (digits.length <= 10) return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`;
-  return `(${digits.slice(0, 2)}) ${digits.slice(2, 7)}-${digits.slice(7, 11)}`;
+  const celular = (telefone || '').replace(/\D/g, '').length > 10;
+  return aplicarMascara(telefone, celular ? '(00) 00000-0000' : '(00) 0000-0000');
 }
 
-// Format CEP 00000-000
+// CEP 00000-000
 export function formatarCEP(cep: string): string {
-  if (!cep) return '';
-  const digits = cep.replace(/\D/g, '').slice(0, 8);
-  if (digits.length <= 5) return digits;
-  return `${digits.slice(0, 5)}-${digits.slice(5)}`;
+  return aplicarMascara(cep, '00000-000');
 }
 
 // Format Date YYYY-MM-DD -> DD/MM/YYYY
