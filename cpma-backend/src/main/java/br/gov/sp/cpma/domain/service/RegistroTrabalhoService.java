@@ -17,6 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalTime;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class RegistroTrabalhoService {
@@ -38,13 +39,10 @@ public class RegistroTrabalhoService {
         Pena pena = penaRepository.findById(req.getPenaId())
                 .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
 
-        Instituicao instituicao = null;
-        if (req.getInstituicaoId() != null) {
-            instituicao = instituicaoRepository.findById(req.getInstituicaoId())
-                    .orElse(pena.getInstituicaoPrincipal());
-        } else {
-            instituicao = pena.getInstituicaoPrincipal();
-        }
+        // Instituicao informada e existente; senao, a principal da pena.
+        Instituicao instituicao = Optional.ofNullable(req.getInstituicaoId())
+                .flatMap(instituicaoRepository::findById)
+                .orElse(pena.getInstituicaoPrincipal());
 
         Double horas = req.getHorasCumpridas();
         if (horas == null || horas <= 0.0) {
