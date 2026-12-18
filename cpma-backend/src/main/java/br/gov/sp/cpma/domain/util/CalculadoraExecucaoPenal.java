@@ -71,6 +71,11 @@ public final class CalculadoraExecucaoPenal {
         return horasSemanais >= LIMITE_MINIMO_HORAS_SEMANAIS_LEP;
     }
 
+    /** Duracao estimada da pena em meses, contando 4 semanas por mes. */
+    public static double estimarMeses(int horasTotais, int horasSemanais) {
+        return horasTotais / (horasSemanais * 4.0);
+    }
+
     public static int calcularDiasNecessarios(int horasTotais, int horasSemanais) {
         if (horasTotais <= 0 || horasSemanais <= 0) {
             return 0;

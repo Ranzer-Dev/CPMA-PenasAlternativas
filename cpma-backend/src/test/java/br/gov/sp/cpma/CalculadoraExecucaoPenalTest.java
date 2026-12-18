@@ -193,4 +193,11 @@ public class CalculadoraExecucaoPenalTest {
         assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(10, 0));
         assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(-5, 7));
     }
+
+    @Test
+    @DisplayName("Estimativa em meses considera 4 semanas por mes")
+    void estimativaEmMeses() {
+        assertEquals(5.0, CalculadoraExecucaoPenal.estimarMeses(200, 10), 0.0001);
+        assertEquals(100 / 32.0, CalculadoraExecucaoPenal.estimarMeses(100, 8), 0.0001);
+    }
 }
