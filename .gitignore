@@ -69,3 +69,5 @@ db.properties
 
 # Arquivos do macOS
 .DS_Store
+# Metricas geradas por crapper/dryer/mutator (ub-mode)
+.metrics/

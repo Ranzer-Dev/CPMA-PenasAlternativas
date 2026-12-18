@@ -11,6 +11,7 @@ import br.gov.sp.cpma.domain.repository.CodigoAcessoApenadoRepository;
 import br.gov.sp.cpma.domain.repository.UsuarioRepository;
 import br.gov.sp.cpma.domain.service.TotemService;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -33,6 +34,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@Tag("no-mutate")
 @EnabledIf("isPostgresAvailable")
 public class TotemConcurrencyTest {
 

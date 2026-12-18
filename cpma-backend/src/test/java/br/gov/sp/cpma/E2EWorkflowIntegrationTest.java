@@ -15,6 +15,7 @@ import br.gov.sp.cpma.domain.service.TokenService;
 import br.gov.sp.cpma.domain.service.TotemService;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -28,6 +29,7 @@ import java.time.LocalDate;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@Tag("no-mutate")
 @Transactional
 @EnabledIf("isPostgresAvailable")
 public class E2EWorkflowIntegrationTest {

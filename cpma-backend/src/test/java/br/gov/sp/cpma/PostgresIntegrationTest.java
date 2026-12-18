@@ -3,6 +3,7 @@ package br.gov.sp.cpma;
 import br.gov.sp.cpma.domain.entity.*;
 import br.gov.sp.cpma.domain.repository.*;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -19,6 +20,7 @@ import java.util.Optional;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@Tag("no-mutate")
 @Transactional
 @EnabledIf("isPostgresAvailable")
 public class PostgresIntegrationTest {
