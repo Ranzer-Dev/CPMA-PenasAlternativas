@@ -184,4 +184,13 @@ public class CalculadoraExecucaoPenalTest {
 
         assertEquals(caso.get("horas").asDouble(), horas, 0.0001, caso.get("nome").asText());
     }
+
+    @Test
+    @DisplayName("Dias necessarios: qualquer hora positiva conta; zero ou negativo da zero dias")
+    void diasNecessariosNosLimites() {
+        assertEquals(1, CalculadoraExecucaoPenal.calcularDiasNecessarios(1, 7));
+        assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(0, 7));
+        assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(10, 0));
+        assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(-5, 7));
+    }
 }

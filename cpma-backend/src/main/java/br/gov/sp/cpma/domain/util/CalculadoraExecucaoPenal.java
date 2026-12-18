@@ -31,21 +31,17 @@ public final class CalculadoraExecucaoPenal {
     }
 
     public static double calcularHorasPorTurnos(LocalTime inicio, LocalTime almoco, LocalTime volta, LocalTime saida) {
-        long totalMinutos = 0;
+        long minutosDosTurnos = minutosEntre(inicio, almoco) + minutosEntre(volta, saida);
+        long minutos = minutosDosTurnos > 0 ? minutosDosTurnos : minutosEntre(inicio, saida);
+        return converterMinutosParaHoras(minutos);
+    }
 
-        if (inicio != null && almoco != null && almoco.isAfter(inicio)) {
-            totalMinutos += Duration.between(inicio, almoco).toMinutes();
+    /** Minutos de um intervalo; 0 se faltar um dos horarios ou se o fim nao for depois do inicio. */
+    private static long minutosEntre(LocalTime de, LocalTime ate) {
+        if (de == null || ate == null || !ate.isAfter(de)) {
+            return 0;
         }
-
-        if (volta != null && saida != null && saida.isAfter(volta)) {
-            totalMinutos += Duration.between(volta, saida).toMinutes();
-        }
-
-        if (totalMinutos == 0 && inicio != null && saida != null && saida.isAfter(inicio)) {
-            totalMinutos = Duration.between(inicio, saida).toMinutes();
-        }
-
-        return converterMinutosParaHoras(totalMinutos);
+        return Duration.between(de, ate).toMinutes();
     }
 
     public static double calcularSaldoRestante(double horasTotais, double horasCumpridas) {
