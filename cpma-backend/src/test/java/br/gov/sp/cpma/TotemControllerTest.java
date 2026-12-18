@@ -19,7 +19,6 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.time.LocalDateTime;
 
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -148,7 +147,7 @@ public class TotemControllerTest {
                 0.89
         );
 
-        when(totemService.processarReconhecimentoFacial(any(ReconhecimentoFacialRequest.class), eq("Bearer valid_token")))
+        when(totemService.processarReconhecimentoFacial(any(ReconhecimentoFacialRequest.class)))
                 .thenReturn(response);
 
         mockMvc.perform(post("/totem/reconhecer")
@@ -169,33 +168,5 @@ public class TotemControllerTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.service").value("cpma-backend"));
-    }
-
-    @Test
-    @DisplayName("Deve permitir reconhecimento facial sem cabecalho Authorization (modo totem publico)")
-    void devePermitirReconhecimentoFacialSemAuthorizationHeader() throws Exception {
-        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest();
-        request.setFotoCapturadaBase64("base64_capturada_valida");
-        request.setThreshold(0.70);
-
-        ReconhecimentoFacialResponse response = new ReconhecimentoFacialResponse(
-                true,
-                "Apenado reconhecido com sucesso!",
-                10L,
-                "Jose Pereira",
-                "APN-010",
-                0.85
-        );
-
-        when(totemService.processarReconhecimentoFacial(any(ReconhecimentoFacialRequest.class), org.mockito.ArgumentMatchers.isNull()))
-                .thenReturn(response);
-
-        mockMvc.perform(post("/totem/reconhecer")
-                        .header("X-Totem-Terminal-Key", CHAVE_TERMINAL)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sucesso").value(true))
-                .andExpect(jsonPath("$.usuarioNome").value("Jose Pereira"));
     }
 }

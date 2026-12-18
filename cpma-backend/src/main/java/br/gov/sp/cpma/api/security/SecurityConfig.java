@@ -70,7 +70,9 @@ public class SecurityConfig {
                 "/api/v1/auditoria",
                 "/api/v1/auditoria/*",
                 "/totem/codigo-temporario",
-                "/api/v1/totem/codigo-temporario"
+                "/api/v1/totem/codigo-temporario",
+                "/totem/reconhecer",
+                "/api/v1/totem/reconhecer"
         );
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 60);
         return registration;

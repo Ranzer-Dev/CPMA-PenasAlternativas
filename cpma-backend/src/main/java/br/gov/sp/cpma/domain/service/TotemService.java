@@ -257,11 +257,7 @@ public class TotemService {
     }
 
     @Transactional
-    public ReconhecimentoFacialResponse processarReconhecimentoFacial(ReconhecimentoFacialRequest request, String tokenTotem) {
-        if (tokenTotem != null && !tokenTotem.isBlank()) {
-            tokenService.validarTokenTotem(tokenTotem);
-        }
-
+    public ReconhecimentoFacialResponse processarReconhecimentoFacial(ReconhecimentoFacialRequest request) {
         List<Usuario> usuariosComFoto = usuarioRepository.findAll().stream()
                 .filter(u -> u.getFoto() != null && !u.getFoto().isBlank())
                 .toList();

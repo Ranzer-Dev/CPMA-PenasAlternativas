@@ -186,7 +186,7 @@ public class TotemServiceTest {
         when(biometriaClientService.compararFaces("base64_capturada", "base64_foto_cadastrada", 0.65))
                 .thenReturn(new BiometriaClientService.BiometriaCompareResult(true, 0.92));
 
-        ReconhecimentoFacialResponse response = totemService.processarReconhecimentoFacial(request, "Bearer token");
+        ReconhecimentoFacialResponse response = totemService.processarReconhecimentoFacial(request);
 
         assertTrue(response.isSucesso());
         assertEquals("Apenado Silva", response.getUsuarioNome());
@@ -205,7 +205,7 @@ public class TotemServiceTest {
         when(biometriaClientService.compararFaces(eq("base64_desconhecido"), any(), eq(0.65)))
                 .thenReturn(new BiometriaClientService.BiometriaCompareResult(false, 0.30));
 
-        ReconhecimentoFacialResponse response = totemService.processarReconhecimentoFacial(request, "Bearer token");
+        ReconhecimentoFacialResponse response = totemService.processarReconhecimentoFacial(request);
 
         assertFalse(response.isSucesso());
         verify(logAcessoRepository, times(1)).save(any());

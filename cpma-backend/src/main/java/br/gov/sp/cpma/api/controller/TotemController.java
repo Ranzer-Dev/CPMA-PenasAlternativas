@@ -58,9 +58,8 @@ public class TotemController {
 
     @PostMapping("/reconhecer")
     public ResponseEntity<ReconhecimentoFacialResponse> reconhecer(
-            @RequestHeader(value = "Authorization", required = false) String authorizationHeader,
             @Valid @RequestBody ReconhecimentoFacialRequest request) {
-        ReconhecimentoFacialResponse response = totemService.processarReconhecimentoFacial(request, authorizationHeader);
+        ReconhecimentoFacialResponse response = totemService.processarReconhecimentoFacial(request);
         return ResponseEntity.ok(response);
     }
 }
