@@ -108,11 +108,11 @@ class AuditoriaServiceTest {
 
         EstatisticasAuditoriaDTO stats = auditoriaService.obterEstatisticas();
 
-        assertEquals(3, stats.getTotalLogs());
-        assertEquals(1, stats.getTotalSucessos());
-        assertEquals(2, stats.getTotalFalhas());
-        assertEquals(1, stats.getFalhasBiometricas());
-        assertEquals(1, stats.getFalhasCodigo());
+        assertEquals(3, stats.totalLogs());
+        assertEquals(1, stats.totalSucessos());
+        assertEquals(2, stats.totalFalhas());
+        assertEquals(1, stats.falhasBiometricas());
+        assertEquals(1, stats.falhasCodigo());
     }
 
     @ParameterizedTest(name = "falha com {0} -> {1}")

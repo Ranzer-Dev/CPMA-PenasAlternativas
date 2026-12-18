@@ -168,9 +168,9 @@ public class PenaService {
     }
 
     public EstimativaPenaResponse calcularEstimativa(EstimativaPenaRequest req) {
-        double meses = CalculadoraExecucaoPenal.estimarMeses(req.getHorasTotais(), req.getHorasSemanais());
+        double meses = CalculadoraExecucaoPenal.estimarMeses(req.horasTotais(), req.horasSemanais());
         LocalDate termino = CalculadoraExecucaoPenal
-                .calcularDataTerminoEstimada(req.getDataInicio(), req.getHorasTotais(), req.getHorasSemanais());
+                .calcularDataTerminoEstimada(req.dataInicio(), req.horasTotais(), req.horasSemanais());
         return new EstimativaPenaResponse(meses, termino);
     }
 }

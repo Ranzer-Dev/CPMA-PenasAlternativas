@@ -79,10 +79,7 @@ public class TotemServiceTest {
     @Test
     @DisplayName("Deve gerar codigo de acesso cancelando codigo ativo anterior")
     void deveGerarCodigoAcessoComSucesso() {
-        GerarCodigoAcessoRequest request = new GerarCodigoAcessoRequest();
-        request.setUsuarioId(10L);
-        request.setAdminId(1L);
-        request.setMinutosValidade(60);
+        GerarCodigoAcessoRequest request = new GerarCodigoAcessoRequest(10L, 1L, 60);
 
         CodigoAcessoApenado codigoAnterior = new CodigoAcessoApenado();
         codigoAnterior.setStatus(StatusCodigoAcesso.ATIVO);
@@ -98,18 +95,16 @@ public class TotemServiceTest {
         CodigoAcessoResponse response = totemService.gerarCodigoAcesso(request);
 
         assertNotNull(response);
-        assertEquals(6, response.getCodigo().length());
-        assertEquals("Apenado Silva", response.getUsuarioNome());
-        assertEquals("ATIVO", response.getStatus());
+        assertEquals(6, response.codigo().length());
+        assertEquals("Apenado Silva", response.usuarioNome());
+        assertEquals("ATIVO", response.status());
         assertEquals(StatusCodigoAcesso.CANCELADO, codigoAnterior.getStatus());
     }
 
     @Test
     @DisplayName("Deve processar reconhecimento facial com sucesso quando houver match")
     void deveProcessarReconhecimentoFacialComSucesso() {
-        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest();
-        request.setFotoCapturadaBase64("base64_capturada");
-        request.setThreshold(0.65);
+        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest("base64_capturada", 0.65);
 
         when(usuarioRepository.findAll()).thenReturn(List.of(usuario));
         when(biometriaClientService.compararFaces("base64_capturada", "base64_foto_cadastrada", 0.65))
@@ -126,9 +121,7 @@ public class TotemServiceTest {
     @Test
     @DisplayName("Deve retornar falha quando nenhum apenado corresponder a foto")
     void deveRetornarFalhaQuandoNenhumRostoCorresponder() {
-        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest();
-        request.setFotoCapturadaBase64("base64_desconhecido");
-        request.setThreshold(0.65);
+        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest("base64_desconhecido", 0.65);
 
         when(usuarioRepository.findAll()).thenReturn(List.of(usuario));
         when(biometriaClientService.compararFaces(eq("base64_desconhecido"), any(), eq(0.65)))
@@ -143,8 +136,7 @@ public class TotemServiceTest {
     @Test
     @DisplayName("Deve validar codigo etapa 1 com sucesso e indicar biometria obrigatoria")
     void deveValidarCodigoEtapa1ComSucesso() {
-        ValidarCodigoEtapa1Request request = new ValidarCodigoEtapa1Request();
-        request.setCodigo("123456");
+        ValidarCodigoEtapa1Request request = new ValidarCodigoEtapa1Request("123456", null);
 
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
@@ -166,8 +158,7 @@ public class TotemServiceTest {
     @Test
     @DisplayName("Deve rejeitar etapa 1 se o apenado nao tiver foto cadastrada")
     void deveRejeitarEtapa1SemFotoCadastrada() {
-        ValidarCodigoEtapa1Request request = new ValidarCodigoEtapa1Request();
-        request.setCodigo("123456");
+        ValidarCodigoEtapa1Request request = new ValidarCodigoEtapa1Request("123456", null);
 
         Usuario usuarioSemFoto = new Usuario();
         usuarioSemFoto.setIdUsuario(2L);
@@ -190,10 +181,7 @@ public class TotemServiceTest {
     @Test
     @DisplayName("Deve validar etapa 2 de biometria com sucesso e marcar codigo como USADO")
     void deveValidarBiometriaEtapa2ComSucesso() {
-        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request();
-        request.setCodigo("123456");
-        request.setFotoCapturadaBase64("base64_camera_totem");
-        request.setThreshold(0.65);
+        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request("123456", "base64_camera_totem", null, 0.65);
 
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
@@ -218,10 +206,7 @@ public class TotemServiceTest {
     @Test
     @DisplayName("Deve rejeitar etapa 2 se o reconhecimento biometrico falhar")
     void deveRejeitarBiometriaEtapa2QuandoNaoCorresponder() {
-        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request();
-        request.setCodigo("123456");
-        request.setFotoCapturadaBase64("base64_impostor");
-        request.setThreshold(0.65);
+        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request("123456", "base64_impostor", null, 0.65);
 
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
@@ -253,15 +238,12 @@ public class TotemServiceTest {
     }
 
     private ValidarCodigoEtapa1Request pedidoEtapa1() {
-        ValidarCodigoEtapa1Request request = new ValidarCodigoEtapa1Request();
-        request.setCodigo("123456");
+        ValidarCodigoEtapa1Request request = new ValidarCodigoEtapa1Request("123456", null);
         return request;
     }
 
     private ValidarBiometriaEtapa2Request pedidoEtapa2() {
-        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request();
-        request.setCodigo("123456");
-        request.setFotoCapturadaBase64("base64_capturada");
+        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request("123456", "base64_capturada", null, null);
         return request;
     }
 

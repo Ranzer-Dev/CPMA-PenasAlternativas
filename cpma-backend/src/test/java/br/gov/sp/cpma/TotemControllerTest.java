@@ -42,10 +42,7 @@ public class TotemControllerTest {
     @Test
     @DisplayName("Deve gerar codigo temporario para apenado retornando 201")
     void deveGerarCodigoTemporarioComSucesso() throws Exception {
-        GerarCodigoAcessoRequest request = new GerarCodigoAcessoRequest();
-        request.setUsuarioId(10L);
-        request.setAdminId(1L);
-        request.setMinutosValidade(30);
+        GerarCodigoAcessoRequest request = new GerarCodigoAcessoRequest(10L, 1L, 30);
 
         CodigoAcessoResponse response = new CodigoAcessoResponse(
                 "847392",
@@ -70,9 +67,7 @@ public class TotemControllerTest {
     @Test
     @DisplayName("Deve autenticar e reconhecer face com sucesso retornando 200")
     void deveReconhecerFaceComSucesso() throws Exception {
-        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest();
-        request.setFotoCapturadaBase64("base64_capturada_valida");
-        request.setThreshold(0.75);
+        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest("base64_capturada_valida", 0.75);
 
         ReconhecimentoFacialResponse response = new ReconhecimentoFacialResponse(
                 true,

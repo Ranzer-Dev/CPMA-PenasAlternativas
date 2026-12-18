@@ -137,7 +137,7 @@ public class InstituicaoService {
     @Transactional
     public TipoInstituicaoResponse cadastrarTipo(CadastroTipoInstituicaoRequest req) {
         TipoInstituicao tipo = new TipoInstituicao();
-        tipo.setTipo(req.getTipo());
+        tipo.setTipo(req.tipo());
         TipoInstituicao salvo = tipoInstituicaoRepository.save(tipo);
         return new TipoInstituicaoResponse(salvo);
     }

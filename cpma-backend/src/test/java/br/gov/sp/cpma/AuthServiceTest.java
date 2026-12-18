@@ -67,11 +67,11 @@ public class AuthServiceTest {
 
         LoginResponse res = authService.login(login("529.982.247-25", "admin123"));
 
-        assertEquals("jwt", res.getToken());
-        assertEquals(1L, res.getAdminId());
-        assertEquals("Admin", res.getNome());
-        assertEquals("52998224725", res.getCpf());
-        assertEquals(2, res.getNivelPermissao());
+        assertEquals("jwt", res.token());
+        assertEquals(1L, res.adminId());
+        assertEquals("Admin", res.nome());
+        assertEquals("52998224725", res.cpf());
+        assertEquals(2, res.nivelPermissao());
     }
 
     @Test
@@ -81,7 +81,7 @@ public class AuthServiceTest {
         when(adminRepository.findByCpf("529.982.247-25")).thenReturn(Optional.of(admin));
         when(tokenService.gerarTokenAdmin(anyLong(), anyString(), anyString(), anyInt())).thenReturn("jwt");
 
-        assertEquals("jwt", authService.login(login("529.982.247-25", "admin123")).getToken());
+        assertEquals("jwt", authService.login(login("529.982.247-25", "admin123")).token());
     }
 
     @Test
@@ -93,8 +93,8 @@ public class AuthServiceTest {
 
         LoginResponse res = authService.login(login("52998224725", "admin123"));
 
-        assertNull(res.getNivelPermissao());
-        assertEquals("jwt", res.getToken());
+        assertNull(res.nivelPermissao());
+        assertEquals("jwt", res.token());
     }
 
     @Test
@@ -156,17 +156,12 @@ public class AuthServiceTest {
     }
 
     private static LoginRequest login(String cpf, String senha) {
-        LoginRequest req = new LoginRequest();
-        req.setCpf(cpf);
-        req.setSenha(senha);
+        LoginRequest req = new LoginRequest(cpf, senha);
         return req;
     }
 
     private static RedefinirSenhaRequest redefinir(String cpf, String resposta, String novaSenha) {
-        RedefinirSenhaRequest req = new RedefinirSenhaRequest();
-        req.setCpf(cpf);
-        req.setRespostaSecreta(resposta);
-        req.setNovaSenha(novaSenha);
+        RedefinirSenhaRequest req = new RedefinirSenhaRequest(cpf, resposta, novaSenha);
         return req;
     }
 }

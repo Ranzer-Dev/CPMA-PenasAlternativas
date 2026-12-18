@@ -48,10 +48,10 @@ public class TotemService {
 
     @Transactional
     public CodigoAcessoResponse gerarCodigoAcesso(GerarCodigoAcessoRequest request) {
-        Usuario usuario = usuarioRepository.findById(request.getUsuarioId())
+        Usuario usuario = usuarioRepository.findById(request.usuarioId())
                 .orElseThrow(() -> new DomainException("USER_NOT_FOUND", "Apenado nao encontrado.", HttpStatus.NOT_FOUND));
 
-        Administrador admin = administradorRepository.findById(request.getAdminId())
+        Administrador admin = administradorRepository.findById(request.adminId())
                 .orElseThrow(() -> new DomainException("ADMIN_NOT_FOUND", "Administrador nao encontrado.", HttpStatus.NOT_FOUND));
 
         codigoAcessoRepository.findFirstByUsuarioIdUsuarioAndStatusOrderByDataGeracaoDesc(usuario.getIdUsuario(), StatusCodigoAcesso.ATIVO)
@@ -62,7 +62,7 @@ public class TotemService {
 
         String codigo = String.format("%06d", random.nextInt(1000000));
         LocalDateTime now = LocalDateTime.now();
-        LocalDateTime expiracao = now.plusMinutes(request.getMinutosValidade());
+        LocalDateTime expiracao = now.plusMinutes(request.minutosValidade());
 
         CodigoAcessoApenado novoCodigo = new CodigoAcessoApenado();
         novoCodigo.setUsuario(usuario);
@@ -87,14 +87,14 @@ public class TotemService {
     @Transactional
     public ValidarCodigoEtapa1Response validarCodigoEtapa1(ValidarCodigoEtapa1Request request) {
         CodigoAcessoApenado codigoAcesso = codigoAcessoRepository
-                .findByCodigoAndStatus(request.getCodigo(), StatusCodigoAcesso.ATIVO)
+                .findByCodigoAndStatus(request.codigo(), StatusCodigoAcesso.ATIVO)
                 .orElse(null);
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(LocalDateTime.now())) {
             LogAcessoApenado logFalha = new LogAcessoApenado();
             logFalha.setMetodo(MetodoAcesso.ETAPA1_CODIGO);
             logFalha.setSucesso(false);
-            logFalha.setCodigoTentado(request.getCodigo());
+            logFalha.setCodigoTentado(request.codigo());
             logFalha.setMensagem(codigoAcesso == null ? "Codigo nao encontrado ou inativo" : "Codigo expirado");
             logAcessoRepository.save(logFalha);
 
@@ -128,14 +128,14 @@ public class TotemService {
     @Transactional
     public ValidarAcessoResponse validarBiometriaEtapa2(ValidarBiometriaEtapa2Request request) {
         CodigoAcessoApenado codigoAcesso = codigoAcessoRepository
-                .findByCodigoAndStatusWithLock(request.getCodigo(), StatusCodigoAcesso.ATIVO)
+                .findByCodigoAndStatusWithLock(request.codigo(), StatusCodigoAcesso.ATIVO)
                 .orElse(null);
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(LocalDateTime.now())) {
             LogAcessoApenado logFalha = new LogAcessoApenado();
             logFalha.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
             logFalha.setSucesso(false);
-            logFalha.setCodigoTentado(request.getCodigo());
+            logFalha.setCodigoTentado(request.codigo());
             logFalha.setMensagem(codigoAcesso == null ? "Codigo nao encontrado ou inativo na 2a etapa" : "Codigo expirado na 2a etapa");
             logAcessoRepository.save(logFalha);
 
@@ -156,9 +156,9 @@ public class TotemService {
         }
 
         BiometriaClientService.BiometriaCompareResult result = biometriaClientService.compararFaces(
-                request.getFotoCapturadaBase64(),
+                request.fotoCapturadaBase64(),
                 usuario.getFoto(),
-                request.getThreshold()
+                request.threshold()
         );
 
         if (!result.isMatch()) {
@@ -167,7 +167,7 @@ public class TotemService {
             logFalha.setCodigoAcesso(codigoAcesso);
             logFalha.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
             logFalha.setSucesso(false);
-            logFalha.setCodigoTentado(request.getCodigo());
+            logFalha.setCodigoTentado(request.codigo());
             logFalha.setMensagem("Falha biometrica: rosto nao confere com titular " + usuario.getNome() + " (confianca: " + result.getConfidence() + ")");
             logAcessoRepository.save(logFalha);
 
@@ -187,7 +187,7 @@ public class TotemService {
         logSucesso.setCodigoAcesso(codigoAcesso);
         logSucesso.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
         logSucesso.setSucesso(true);
-        logSucesso.setCodigoTentado(request.getCodigo());
+        logSucesso.setCodigoTentado(request.codigo());
         logSucesso.setMensagem("Acesso 2FA validado com sucesso (Codigo + Biometria 1:1, confianca: " + result.getConfidence() + ")");
         logAcessoRepository.save(logSucesso);
 
@@ -210,9 +210,9 @@ public class TotemService {
 
         for (Usuario u : usuariosComFoto) {
             BiometriaClientService.BiometriaCompareResult result = biometriaClientService.compararFaces(
-                    request.getFotoCapturadaBase64(),
+                    request.fotoCapturadaBase64(),
                     u.getFoto(),
-                    request.getThreshold()
+                    request.threshold()
             );
 
             if (result.isMatch()) {

@@ -133,25 +133,19 @@ public class E2EWorkflowIntegrationTest {
         assertEquals(76.0, resumo.getHorasRestantes(), 0.001);
         assertEquals(5.0, resumo.getPercentualConcluido(), 0.001);
 
-        GerarCodigoAcessoRequest codReq = new GerarCodigoAcessoRequest();
-        codReq.setUsuarioId(userSalvo.getIdUsuario());
-        codReq.setAdminId(adminSalvo.getIdAdmin());
-        codReq.setMinutosValidade(60);
+        GerarCodigoAcessoRequest codReq = new GerarCodigoAcessoRequest(userSalvo.getIdUsuario(), adminSalvo.getIdAdmin(), 60);
         CodigoAcessoResponse codResp = totemService.gerarCodigoAcesso(codReq);
-        assertEquals(6, codResp.getCodigo().length());
-        assertEquals("ATIVO", codResp.getStatus());
+        assertEquals(6, codResp.codigo().length());
+        assertEquals("ATIVO", codResp.status());
 
-        ValidarCodigoEtapa1Request etapa1 = new ValidarCodigoEtapa1Request();
-        etapa1.setCodigo(codResp.getCodigo());
+        ValidarCodigoEtapa1Request etapa1 = new ValidarCodigoEtapa1Request(codResp.codigo(), null);
         ValidarCodigoEtapa1Response etapa1Resp = totemService.validarCodigoEtapa1(etapa1);
         assertTrue(etapa1Resp.isEtapaBiometriaObrigatoria());
         assertEquals(userSalvo.getNome(), etapa1Resp.getUsuarioNome());
 
         when(biometriaClientService.compararFaces("foto_capturada_base64", "foto_cadastrada_base64", 0.65))
                 .thenReturn(new BiometriaClientService.BiometriaCompareResult(true, 0.93));
-        ValidarBiometriaEtapa2Request etapa2 = new ValidarBiometriaEtapa2Request();
-        etapa2.setCodigo(codResp.getCodigo());
-        etapa2.setFotoCapturadaBase64("foto_capturada_base64");
+        ValidarBiometriaEtapa2Request etapa2 = new ValidarBiometriaEtapa2Request(codResp.codigo(), "foto_capturada_base64", null, null);
         ValidarAcessoResponse valResp = totemService.validarBiometriaEtapa2(etapa2);
         assertTrue(valResp.isSucesso());
         assertEquals(userSalvo.getNome(), valResp.getUsuarioNome());

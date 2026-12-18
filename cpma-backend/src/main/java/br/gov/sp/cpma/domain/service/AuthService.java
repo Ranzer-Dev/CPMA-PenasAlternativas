@@ -26,8 +26,8 @@ public class AuthService {
 
     @Transactional(readOnly = true)
     public LoginResponse login(LoginRequest req) {
-        Administrador admin = buscarPorCpf(req.getCpf())
-                .filter(a -> PasswordHasher.matches(req.getSenha(), a.getSenha()))
+        Administrador admin = buscarPorCpf(req.cpf())
+                .filter(a -> PasswordHasher.matches(req.senha(), a.getSenha()))
                 .orElseThrow(() -> new DomainException("INVALID_CREDENTIALS", "CPF ou senha incorretos.", HttpStatus.UNAUTHORIZED));
 
         String token = tokenService.gerarTokenAdmin(
@@ -48,14 +48,14 @@ public class AuthService {
 
     @Transactional
     public void redefinirSenha(RedefinirSenhaRequest req) {
-        Administrador admin = buscarPorCpf(req.getCpf())
+        Administrador admin = buscarPorCpf(req.cpf())
                 .orElseThrow(() -> new DomainException("ADMIN_NOT_FOUND", "Administrador nao encontrado para o CPF informado.", HttpStatus.NOT_FOUND));
 
-        if (!respostaConfere(admin.getRespostaSecreta(), req.getRespostaSecreta())) {
+        if (!respostaConfere(admin.getRespostaSecreta(), req.respostaSecreta())) {
             throw new DomainException("INVALID_SECRET_ANSWER", "Resposta secreta incorreta.", HttpStatus.UNAUTHORIZED);
         }
 
-        admin.setSenha(PasswordHasher.hash(req.getNovaSenha()));
+        admin.setSenha(PasswordHasher.hash(req.novaSenha()));
         adminRepository.save(admin);
     }
 

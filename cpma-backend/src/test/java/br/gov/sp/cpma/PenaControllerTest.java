@@ -129,10 +129,7 @@ public class PenaControllerTest {
     @Test
     @DisplayName("Deve calcular estimativa de pena retornando status 200")
     void deveCalcularEstimativaPena() throws Exception {
-        EstimativaPenaRequest request = new EstimativaPenaRequest();
-        request.setHorasTotais(160);
-        request.setHorasSemanais(8);
-        request.setDataInicio(LocalDate.of(2026, 1, 1));
+        EstimativaPenaRequest request = new EstimativaPenaRequest(160, 8, LocalDate.of(2026, 1, 1));
 
         EstimativaPenaResponse response = new EstimativaPenaResponse(5.0, LocalDate.of(2026, 5, 22));
         when(penaService.calcularEstimativa(any(EstimativaPenaRequest.class))).thenReturn(response);
