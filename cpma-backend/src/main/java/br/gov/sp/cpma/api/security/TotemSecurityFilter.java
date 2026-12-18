@@ -47,7 +47,7 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        String subPath = semPrefixoApi(request.getRequestURI());
+        String subPath = RotaApi.semPrefixo(request.getRequestURI());
         if ("OPTIONS".equalsIgnoreCase(request.getMethod()) || !exigeVerificacao(subPath)) {
             filterChain.doFilter(request, response);
             return;
@@ -63,10 +63,6 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
             return;
         }
         filterChain.doFilter(request, response);
-    }
-
-    private static String semPrefixoApi(String path) {
-        return path.startsWith("/api/v1") ? path.substring("/api/v1".length()) : path;
     }
 
     /** Rotas do Totem, exceto as abertas para monitoramento e para o Delegado gerar o codigo. */
