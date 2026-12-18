@@ -1,0 +1,55 @@
+{
+  "descricao": "Respostas do backend que o Totem usa para montar o prontuario do apenado (sessao APENADO_SESSION). Os nomes dos campos sao exatamente os dos DTOs do backend: o teste do backend confere os campos e o do Totem usa estes exemplos.",
+  "usuario": {
+    "rota": "GET /usuarios/10",
+    "corpo": {
+      "idUsuario": 10, "codigo": "PENA-010", "nome": "Jose Pereira", "cpf": "52998224725",
+      "dataNascimento": "1990-05-20", "endereco": "Rua A, 100", "bairro": "Centro", "cidade": "Votorantim",
+      "cep": "18110000", "uf": "SP", "nacionalidade": "Brasileira", "foto": "aGVsbG8=",
+      "observacao": null, "telefone": "15991234567", "criadoEm": "2024-01-10T09:00:00"
+    }
+  },
+  "penas": {
+    "rota": "GET /penas/usuario/10 (mais recente primeiro, por data de inicio)",
+    "corpo": [
+      {
+        "idPena": 7, "usuarioId": 10, "usuarioNome": "Jose Pereira", "instituicaoPrincipalId": 3,
+        "instituicaoPrincipalNome": "Escola Estadual Votorantim", "tipoPena": "Prestacao de Servicos a Comunidade (PSC)",
+        "dataInicio": "2024-03-01", "dataTermino": "2024-09-01", "descricao": "PSC", "diasSemanaEHorariosDisponivel": "Seg a Sex",
+        "atividadesAcordadas": "Jardinagem", "horasSemanais": 8, "tempoPena": 6.0, "horasTotais": 200,
+        "codigoAtualUsuario": "PENA-010", "criadoEm": "2024-03-01T10:00:00", "instituicoesVinculadasIds": [3]
+      },
+      {
+        "idPena": 2, "usuarioId": 10, "usuarioNome": "Jose Pereira", "instituicaoPrincipalId": 1,
+        "instituicaoPrincipalNome": "CRAS Centro", "tipoPena": "Prestacao de Servicos a Comunidade (PSC)",
+        "dataInicio": "2022-01-10", "dataTermino": "2022-06-10", "descricao": "PSC anterior", "diasSemanaEHorariosDisponivel": null,
+        "atividadesAcordadas": null, "horasSemanais": 8, "tempoPena": 4.0, "horasTotais": 120,
+        "codigoAtualUsuario": "PENA-010", "criadoEm": "2022-01-10T10:00:00", "instituicoesVinculadasIds": []
+      }
+    ]
+  },
+  "resumo": {
+    "rota": "GET /penas/7/resumo",
+    "corpo": {
+      "penaId": 7, "usuarioId": 10, "usuarioNome": "Jose Pereira", "horasTotais": 200,
+      "horasCumpridas": 52.5, "horasRestantes": 147.5, "percentualConcluido": 26.25, "status": "EM_CUMPRIMENTO"
+    }
+  },
+  "registros": {
+    "rota": "GET /registros-trabalho/pena/7 (mais recente primeiro)",
+    "corpo": [
+      {
+        "idRegistro": 31, "penaId": 7, "instituicaoId": 3, "instituicaoNome": "Escola Estadual Votorantim",
+        "dataTrabalho": "2024-03-09", "horasCumpridas": 4.0, "atividades": "Jardinagem",
+        "horarioInicio": "08:00", "horarioAlmoco": "12:00", "horarioVolta": null, "horarioSaida": null,
+        "criadoEm": "2024-03-09T13:00:00"
+      },
+      {
+        "idRegistro": 30, "penaId": 7, "instituicaoId": 3, "instituicaoNome": "Escola Estadual Votorantim",
+        "dataTrabalho": "2024-03-02", "horasCumpridas": 8.0, "atividades": "Pintura",
+        "horarioInicio": "08:00", "horarioAlmoco": "12:00", "horarioVolta": "13:00", "horarioSaida": "17:00",
+        "criadoEm": "2024-03-02T17:30:00"
+      }
+    ]
+  }
+}

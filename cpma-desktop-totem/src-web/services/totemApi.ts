@@ -250,11 +250,9 @@ export const totemApi = {
       ),
     ]);
 
-    const penasOrdenadas = [...(penas || [])].sort((a, b) => b.id - a.id);
-    const penaPrincipal =
-      penasOrdenadas.find((p) => (p.horasCumpridas || 0) < (p.horasCumprir || 0)) ||
-      penasOrdenadas[0] ||
-      null;
+    // O backend ja devolve as penas da mais recente para a mais antiga (data de inicio).
+    const penasOrdenadas = penas || [];
+    const penaPrincipal = penasOrdenadas[0] || null;
 
     let resumo: ResumoCumprimentoResponse | null = null;
     let registros: RegistroTrabalhoResponse[] = [];
@@ -262,12 +260,12 @@ export const totemApi = {
     if (penaPrincipal) {
       const [resumoResp, registrosResp] = await Promise.all([
         totemFetch<ResumoCumprimentoResponse>(
-          `/penas/${penaPrincipal.id}/resumo`,
+          `/penas/${penaPrincipal.idPena}/resumo`,
           { method: 'GET' },
           { bearerToken: tokenSessao },
         ).catch(() => null),
         totemFetch<RegistroTrabalhoResponse[]>(
-          `/registros-trabalho/pena/${penaPrincipal.id}`,
+          `/registros-trabalho/pena/${penaPrincipal.idPena}`,
           { method: 'GET' },
           { bearerToken: tokenSessao },
         ).catch(() => []),

@@ -1,10 +1,14 @@
 const LOCAL_FACIAL_SERVICE_URL = 'http://127.0.0.1:8001';
 
+/** Resposta de GET /camera/capture do cpma-facial-service. */
 export interface LocalCaptureResponse {
   success: boolean;
-  frame_base64?: string;
-  faces_detected?: number;
-  message?: string;
+  base64?: string;
+  rawBase64?: string;
+  faceDetected?: boolean;
+  count?: number;
+  isLive?: boolean;
+  spoofReason?: string | null;
 }
 
 export const facialService = {
@@ -31,11 +35,9 @@ export const facialService = {
   getLocalMjpegStreamUrl: (cameraIndex = 0): string =>
     `${LOCAL_FACIAL_SERVICE_URL}/camera/stream?camera_index=${cameraIndex}&t=${Date.now()}`,
 
-  captureFromLocalSidecar: async (cameraIndex = 0): Promise<string> => {
-    const res = await fetch(
-      `${LOCAL_FACIAL_SERVICE_URL}/camera/capture?camera_index=${cameraIndex}`,
-      { method: 'POST' },
-    );
+  /** Foto do ultimo quadro do video (o servico usa sempre a webcam 0), em base64 puro. */
+  captureFromLocalSidecar: async (): Promise<string> => {
+    const res = await fetch(`${LOCAL_FACIAL_SERVICE_URL}/camera/capture`, { method: 'GET' });
     if (!res.ok) {
       const errBody = await res.json().catch(() => ({}));
       throw new Error(
@@ -43,9 +45,9 @@ export const facialService = {
       );
     }
     const data: LocalCaptureResponse = await res.json();
-    if (!data.frame_base64) {
+    if (!data.rawBase64) {
       throw new Error('Imagem vazia retornada pela câmera.');
     }
-    return data.frame_base64;
+    return data.rawBase64;
   },
 };

@@ -1,0 +1,146 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import prontuario from '../../../contracts/prontuario-apenado.json';
+import { getTotemApiBaseUrl, normalizarFotoBase64, saveTotemConfig, totemApi, TotemApiError } from './totemApi';
+
+const BASE = 'http://127.0.0.1:8080/api/v1';
+const CHAVE = 'CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026';
+
+function resposta(status: number, corpo?: unknown, tipo = 'application/json') {
+  return new Response(corpo === undefined ? null : typeof corpo === 'string' ? corpo : JSON.stringify(corpo), {
+    status,
+    headers: { 'content-type': tipo },
+  });
+}
+
+function fetchFalso(rotas: Record<string, () => Response>) {
+  const chamadas: Array<{ url: string; init: RequestInit }> = [];
+  const fn = vi.fn(async (url: string, init: RequestInit) => {
+    chamadas.push({ url, init });
+    const rota = Object.keys(rotas).find((r) => url === BASE + r);
+    if (!rota) return resposta(404, { message: `sem rota ${url}` });
+    return rotas[rota]();
+  });
+  vi.stubGlobal('fetch', fn);
+  return chamadas;
+}
+
+afterEach(() => vi.useRealTimers());
+
+describe('configuracao', () => {
+  it('monta a URL base com IP e porta', () => {
+    expect(getTotemApiBaseUrl()).toBe(BASE);
+    expect(getTotemApiBaseUrl({ serverIp: ' 10.0.0.5 ', serverPort: 9090 })).toBe('http://10.0.0.5:9090/api/v1');
+  });
+
+  it('chave legada ou vazia vira a chave oficial', async () => {
+    expect((await saveTotemConfig({ terminalKey: 'CPMA-TOTEM-TERMINAL-SECRET-2026-KEY' })).terminalKey).toBe(CHAVE);
+    expect((await saveTotemConfig({ terminalKey: '  ' })).terminalKey).toBe(CHAVE);
+    expect(JSON.parse(localStorage.getItem('cpma_totem_config_v1')!).terminalKey).toBe(CHAVE);
+  });
+
+  it('foto sem prefixo ganha o data URI de JPEG', () => {
+    expect(normalizarFotoBase64('abc')).toBe('data:image/jpeg;base64,abc');
+    expect(normalizarFotoBase64('data:image/png;base64,abc')).toBe('data:image/png;base64,abc');
+    expect(normalizarFotoBase64(null)).toBeUndefined();
+  });
+});
+
+describe('etapas do 2FA', () => {
+  it('etapa 1 envia o codigo sem espacos e o terminal, com a chave do terminal', async () => {
+    const chamadas = fetchFalso({ '/totem/etapa1/validar-codigo': () => resposta(200, { codigoValido: true }) });
+    await totemApi.validarCodigoEtapa1(' 123456 ');
+    expect(chamadas[0].init.method).toBe('POST');
+    expect(JSON.parse(chamadas[0].init.body as string)).toEqual({ codigo: '123456', terminalId: 'TOTEM-DELEGACIA-01' });
+    expect((chamadas[0].init.headers as Record<string, string>)['X-Totem-Terminal-Key']).toBe(CHAVE);
+    expect((chamadas[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
+  });
+
+  it('etapa 2 envia codigo, foto, limiar 0,6 e terminal', async () => {
+    const chamadas = fetchFalso({ '/totem/etapa2/validar-biometria': () => resposta(200, { sucesso: true }) });
+    await totemApi.validarBiometriaEtapa2('123456', 'Zm90bw==');
+    expect(JSON.parse(chamadas[0].init.body as string)).toEqual({
+      codigo: '123456', fotoCapturadaBase64: 'Zm90bw==', threshold: 0.6, terminalId: 'TOTEM-DELEGACIA-01',
+    });
+  });
+});
+
+describe('erros', () => {
+  it('HTTP com corpo JSON vira TotemApiError com a mensagem e o codigo do backend', async () => {
+    fetchFalso({ '/totem/status': () => resposta(403, { message: 'Terminal nao autorizado', code: 'UNAUTHORIZED_TERMINAL' }) });
+    await expect(totemApi.verificarStatusServidor()).rejects.toMatchObject({
+      name: 'TotemApiError', message: 'Terminal nao autorizado', status: 403, errorCode: 'UNAUTHORIZED_TERMINAL',
+    });
+  });
+
+  it('HTTP sem mensagem usa o texto padrao', async () => {
+    fetchFalso({ '/totem/status': () => resposta(500, 'falhou', 'text/plain') });
+    await expect(totemApi.verificarStatusServidor()).rejects.toMatchObject({
+      message: 'Erro HTTP 500 ao comunicar com o servidor da Delegacia.', status: 500,
+    });
+  });
+
+  it('sem rede vira NETWORK_OFFLINE', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('Failed to fetch'); }));
+    await expect(totemApi.verificarStatusServidor()).rejects.toMatchObject({ status: 0, errorCode: 'NETWORK_OFFLINE' });
+  });
+
+  it('tempo esgotado vira NETWORK_TIMEOUT', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('aborted', 'AbortError'); }));
+    const erro = await totemApi.verificarStatusServidor().catch((e) => e);
+    expect(erro).toBeInstanceOf(TotemApiError);
+    expect(erro.errorCode).toBe('NETWORK_TIMEOUT');
+  });
+
+  it('204 devolve undefined', async () => {
+    fetchFalso({ '/totem/status': () => new Response(null, { status: 204 }) });
+    expect(await totemApi.verificarStatusServidor()).toBeUndefined();
+  });
+});
+
+describe('prontuario (contracts/prontuario-apenado.json)', () => {
+  const rotasDoContrato = () => ({
+    '/usuarios/10': () => resposta(200, prontuario.usuario.corpo),
+    '/penas/usuario/10': () => resposta(200, prontuario.penas.corpo),
+    '/penas/7/resumo': () => resposta(200, prontuario.resumo.corpo),
+    '/registros-trabalho/pena/7': () => resposta(200, [...prontuario.registros.corpo].reverse()),
+  });
+
+  it('usa a pena mais recente e busca resumo e registros dela, sempre com o token da sessao', async () => {
+    const chamadas = fetchFalso(rotasDoContrato());
+    const p = await totemApi.carregarProntuarioApenado(10, 'jwt-sessao');
+
+    expect(chamadas.map((c) => c.url.replace(BASE, '')).sort()).toEqual(
+      ['/penas/7/resumo', '/penas/usuario/10', '/registros-trabalho/pena/7', '/usuarios/10']);
+    for (const c of chamadas) {
+      expect((c.init.headers as Record<string, string>).Authorization).toBe('Bearer jwt-sessao');
+    }
+    expect(p.penaPrincipal?.idPena).toBe(7);
+    expect(p.penas.map((x) => x.idPena)).toEqual([7, 2]);
+    expect(p.resumo?.horasRestantes).toBe(147.5);
+    expect(p.registros.map((r) => r.idRegistro)).toEqual([31, 30]);
+    expect(p.usuario.foto).toBe('data:image/jpeg;base64,aGVsbG8=');
+  });
+
+  it('resumo ou registros com erro nao derrubam o prontuario', async () => {
+    fetchFalso({
+      ...rotasDoContrato(),
+      '/penas/7/resumo': () => resposta(403, { message: 'negado' }),
+      '/registros-trabalho/pena/7': () => resposta(500, {}),
+    });
+    const p = await totemApi.carregarProntuarioApenado(10, 'jwt');
+    expect(p.resumo).toBeNull();
+    expect(p.registros).toEqual([]);
+  });
+
+  it('sem penas nao busca resumo', async () => {
+    const chamadas = fetchFalso({ ...rotasDoContrato(), '/penas/usuario/10': () => resposta(200, []) });
+    const p = await totemApi.carregarProntuarioApenado(10, 'jwt');
+    expect(p.penaPrincipal).toBeNull();
+    expect(chamadas).toHaveLength(2);
+  });
+
+  it('erro no usuario derruba o prontuario', async () => {
+    fetchFalso({ ...rotasDoContrato(), '/usuarios/10': () => resposta(403, { message: 'Acesso negado' }) });
+    await expect(totemApi.carregarProntuarioApenado(10, 'jwt')).rejects.toMatchObject({ message: 'Acesso negado' });
+  });
+});

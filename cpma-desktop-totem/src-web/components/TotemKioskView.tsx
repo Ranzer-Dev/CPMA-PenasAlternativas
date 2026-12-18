@@ -30,6 +30,7 @@ import {
 } from '../types';
 import { totemApi } from '../services/totemApi';
 import { facialService } from '../services/facialService';
+import { fimDoDia, horasDaPena, inicioDoDia, nomeDaInstituicao } from '../utils/prontuario';
 
 interface TotemKioskViewProps {
   config: TotemConfig;
@@ -274,7 +275,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
       let fotoBase64 = '';
 
       if (usarSidecarLocal) {
-        fotoBase64 = await facialService.captureFromLocalSidecar(0);
+        fotoBase64 = await facialService.captureFromLocalSidecar();
       } else {
         const video = videoRef.current;
         if (!video || video.readyState < 2) {
@@ -857,17 +858,15 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
 
                 <div className="space-y-2.5 border-t border-slate-800 pt-4 text-sm">
                   <div className="flex items-center justify-between">
-                    <span className="text-slate-400">Nº do Processo:</span>
+                    <span className="text-slate-400">Código do Apenado:</span>
                     <span className="font-mono font-bold text-slate-200">
-                      {prontuario.usuario.processoNumero || 'Não informado'}
+                      {prontuario.usuario.codigo || 'Não informado'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-slate-400">Instituição Parceira:</span>
                     <span className="font-semibold text-blue-300 text-right">
-                      {prontuario.resumo?.nomeInstituicao ||
-                        prontuario.penaPrincipal?.nomeInstituicao ||
-                        'A definir'}
+                      {nomeDaInstituicao(prontuario.penaPrincipal, 'A definir')}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
@@ -890,22 +889,18 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
                         </span>
                         <h3 className="text-xl font-extrabold text-white flex items-center gap-2">
                           <Building2 className="h-5 w-5 text-blue-400" />
-                          {prontuario.resumo?.nomeInstituicao ||
-                            prontuario.penaPrincipal.nomeInstituicao ||
-                            `Instituição #${prontuario.penaPrincipal.instituicaoId}`}
+                          {nomeDaInstituicao(prontuario.penaPrincipal, 'A definir')}
                         </h3>
                       </div>
 
                       <span
                         className={`rounded-full px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider ${
-                          prontuario.resumo?.status === 'CONCLUIDA' ||
-                          prontuario.resumo?.statusCumprimento === 'CONCLUIDA'
+                          horasDaPena(prontuario, prontuario.penaPrincipal).concluida
                             ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                             : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
                         }`}
                       >
-                        {prontuario.resumo?.status === 'CONCLUIDA' ||
-                        prontuario.resumo?.statusCumprimento === 'CONCLUIDA'
+                        {horasDaPena(prontuario, prontuario.penaPrincipal).concluida
                           ? 'Pena Concluída'
                           : 'Em Cumprimento'}
                       </span>
@@ -916,9 +911,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
                       <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
                         <span className="text-xs text-slate-400">Total a Cumprir</span>
                         <p className="text-2xl font-extrabold text-white mt-1">
-                          {prontuario.resumo?.horasTotais ??
-                            prontuario.resumo?.horasTotaisACumprir ??
-                            prontuario.penaPrincipal.horasCumprir}
+                          {horasDaPena(prontuario, prontuario.penaPrincipal).total}
                           h
                         </p>
                       </div>
@@ -926,8 +919,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
                       <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/25 p-4">
                         <span className="text-xs text-emerald-300">Horas Cumpridas</span>
                         <p className="text-2xl font-extrabold text-emerald-400 mt-1">
-                          {prontuario.resumo?.horasCumpridas ??
-                            prontuario.penaPrincipal.horasCumpridas}
+                          {horasDaPena(prontuario, prontuario.penaPrincipal).cumpridas}
                           h
                         </p>
                       </div>
@@ -935,12 +927,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
                       <div className="rounded-2xl border border-amber-500/30 bg-amber-950/25 p-4">
                         <span className="text-xs text-amber-300">Horas Restantes</span>
                         <p className="text-2xl font-extrabold text-amber-400 mt-1">
-                          {prontuario.resumo?.horasRestantes ??
-                            Math.max(
-                              0,
-                              (prontuario.penaPrincipal.horasCumprir || 0) -
-                                (prontuario.penaPrincipal.horasCumpridas || 0),
-                            )}
+                          {horasDaPena(prontuario, prontuario.penaPrincipal).restantes}
                           h
                         </p>
                       </div>
@@ -954,7 +941,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
                           Progresso Total de Cumprimento
                         </span>
                         <span className="text-emerald-400 text-sm">
-                          {(prontuario.resumo?.percentualConcluido ?? 0).toFixed(1)}%
+                          {horasDaPena(prontuario, prontuario.penaPrincipal).percentual.toFixed(1)}%
                         </span>
                       </div>
                       <div className="h-4 w-full overflow-hidden rounded-full bg-slate-800 p-0.5">
@@ -963,7 +950,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
                           style={{
                             width: `${Math.min(
                               100,
-                              Math.max(0, prontuario.resumo?.percentualConcluido ?? 0),
+                              Math.max(0, horasDaPena(prontuario, prontuario.penaPrincipal).percentual),
                             )}%`,
                           }}
                         />
@@ -1013,18 +1000,18 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
                     </thead>
                     <tbody className="divide-y divide-slate-800/80 bg-slate-900/40">
                       {prontuario.registros.map((reg) => (
-                        <tr key={reg.id} className="hover:bg-slate-800/40">
+                        <tr key={reg.idRegistro} className="hover:bg-slate-800/40">
                           <td className="px-4 py-2.5 font-semibold text-slate-200">
                             {formatarDataBr(reg.dataTrabalho)}
                           </td>
                           <td className="px-4 py-2.5 font-mono text-slate-300">
-                            {reg.horaInicio?.slice(0, 5)}
+                            {inicioDoDia(reg)}
                           </td>
                           <td className="px-4 py-2.5 font-mono text-slate-300">
-                            {reg.horaFim?.slice(0, 5)}
+                            {fimDoDia(reg)}
                           </td>
                           <td className="px-4 py-2.5 text-right font-mono font-bold text-emerald-400">
-                            +{reg.horasCumpridasDia ?? 0}h
+                            +{reg.horasCumpridas ?? 0}h
                           </td>
                         </tr>
                       ))}

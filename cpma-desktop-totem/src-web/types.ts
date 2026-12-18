@@ -39,61 +39,69 @@ export interface ValidarAcessoResponse {
   tokenSessao?: string;
 }
 
+// Campos iguais aos DTOs do backend: ver contracts/prontuario-apenado.json (conferido nos dois lados).
 export interface UsuarioResponse {
-  id: number;
+  idUsuario: number;
+  codigo?: string;
   nome: string;
   cpf: string;
-  telefone?: string;
-  processoNumero?: string;
   dataNascimento?: string;
+  endereco?: string;
+  bairro?: string;
+  cidade?: string;
+  cep?: string;
+  uf?: string;
+  nacionalidade?: string;
   foto?: string;
   observacao?: string;
-  habilidades?: string[];
-  disponibilidades?: Array<{
-    diaSemana: string;
-    horaInicio: string;
-    horaFim: string;
-  }>;
+  telefone?: string;
+  criadoEm?: string;
 }
 
 export interface PenaResponse {
-  id: number;
+  idPena: number;
   usuarioId: number;
-  nomeUsuario?: string;
-  instituicaoId: number;
-  nomeInstituicao?: string;
-  horasCumprir: number;
-  horasCumpridas: number;
-  dataInicio: string;
-  dataEncerramento?: string;
-  descricao: string;
+  usuarioNome?: string;
+  instituicaoPrincipalId?: number;
+  instituicaoPrincipalNome?: string;
+  tipoPena?: string;
+  dataInicio?: string;
+  dataTermino?: string;
+  descricao?: string;
+  diasSemanaEHorariosDisponivel?: string;
   atividadesAcordadas?: string;
+  horasSemanais?: number;
+  tempoPena?: number;
+  horasTotais: number;
+  codigoAtualUsuario?: string;
+  criadoEm?: string;
+  instituicoesVinculadasIds?: number[];
 }
 
 export interface RegistroTrabalhoResponse {
-  id: number;
+  idRegistro: number;
   penaId: number;
+  instituicaoId?: number;
+  instituicaoNome?: string;
   dataTrabalho: string;
-  horaInicio: string;
-  horaFim: string;
-  horasCumpridasDia?: number;
+  horasCumpridas: number;
+  atividades?: string;
+  horarioInicio?: string;
+  horarioAlmoco?: string;
+  horarioVolta?: string;
+  horarioSaida?: string;
+  criadoEm?: string;
 }
 
 export interface ResumoCumprimentoResponse {
   penaId: number;
   usuarioId: number;
   usuarioNome?: string;
-  nomeApenado?: string;
-  instituicaoId?: number;
-  nomeInstituicao?: string;
-  horasTotais?: number;
-  horasTotaisACumprir?: number;
+  horasTotais: number;
   horasCumpridas: number;
   horasRestantes: number;
   percentualConcluido: number;
-  quantidadeRegistrosPresenca?: number;
-  status?: string;
-  statusCumprimento?: 'CONCLUIDA' | 'EM_ANDAMENTO' | 'NAO_INICIADA' | 'EM_CUMPRIMENTO';
+  status: 'CONCLUIDA' | 'EM_CUMPRIMENTO';
 }
 
 export interface ProntuarioApenado {
