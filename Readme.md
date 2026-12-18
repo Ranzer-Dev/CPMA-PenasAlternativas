@@ -21,6 +21,10 @@ CPMA-PenasAlternativas/
 └── test_all.bat              # Suíte completa de testes automatizados e validação de builds
 ```
 
+## 🏛️ Documentação Arquitetural (Modelo C4)
+
+A arquitetura está documentada nos quatro níveis do **Modelo C4** (Contexto, Contêineres, Componentes e Código/UML) em [`arquitetura_c4_model.html`](arquitetura_c4_model.html). Abra o arquivo no navegador para visualizar os diagramas.
+
 ## 🛠️ Tecnologias Utilizadas
 
 - **Banco de Dados**: PostgreSQL 16 (exclusivo)
