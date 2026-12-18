@@ -30,6 +30,7 @@ describe('configuracao', () => {
   it('monta a URL base com IP e porta', () => {
     expect(getTotemApiBaseUrl()).toBe(BASE);
     expect(getTotemApiBaseUrl({ serverIp: ' 10.0.0.5 ', serverPort: 9090 })).toBe('http://10.0.0.5:9090/api/v1');
+    expect(getTotemApiBaseUrl({ serverIp: '' })).toBe(BASE);
   });
 
   it('chave legada ou vazia vira a chave oficial', async () => {
@@ -89,6 +90,41 @@ describe('erros', () => {
     const erro = await totemApi.verificarStatusServidor().catch((e) => e);
     expect(erro).toBeInstanceOf(TotemApiError);
     expect(erro.errorCode).toBe('NETWORK_TIMEOUT');
+    expect(erro.status).toBe(0);
+  });
+
+  it.each([
+    [{ motivo: 'Codigo expirado' }, 'Codigo expirado'],
+    [{ mensagem: 'Pena encerrada' }, 'Pena encerrada'],
+    [{ error: 'Forbidden' }, 'Forbidden'],
+    [{ message: 'a', motivo: 'b' }, 'a'],
+  ])('mensagem de erro vem de message, motivo, mensagem ou error: %j', async (corpo, msg) => {
+    fetchFalso({ '/totem/status': () => resposta(400, { ...corpo, errorCode: 'X' }) });
+    await expect(totemApi.verificarStatusServidor()).rejects.toMatchObject({ message: msg, errorCode: 'X' });
+  });
+
+  it('JSON invalido no erro usa o texto padrao', async () => {
+    fetchFalso({ '/totem/status': () => resposta(500, '{quebrado') });
+    await expect(totemApi.verificarStatusServidor()).rejects.toMatchObject({
+      message: 'Erro HTTP 500 ao comunicar com o servidor da Delegacia.', status: 500,
+    });
+  });
+
+  it('falha sem objeto de erro tambem vira NETWORK_OFFLINE', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => { throw undefined; }));
+    await expect(totemApi.verificarStatusServidor()).rejects.toMatchObject({ status: 0, errorCode: 'NETWORK_OFFLINE' });
+  });
+
+  it('sem prazo informado a requisicao espera 12 s', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((_ok, falha) => {
+      init.signal!.addEventListener('abort', () => falha(new DOMException('aborted', 'AbortError')));
+    })));
+    const pedido = totemApi.validarCodigoEtapa1('123456').catch((e) => e);
+    await vi.advanceTimersByTimeAsync(11999);
+    expect(vi.mocked(fetch).mock.calls[0][1].signal!.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await pedido).toMatchObject({ status: 0, errorCode: 'NETWORK_TIMEOUT' });
   });
 
   it('204 devolve undefined', async () => {
@@ -197,6 +233,34 @@ describe('origem da configuracao', () => {
     expect(cfg).toMatchObject({ serverIp: '127.0.0.1', serverPort: 8080, terminalId: 'T9' });
     expect(gravado).toHaveBeenCalledWith(cfg);
     delete window.electronAPI;
+    localStorage.clear();
+  });
+
+  it('porta 0 e terminal vazio voltam ao padrao, nao ao valor anterior', async () => {
+    const modulo = await carregar();
+    await modulo.saveTotemConfig({ serverPort: 9090, terminalId: 'T9' });
+    expect(await modulo.saveTotemConfig({ serverPort: 0, terminalId: '' })).toMatchObject({ serverPort: 8080, terminalId: 'TOTEM-DELEGACIA-01' });
+    localStorage.clear();
+  });
+
+  it('fora do Electron, ou sem getConfig e saveConfig, funciona como navegador', async () => {
+    const modulo = await carregar();
+    expect((await modulo.initTotemConfig()).serverIp).toBe('127.0.0.1');
+    window.electronAPI = {} as any;
+    expect((await modulo.initTotemConfig()).serverIp).toBe('127.0.0.1');
+    expect((await modulo.saveTotemConfig({ serverIp: '10.1.1.1' })).serverIp).toBe('10.1.1.1');
+    delete window.electronAPI;
+    localStorage.clear();
+  });
+
+  it('teste de conexao com chave em branco usa a chave oficial, nao a salva', async () => {
+    localStorage.setItem('cpma_totem_config_v1', JSON.stringify({ terminalKey: 'chave-x' }));
+    const modulo = await carregar();
+    const chamadas = fetchFalso({ '/totem/status': () => resposta(200, { online: true }) });
+    await modulo.totemApi.verificarStatusServidor({ terminalKey: '' });
+    expect((chamadas[0].init.headers as Record<string, string>)['X-Totem-Terminal-Key']).toBe(CHAVE);
+    await modulo.totemApi.verificarStatusServidor();
+    expect((chamadas[1].init.headers as Record<string, string>)['X-Totem-Terminal-Key']).toBe('chave-x');
     localStorage.clear();
   });
 });

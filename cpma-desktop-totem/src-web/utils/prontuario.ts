@@ -15,18 +15,18 @@ export function horasDaPena(p: Pick<ProntuarioApenado, 'resumo'>, pena: PenaResp
 
 /** Sem o resumo do backend so se sabe o total da pena. */
 function horasSemResumo(pena: PenaResponse): HorasDaPena {
-  const total = pena.horasTotais ?? 0;
+  const total = pena.horasTotais || 0;
   return { total, cumpridas: 0, restantes: total, percentual: 0, concluida: false };
 }
 
 function horasDoResumo(r: NonNullable<ProntuarioApenado['resumo']>, pena: PenaResponse): HorasDaPena {
   const total = r.horasTotais ?? pena.horasTotais ?? 0;
-  const cumpridas = r.horasCumpridas ?? 0;
+  const cumpridas = r.horasCumpridas || 0;
   return {
     total,
     cumpridas,
     restantes: r.horasRestantes ?? Math.max(0, total - cumpridas),
-    percentual: r.percentualConcluido ?? 0,
+    percentual: r.percentualConcluido || 0,
     concluida: r.status === 'CONCLUIDA',
   };
 }

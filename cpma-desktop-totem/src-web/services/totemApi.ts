@@ -77,7 +77,8 @@ export async function saveTotemConfig(partial: Partial<TotemConfig>): Promise<To
 }
 
 export function getTotemApiBaseUrl(overrideConfig?: Partial<TotemConfig>): string {
-  const ip = (overrideConfig?.serverIp ?? currentConfig.serverIp).trim();
+  // IP em branco no formulario de teste usa o IP configurado (antes virava http://:porta)
+  const ip = (overrideConfig?.serverIp || currentConfig.serverIp).trim();
   const port = overrideConfig?.serverPort ?? currentConfig.serverPort ?? 8080;
   return `http://${ip}:${port}/api/v1`;
 }
@@ -107,7 +108,7 @@ async function totemFetch<T>(
 ): Promise<T> {
   const baseUrl = getTotemApiBaseUrl(optionsExtra.overrideConfig);
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), optionsExtra.timeoutMs ?? 12000);
+  const timer = setTimeout(() => controller.abort(), optionsExtra.timeoutMs || 12000);
   try {
     const response = await fetch(`${baseUrl}${endpoint}`, {
       ...options,

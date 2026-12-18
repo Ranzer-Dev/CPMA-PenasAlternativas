@@ -24,20 +24,33 @@ afterEach(() => {
 });
 
 describe('useCamera', () => {
+  it('nenhuma renderizacao mostra a camera pronta antes de ela abrir', async () => {
+    const vistos: boolean[] = [];
+    renderHook(() => {
+      const camera = useCamera(true);
+      vistos.push(camera.pronta);
+      return camera;
+    });
+    await waitFor(() => expect(vistos.at(-1)).toBe(true));
+    expect(vistos[0]).toBe(false);
+  });
+
   it('inativa nao abre camera nenhuma', async () => {
     const { result } = renderHook(() => useCamera(false));
     expect(result.current.pronta).toBe(false);
+    expect(result.current.usarSidecarLocal).toBe(false);
     expect(facialService.checkLocalSidecarHealth).not.toHaveBeenCalled();
   });
 
   it('com o servico facial local usa o MJPEG dele e captura por ele', async () => {
     vi.mocked(facialService.checkLocalSidecarHealth).mockResolvedValue(true);
-    vi.spyOn(facialService, 'getLocalMjpegStreamUrl').mockReturnValue('http://127.0.0.1:8001/camera/stream');
+    const mjpeg = vi.spyOn(facialService, 'getLocalMjpegStreamUrl').mockReturnValue('http://127.0.0.1:8001/camera/stream');
     const captura = vi.spyOn(facialService, 'captureFromLocalSidecar').mockResolvedValue('QUJD');
     const { result } = renderHook(() => useCamera(true));
     await waitFor(() => expect(result.current.pronta).toBe(true));
     expect(result.current.usarSidecarLocal).toBe(true);
     expect(result.current.streamMjpegUrl).toBe('http://127.0.0.1:8001/camera/stream');
+    expect(mjpeg).toHaveBeenCalledWith(0);
     expect(getUserMedia).not.toHaveBeenCalled();
     expect(await result.current.capturar()).toBe('QUJD');
     expect(captura).toHaveBeenCalled();
