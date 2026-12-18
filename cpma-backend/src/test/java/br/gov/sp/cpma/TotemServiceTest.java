@@ -1,5 +1,6 @@
 package br.gov.sp.cpma;
 
+import br.gov.sp.cpma.domain.entity.StatusCodigoAcesso;
 import br.gov.sp.cpma.api.dto.*;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.entity.Administrador;
@@ -83,11 +84,11 @@ public class TotemServiceTest {
         request.setMinutosValidade(60);
 
         CodigoAcessoApenado codigoAnterior = new CodigoAcessoApenado();
-        codigoAnterior.setStatus("ATIVO");
+        codigoAnterior.setStatus(StatusCodigoAcesso.ATIVO);
 
         when(usuarioRepository.findById(10L)).thenReturn(Optional.of(usuario));
         when(administradorRepository.findById(1L)).thenReturn(Optional.of(admin));
-        when(codigoAcessoRepository.findFirstByUsuarioIdUsuarioAndStatusOrderByDataGeracaoDesc(10L, "ATIVO"))
+        when(codigoAcessoRepository.findFirstByUsuarioIdUsuarioAndStatusOrderByDataGeracaoDesc(10L, StatusCodigoAcesso.ATIVO))
                 .thenReturn(Optional.of(codigoAnterior));
 
         when(codigoAcessoRepository.save(any(CodigoAcessoApenado.class)))
@@ -99,7 +100,7 @@ public class TotemServiceTest {
         assertEquals(6, response.getCodigo().length());
         assertEquals("Apenado Silva", response.getUsuarioNome());
         assertEquals("ATIVO", response.getStatus());
-        assertEquals("CANCELADO", codigoAnterior.getStatus());
+        assertEquals(StatusCodigoAcesso.CANCELADO, codigoAnterior.getStatus());
     }
 
     @Test
@@ -146,11 +147,11 @@ public class TotemServiceTest {
 
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
-        codigo.setStatus("ATIVO");
+        codigo.setStatus(StatusCodigoAcesso.ATIVO);
         codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
         codigo.setUsuario(usuario);
 
-        when(codigoAcessoRepository.findByCodigoAndStatus("123456", "ATIVO"))
+        when(codigoAcessoRepository.findByCodigoAndStatus("123456", StatusCodigoAcesso.ATIVO))
                 .thenReturn(Optional.of(codigo));
 
         ValidarCodigoEtapa1Response response = totemService.validarCodigoEtapa1(request);
@@ -158,7 +159,7 @@ public class TotemServiceTest {
         assertTrue(response.isSucesso());
         assertEquals("Apenado Silva", response.getUsuarioNome());
         assertTrue(response.isEtapaBiometriaObrigatoria());
-        assertEquals("ATIVO", codigo.getStatus());
+        assertEquals(StatusCodigoAcesso.ATIVO, codigo.getStatus());
     }
 
     @Test
@@ -174,11 +175,11 @@ public class TotemServiceTest {
 
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
-        codigo.setStatus("ATIVO");
+        codigo.setStatus(StatusCodigoAcesso.ATIVO);
         codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
         codigo.setUsuario(usuarioSemFoto);
 
-        when(codigoAcessoRepository.findByCodigoAndStatus("123456", "ATIVO"))
+        when(codigoAcessoRepository.findByCodigoAndStatus("123456", StatusCodigoAcesso.ATIVO))
                 .thenReturn(Optional.of(codigo));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarCodigoEtapa1(request));
@@ -195,11 +196,11 @@ public class TotemServiceTest {
 
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
-        codigo.setStatus("ATIVO");
+        codigo.setStatus(StatusCodigoAcesso.ATIVO);
         codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
         codigo.setUsuario(usuario);
 
-        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", "ATIVO"))
+        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
                 .thenReturn(Optional.of(codigo));
         when(biometriaClientService.compararFaces("base64_camera_totem", "base64_foto_cadastrada", 0.65))
                 .thenReturn(new BiometriaClientService.BiometriaCompareResult(true, 0.95));
@@ -207,7 +208,7 @@ public class TotemServiceTest {
         ValidarAcessoResponse response = totemService.validarBiometriaEtapa2(request);
 
         assertTrue(response.isSucesso());
-        assertEquals("USADO", codigo.getStatus());
+        assertEquals(StatusCodigoAcesso.USADO, codigo.getStatus());
         assertNotNull(codigo.getDataUso());
         verify(codigoAcessoRepository, times(1)).save(codigo);
         verify(logAcessoRepository, times(1)).save(any());
@@ -223,18 +224,18 @@ public class TotemServiceTest {
 
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
-        codigo.setStatus("ATIVO");
+        codigo.setStatus(StatusCodigoAcesso.ATIVO);
         codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
         codigo.setUsuario(usuario);
 
-        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", "ATIVO"))
+        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
                 .thenReturn(Optional.of(codigo));
         when(biometriaClientService.compararFaces("base64_impostor", "base64_foto_cadastrada", 0.65))
                 .thenReturn(new BiometriaClientService.BiometriaCompareResult(false, 0.25));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(request));
         assertEquals("BIOMETRIA_MISMATCH", ex.getCode());
-        assertEquals("ATIVO", codigo.getStatus());
+        assertEquals(StatusCodigoAcesso.ATIVO, codigo.getStatus());
         verify(codigoAcessoRepository, never()).save(codigo);
     }
 
@@ -245,7 +246,7 @@ public class TotemServiceTest {
         codigo.setUsuario(usuario);
         codigo.setAdministrador(admin);
         codigo.setCodigo("123456");
-        codigo.setStatus("ATIVO");
+        codigo.setStatus(StatusCodigoAcesso.ATIVO);
         codigo.setDataExpiracao(expiracao);
         return codigo;
     }
@@ -272,7 +273,7 @@ public class TotemServiceTest {
     @Test
     @DisplayName("Etapa 1: codigo inexistente ou inativo e recusado e auditado")
     void etapa1RecusaCodigoInexistente() {
-        when(codigoAcessoRepository.findByCodigoAndStatus("123456", "ATIVO")).thenReturn(Optional.empty());
+        when(codigoAcessoRepository.findByCodigoAndStatus("123456", StatusCodigoAcesso.ATIVO)).thenReturn(Optional.empty());
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarCodigoEtapa1(pedidoEtapa1()));
 
@@ -287,7 +288,7 @@ public class TotemServiceTest {
     @Test
     @DisplayName("Etapa 1: codigo expirado e recusado e auditado")
     void etapa1RecusaCodigoExpirado() {
-        when(codigoAcessoRepository.findByCodigoAndStatus("123456", "ATIVO"))
+        when(codigoAcessoRepository.findByCodigoAndStatus("123456", StatusCodigoAcesso.ATIVO))
                 .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().minusMinutes(1))));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarCodigoEtapa1(pedidoEtapa1()));
@@ -299,7 +300,7 @@ public class TotemServiceTest {
     @Test
     @DisplayName("Etapa 2: codigo expirado e recusado antes de consultar a biometria")
     void etapa2RecusaCodigoExpirado() {
-        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", "ATIVO"))
+        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
                 .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().minusMinutes(1))));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(pedidoEtapa2()));
@@ -313,7 +314,7 @@ public class TotemServiceTest {
     @DisplayName("Etapa 2: apenado sem foto cadastrada e recusado sem consultar a biometria")
     void etapa2RecusaApenadoSemFoto() {
         usuario.setFoto(null);
-        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", "ATIVO"))
+        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
                 .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().plusMinutes(10))));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(pedidoEtapa2()));

@@ -15,6 +15,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -65,6 +66,9 @@ public class PostgresIntegrationTest {
 
     @Autowired
     private org.springframework.jdbc.core.JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private jakarta.persistence.EntityManager entityManager;
 
     @org.junit.jupiter.api.BeforeEach
     void ajustarRestricaoLegadaPostgres() {
@@ -177,13 +181,13 @@ public class PostgresIntegrationTest {
         codigo.setAdministrador(adminSalvo);
         codigo.setCodigo("882194");
         codigo.setDataExpiracao(LocalDateTime.now().plusHours(1));
-        codigo.setStatus("ATIVO");
+        codigo.setStatus(StatusCodigoAcesso.ATIVO);
 
         CodigoAcessoApenado codigoSalvo = codigoAcessoRepository.save(codigo);
         assertNotNull(codigoSalvo.getIdCodigoAcesso());
 
         Optional<CodigoAcessoApenado> ativo = codigoAcessoRepository
-                .findFirstByUsuarioIdUsuarioAndStatusOrderByDataGeracaoDesc(userSalvo.getIdUsuario(), "ATIVO");
+                .findFirstByUsuarioIdUsuarioAndStatusOrderByDataGeracaoDesc(userSalvo.getIdUsuario(), StatusCodigoAcesso.ATIVO);
         assertTrue(ativo.isPresent());
         assertEquals("882194", ativo.get().getCodigo());
 
@@ -197,5 +201,44 @@ public class PostgresIntegrationTest {
         LogAcessoApenado logSalvo = logAcessoRepository.save(log);
         assertNotNull(logSalvo.getIdLog());
         assertEquals(1, logSalvo.getSucesso());
+    }
+
+    @Test
+    @DisplayName("Valores legados gravados direto no banco continuam carregando (status EXPIRADO, metodo FACIAL e CODIGO)")
+    void deveCarregarValoresLegadosDoBanco() {
+        Administrador admin = new Administrador();
+        admin.setNome("Admin Legado");
+        admin.setCpf("70011122233");
+        admin.setSenha("hash");
+        admin.setNivelPermissao(1);
+        Administrador adminSalvo = administradorRepository.save(admin);
+
+        Usuario user = new Usuario();
+        user.setNome("Apenado Legado");
+        user.setCpf("70044455566");
+        user.setCodigo("APN-LEGADO-01");
+        user.setAdministrador(adminSalvo);
+        Usuario userSalvo = usuarioRepository.save(user);
+
+        CodigoAcessoApenado codigo = new CodigoAcessoApenado();
+        codigo.setUsuario(userSalvo);
+        codigo.setAdministrador(adminSalvo);
+        codigo.setCodigo("700700");
+        codigo.setDataExpiracao(LocalDateTime.now().minusDays(1));
+        Long idCodigo = codigoAcessoRepository.saveAndFlush(codigo).getIdCodigoAcesso();
+
+        jdbcTemplate.update("UPDATE codigo_acesso_apenado SET status = 'EXPIRADO' WHERE id_codigo_acesso = ?", idCodigo);
+        jdbcTemplate.update("INSERT INTO log_acesso_apenado (fk_usuario_id_usuario, metodo, sucesso, mensagem, data_hora) "
+                + "VALUES (?, 'FACIAL', 1, 'legado', now()), (?, 'CODIGO', 0, 'legado', now())",
+                userSalvo.getIdUsuario(), userSalvo.getIdUsuario());
+        entityManager.clear();
+
+        assertEquals("EXPIRADO", String.valueOf(codigoAcessoRepository.findById(idCodigo).orElseThrow().getStatus()));
+        List<String> metodos = logAcessoRepository.findAll().stream()
+                .filter(l -> "legado".equals(l.getMensagem()))
+                .map(l -> String.valueOf(l.getMetodo()))
+                .sorted()
+                .toList();
+        assertEquals(List.of("CODIGO", "FACIAL"), metodos);
     }
 }

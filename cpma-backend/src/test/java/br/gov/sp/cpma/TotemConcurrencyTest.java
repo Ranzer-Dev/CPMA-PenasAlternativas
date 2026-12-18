@@ -1,5 +1,6 @@
 package br.gov.sp.cpma;
 
+import br.gov.sp.cpma.domain.entity.StatusCodigoAcesso;
 import br.gov.sp.cpma.api.dto.ValidarAcessoResponse;
 import br.gov.sp.cpma.api.dto.ValidarBiometriaEtapa2Request;
 import br.gov.sp.cpma.api.exception.DomainException;
@@ -101,7 +102,7 @@ public class TotemConcurrencyTest {
         codigo.setAdministrador(adminSalvo);
         codigo.setCodigo(codigoUnico);
         codigo.setDataExpiracao(LocalDateTime.now().plusHours(1));
-        codigo.setStatus("ATIVO");
+        codigo.setStatus(StatusCodigoAcesso.ATIVO);
         CodigoAcessoApenado codigoSalvo = codigoAcessoRepository.save(codigo);
 
         int totalThreads = 8;
@@ -151,7 +152,7 @@ public class TotemConcurrencyTest {
         assertTrue(codigosErro.contains("INVALID_OR_EXPIRED_CODE"));
 
         CodigoAcessoApenado atualizado = codigoAcessoRepository.findById(codigoSalvo.getIdCodigoAcesso()).orElseThrow();
-        assertEquals("USADO", atualizado.getStatus());
+        assertEquals(StatusCodigoAcesso.USADO, atualizado.getStatus());
         assertNotNull(atualizado.getDataUso());
     }
 }

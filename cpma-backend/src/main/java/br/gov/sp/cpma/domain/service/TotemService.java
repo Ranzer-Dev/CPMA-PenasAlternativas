@@ -4,6 +4,7 @@ import br.gov.sp.cpma.api.dto.*;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.entity.Administrador;
 import br.gov.sp.cpma.domain.entity.CodigoAcessoApenado;
+import br.gov.sp.cpma.domain.entity.StatusCodigoAcesso;
 import br.gov.sp.cpma.domain.entity.LogAcessoApenado;
 import br.gov.sp.cpma.domain.entity.Usuario;
 import br.gov.sp.cpma.domain.repository.AdministradorRepository;
@@ -52,9 +53,9 @@ public class TotemService {
         Administrador admin = administradorRepository.findById(request.getAdminId())
                 .orElseThrow(() -> new DomainException("ADMIN_NOT_FOUND", "Administrador nao encontrado.", HttpStatus.NOT_FOUND));
 
-        codigoAcessoRepository.findFirstByUsuarioIdUsuarioAndStatusOrderByDataGeracaoDesc(usuario.getIdUsuario(), "ATIVO")
+        codigoAcessoRepository.findFirstByUsuarioIdUsuarioAndStatusOrderByDataGeracaoDesc(usuario.getIdUsuario(), StatusCodigoAcesso.ATIVO)
                 .ifPresent(c -> {
-                    c.setStatus("CANCELADO");
+                    c.setStatus(StatusCodigoAcesso.CANCELADO);
                     codigoAcessoRepository.save(c);
                 });
 
@@ -68,7 +69,7 @@ public class TotemService {
         novoCodigo.setCodigo(codigo);
         novoCodigo.setDataGeracao(now);
         novoCodigo.setDataExpiracao(expiracao);
-        novoCodigo.setStatus("ATIVO");
+        novoCodigo.setStatus(StatusCodigoAcesso.ATIVO);
 
         CodigoAcessoApenado salvo = codigoAcessoRepository.save(novoCodigo);
 
@@ -78,14 +79,14 @@ public class TotemService {
                 usuario.getNome(),
                 salvo.getDataGeracao(),
                 salvo.getDataExpiracao(),
-                salvo.getStatus()
+                salvo.getStatus().name()
         );
     }
 
     @Transactional
     public ValidarCodigoEtapa1Response validarCodigoEtapa1(ValidarCodigoEtapa1Request request) {
         CodigoAcessoApenado codigoAcesso = codigoAcessoRepository
-                .findByCodigoAndStatus(request.getCodigo(), "ATIVO")
+                .findByCodigoAndStatus(request.getCodigo(), StatusCodigoAcesso.ATIVO)
                 .orElse(null);
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(LocalDateTime.now())) {
@@ -126,7 +127,7 @@ public class TotemService {
     @Transactional
     public ValidarAcessoResponse validarBiometriaEtapa2(ValidarBiometriaEtapa2Request request) {
         CodigoAcessoApenado codigoAcesso = codigoAcessoRepository
-                .findByCodigoAndStatusWithLock(request.getCodigo(), "ATIVO")
+                .findByCodigoAndStatusWithLock(request.getCodigo(), StatusCodigoAcesso.ATIVO)
                 .orElse(null);
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(LocalDateTime.now())) {
@@ -176,7 +177,7 @@ public class TotemService {
             );
         }
 
-        codigoAcesso.setStatus("USADO");
+        codigoAcesso.setStatus(StatusCodigoAcesso.USADO);
         codigoAcesso.setDataUso(LocalDateTime.now());
         codigoAcessoRepository.save(codigoAcesso);
 
