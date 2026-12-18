@@ -1,11 +1,18 @@
 package br.gov.sp.cpma.api.dto;
 
+import br.gov.sp.cpma.api.dto.validation.FormatoHorario;
+import jakarta.validation.constraints.Pattern;
+
 public class DisponibilidadeDTO {
 
     private String diaSemana;
+    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
     private String horaInicio1;
+    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
     private String horaFim1;
+    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
     private String horaInicio2;
+    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
     private String horaFim2;
 
     public DisponibilidadeDTO() {}
