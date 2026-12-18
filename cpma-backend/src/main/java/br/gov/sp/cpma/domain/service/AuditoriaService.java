@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 @Service
 public class AuditoriaService {
@@ -20,33 +22,36 @@ public class AuditoriaService {
         this.logAcessoRepository = logAcessoRepository;
     }
 
+    private static final int LIMITE_PADRAO = 150;
+
     @Transactional(readOnly = true)
     public List<LogAuditoriaDTO> listarLogs(Integer limite, String termo, Boolean apenasFalhas) {
-        List<LogAcessoApenado> logs;
-        if (Boolean.TRUE.equals(apenasFalhas)) {
-            logs = logAcessoRepository.findBySucessoOrderByDataHoraDesc(false);
-        } else {
-            logs = logAcessoRepository.findAllByOrderByDataHoraDesc();
-        }
-
-        String termoLower = termo != null ? termo.trim().toLowerCase(Locale.ROOT) : "";
+        List<LogAcessoApenado> logs = Boolean.TRUE.equals(apenasFalhas)
+                ? logAcessoRepository.findBySucessoOrderByDataHoraDesc(false)
+                : logAcessoRepository.findAllByOrderByDataHoraDesc();
+        String termoNormalizado = termo != null ? termo.trim().toLowerCase(Locale.ROOT) : "";
 
         return logs.stream()
-                .filter(log -> {
-                    if (termoLower.isEmpty()) {
-                        return true;
-                    }
-                    String nome = log.getUsuario() != null && log.getUsuario().getNome() != null ? log.getUsuario().getNome().toLowerCase(Locale.ROOT) : "";
-                    String cpf = log.getUsuario() != null && log.getUsuario().getCpf() != null ? log.getUsuario().getCpf().toLowerCase(Locale.ROOT) : "";
-                    String codigoTentado = log.getCodigoTentado() != null ? log.getCodigoTentado().toLowerCase(Locale.ROOT) : "";
-                    String mensagem = log.getMensagem() != null ? log.getMensagem().toLowerCase(Locale.ROOT) : "";
-                    String metodo = log.getMetodo() != null ? log.getMetodo().getCodigo().toLowerCase(Locale.ROOT) : "";
-
-                    return nome.contains(termoLower) || cpf.contains(termoLower) || codigoTentado.contains(termoLower) || mensagem.contains(termoLower) || metodo.contains(termoLower);
-                })
-                .limit(limite != null && limite > 0 ? limite : 150)
+                .filter(log -> contemTermo(log, termoNormalizado))
+                .limit(limite != null && limite > 0 ? limite : LIMITE_PADRAO)
                 .map(this::converterParaDto)
                 .toList();
+    }
+
+    /** O termo (ja em minusculas) aparece no nome ou CPF do apenado, no codigo tentado, na mensagem ou no metodo. */
+    private static boolean contemTermo(LogAcessoApenado log, String termo) {
+        if (termo.isEmpty()) {
+            return true;
+        }
+        Usuario u = log.getUsuario();
+        return Stream.of(
+                        u != null ? u.getNome() : null,
+                        u != null ? u.getCpf() : null,
+                        log.getCodigoTentado(),
+                        log.getMensagem(),
+                        log.getMetodo() != null ? log.getMetodo().getCodigo() : null)
+                .filter(Objects::nonNull)
+                .anyMatch(campo -> campo.toLowerCase(Locale.ROOT).contains(termo));
     }
 
     @Transactional(readOnly = true)

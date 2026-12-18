@@ -135,4 +135,45 @@ class AuditoriaServiceTest {
 
         assertEquals(risco, dtos.get(0).getNivelRisco());
     }
+
+    @ParameterizedTest(name = "termo \"{0}\" encontra os logs {1}")
+    @CsvSource(delimiter = ';', value = {
+            "'  JOAO ';       1,2",
+            "345678;          1,2",
+            "999999;          3",
+            "INATIVO;         3",
+            "codigo_acesso;   3",
+            "2fa_etapa2;      1,2",
+            "PEN-100;         ''",
+            "'';              1,2,3"
+    })
+    void buscaPorTermoOlhaNomeCpfCodigoMensagemEMetodo(String termo, String idsEsperados) {
+        when(logAcessoRepository.findAllByOrderByDataHoraDesc())
+                .thenReturn(List.of(logSucesso, logFalhaBiometrica, logFalhaCodigo));
+
+        String ids = auditoriaService.listarLogs(null, termo, false).stream()
+                .map(dto -> String.valueOf(dto.getIdLog()))
+                .collect(java.util.stream.Collectors.joining(","));
+
+        assertEquals(idsEsperados == null ? "" : idsEsperados, ids);
+    }
+
+    @ParameterizedTest(name = "limite {0} devolve {1} logs")
+    @CsvSource({"2, 2", "0, 3", ", 3"})
+    void limiteSoValeQuandoPositivo(Integer limite, int quantidade) {
+        when(logAcessoRepository.findAllByOrderByDataHoraDesc())
+                .thenReturn(List.of(logSucesso, logFalhaBiometrica, logFalhaCodigo));
+
+        assertEquals(quantidade, auditoriaService.listarLogs(limite, null, null).size());
+    }
+
+    @Test
+    @DisplayName("Somente falhas busca direto as falhas no repositorio")
+    void somenteFalhasConsultaOsMalsucedidos() {
+        when(logAcessoRepository.findBySucessoOrderByDataHoraDesc(false)).thenReturn(List.of(logFalhaCodigo));
+
+        List<LogAuditoriaDTO> dtos = auditoriaService.listarLogs(null, null, true);
+
+        assertEquals(List.of(3L), dtos.stream().map(LogAuditoriaDTO::getIdLog).toList());
+    }
 }
