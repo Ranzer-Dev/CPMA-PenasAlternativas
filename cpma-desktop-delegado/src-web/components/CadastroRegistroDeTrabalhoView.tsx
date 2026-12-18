@@ -180,7 +180,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
     );
   };
 
-  const totalHorasCalculadas = linhas.reduce((acc, l) => acc + (Number(l.horas) || 0), 0);
+  const totalHorasCalculadas = Math.round(linhas.reduce((acc, l) => acc + (Number(l.horas) || 0), 0) * 100) / 100;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();

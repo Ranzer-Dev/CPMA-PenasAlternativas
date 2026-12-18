@@ -75,3 +75,6 @@ db.properties
 # Ambientes virtuais Python
 .venv/
 **/.venv/
+
+# Cobertura do Vitest
+**/coverage/

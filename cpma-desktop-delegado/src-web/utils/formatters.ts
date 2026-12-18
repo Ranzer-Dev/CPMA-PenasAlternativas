@@ -78,28 +78,29 @@ export function formatarHora(hora?: string): string {
 }
 
 // Compute hours worked between times (handles lunch break)
+/**
+ * Horas de um dia de trabalho: mesma regra do backend (CalculadoraExecucaoPenal) e do
+ * contrato contracts/horas-turnos.json. Cada turno (entrada->almoco, volta->saida) so conta
+ * com inicio e fim em ordem; sem turno completo, vale entrada->saida. 2 casas decimais.
+ */
 export function calcularHorasTrabalhadas(
   inicio?: string,
   almoco?: string,
   volta?: string,
   saida?: string
 ): number {
-  if (!inicio || !saida) return 0;
-  const toMin = (t: string) => {
-    const [h, m] = t.split(':').map(Number);
-    return (h || 0) * 60 + (m || 0);
-  };
-  const minInicio = toMin(inicio);
-  const minSaida = toMin(saida);
+  const turnos = minutosEntre(inicio, almoco) + minutosEntre(volta, saida);
+  const minutos = turnos > 0 ? turnos : minutosEntre(inicio, saida);
+  return Math.round((minutos * 100) / 60) / 100;
+}
 
-  let totalMin = minSaida - minInicio;
-  if (almoco && volta) {
-    const minAlmoco = toMin(almoco);
-    const minVolta = toMin(volta);
-    if (minVolta > minAlmoco) {
-      totalMin -= (minVolta - minAlmoco);
-    }
-  }
+function minutosEntre(inicio?: string, fim?: string): number {
+  if (!inicio || !fim) return 0;
+  const diferenca = paraMinutos(fim) - paraMinutos(inicio);
+  return diferenca > 0 ? diferenca : 0;
+}
 
-  return Math.max(0, Math.round((totalMin / 60) * 10) / 10);
+function paraMinutos(hora: string): number {
+  const [h, m] = hora.split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
 }

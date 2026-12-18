@@ -84,3 +84,10 @@ Piores CRAP do backend na linha de base: `PenaService.atualizar` (182), `AdminAu
 | 2.5 | Medição | — | **crapper:** 7 funções ≥ 10 → nenhuma (maior: 6,0). **dryer:** nenhum candidato. **mutator:** 135 mortos de 137; os 2 vivos são equivalentes (parâmetro "contorno fechado" do OpenCV, mesmo resultado para retângulos e elipses). Testes: 10 → 129 |
 | — | **Achado (sem mudança):** a heurística de pele aceita cinza neutro (Cr = Cb = 128 está na faixa), então um desenho cinza passa como "vivo". **Achado para a Fase 3:** o Totem chama `POST /camera/capture` e lê `frame_base64`, mas o serviço só tem `GET /camera/capture` e devolve `base64`/`rawBase64` | — | Reproduzido nos testes (`test_compare_faces_identical_images`) e na leitura de `facialService.ts` |
 
+## Fase 3: apps React
+
+| # | O que mudou | Por quê | Como foi provado |
+|---|---|---|---|
+| 3.0 | Vitest + Testing Library + jsdom nos dois apps (`npm test`, `npm run coverage`); `test_all.bat` roda os testes de cada app antes do build | Os apps não tinham nenhum teste | — |
+| 3.1 | Delegado: `calcularHorasTrabalhadas` passa a seguir `contracts/horas-turnos.json` (soma dos turnos, 2 casas), a mesma regra do backend; o total da tela é arredondado em 2 casas | **Decisão do usuário (1.2):** vale a soma dos turnos. O painel subtraía o almoço do total, com 1 casa: o operador via um número na tela e o backend gravava outro em 7 de 12 casos (ex.: entrada 08:00, almoço 12:00, sem volta, saída 17:00 → painel 9,0 h, backend 4,0 h) | `formatters.test.ts` lê os 2 contratos (horas e CPF): 7 casos de horas falharam no código antigo e passam agora; CPF passa os 13 casos sem mudança; máscaras de CPF, telefone, CEP, data e hora fixadas (53 testes) |
+
