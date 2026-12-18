@@ -26,22 +26,10 @@ public class TotemController {
         ));
     }
 
-    @PostMapping("/token")
-    public ResponseEntity<GerarTokenTotemResponse> gerarTokenTotem(@Valid @RequestBody GerarTokenTotemRequest request) {
-        GerarTokenTotemResponse response = totemService.gerarTokenTotem(request);
-        return ResponseEntity.status(HttpStatus.CREATED).body(response);
-    }
-
     @PostMapping("/codigo-temporario")
     public ResponseEntity<CodigoAcessoResponse> gerarCodigoAcesso(@Valid @RequestBody GerarCodigoAcessoRequest request) {
         CodigoAcessoResponse response = totemService.gerarCodigoAcesso(request);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
-    }
-
-    @PostMapping("/validar-codigo")
-    public ResponseEntity<ValidarAcessoResponse> validarCodigoAcesso(@Valid @RequestBody ValidarCodigoAcessoRequest request) {
-        ValidarAcessoResponse response = totemService.validarCodigoAcesso(request);
-        return ResponseEntity.ok(response);
     }
 
     @PostMapping("/etapa1/validar-codigo")

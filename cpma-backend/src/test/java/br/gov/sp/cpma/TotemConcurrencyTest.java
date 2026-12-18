@@ -1,7 +1,7 @@
 package br.gov.sp.cpma;
 
 import br.gov.sp.cpma.api.dto.ValidarAcessoResponse;
-import br.gov.sp.cpma.api.dto.ValidarCodigoAcessoRequest;
+import br.gov.sp.cpma.api.dto.ValidarBiometriaEtapa2Request;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.entity.Administrador;
 import br.gov.sp.cpma.domain.entity.CodigoAcessoApenado;
@@ -9,7 +9,9 @@ import br.gov.sp.cpma.domain.entity.Usuario;
 import br.gov.sp.cpma.domain.repository.AdministradorRepository;
 import br.gov.sp.cpma.domain.repository.CodigoAcessoApenadoRepository;
 import br.gov.sp.cpma.domain.repository.UsuarioRepository;
+import br.gov.sp.cpma.domain.service.BiometriaClientService;
 import br.gov.sp.cpma.domain.service.TotemService;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -31,6 +33,9 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
@@ -64,6 +69,10 @@ public class TotemConcurrencyTest {
     @Autowired
     private CodigoAcessoApenadoRepository codigoAcessoRepository;
 
+    // O servico facial nao roda nos testes: todo rosto confere.
+    @MockBean
+    private BiometriaClientService biometriaClientService;
+
     @Test
     @DisplayName("Deve permitir que apenas 1 thread valide com sucesso o codigo concorrente de uso unico no PostgreSQL")
     void deveGarantirUsoUnicoDeCodigoSobConcorrencia() throws InterruptedException {
@@ -82,6 +91,7 @@ public class TotemConcurrencyTest {
         user.setNome("Apenado Concorrente " + sufixo);
         user.setCpf(cpfUser);
         user.setCodigo("APN-" + sufixo);
+        user.setFoto("foto_cadastrada_base64");
         user.setAdministrador(adminSalvo);
         Usuario userSalvo = usuarioRepository.save(user);
 
@@ -103,14 +113,21 @@ public class TotemConcurrencyTest {
         AtomicInteger falhas = new AtomicInteger(0);
         List<String> codigosErro = Collections.synchronizedList(new ArrayList<>());
 
+        when(biometriaClientService.compararFaces(
+                        anyString(),
+                        anyString(),
+                        anyDouble()))
+                .thenReturn(new BiometriaClientService.BiometriaCompareResult(true, 0.95));
+
         for (int i = 0; i < totalThreads; i++) {
             executor.submit(() -> {
                 try {
                     startLatch.await();
-                    ValidarCodigoAcessoRequest req = new ValidarCodigoAcessoRequest();
+                    ValidarBiometriaEtapa2Request req = new ValidarBiometriaEtapa2Request();
                     req.setCodigo(codigoUnico);
+                    req.setFotoCapturadaBase64("foto_capturada_base64");
 
-                    ValidarAcessoResponse resp = totemService.validarCodigoAcesso(req);
+                    ValidarAcessoResponse resp = totemService.validarBiometriaEtapa2(req);
                     if (resp.isSucesso()) {
                         sucessos.incrementAndGet();
                     }

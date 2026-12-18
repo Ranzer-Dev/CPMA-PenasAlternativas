@@ -100,9 +100,7 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
     private boolean isEndpointOperacaoTotem(String subPath) {
         return subPath.startsWith("/totem/etapa1")
                 || subPath.startsWith("/totem/etapa2")
-                || subPath.startsWith("/totem/validar-codigo")
-                || subPath.startsWith("/totem/reconhecer")
-                || subPath.startsWith("/totem/token");
+                || subPath.startsWith("/totem/reconhecer");
     }
 
     private String extrairIpCliente(HttpServletRequest request) {

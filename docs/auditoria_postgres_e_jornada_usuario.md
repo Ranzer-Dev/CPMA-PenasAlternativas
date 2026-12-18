@@ -253,7 +253,7 @@ stateDiagram-v2
 1. **Acesso à Interface**: O apenado se aproxima do totem e visualiza o painel de entrada de código (`paneCodigo`).
 2. **Entrada de Dígitos**: Utilizando o teclado numérico touch screen ou teclado físico do totem, o cidadão digita o código de 6 dígitos que recebeu previamente da assistência social / coordenação do CPMA.
 3. **Submissão e Validação**:
-   - O sistema aciona o `CodigoAcessoApenadoDAO.buscarPorCodigo(codigo)` (na branch `postgres`) ou endpoint `/api/totem/validar-codigo` (na branch moderna).
+   - O sistema aciona o `CodigoAcessoApenadoDAO.buscarPorCodigo(codigo)` (na branch `postgres`) ou, na branch moderna, os endpoints do 2FA `/api/v1/totem/etapa1/validar-codigo` (código) e `/api/v1/totem/etapa2/validar-biometria` (face).
    - **Cenário de Rejeição**:
      - Se o código não existir, estiver cancelado ou a `data_expiracao` for inferior a `CURRENT_TIMESTAMP`:
        - Emite sinal sonoro e feedback visual em vermelho: *"Código inválido ou expirado. Procure o atendimento."*

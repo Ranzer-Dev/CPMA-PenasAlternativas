@@ -40,26 +40,6 @@ public class TotemControllerTest {
     private static final String CHAVE_TERMINAL = "CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026";
 
     @Test
-    @DisplayName("Deve gerar token JWT para terminal totem com sucesso retornando 201")
-    void deveGerarTokenTotemComSucesso() throws Exception {
-        GerarTokenTotemRequest request = new GerarTokenTotemRequest();
-        request.setTerminalId("TOTEM_HALL_ENTRADA");
-        request.setAdminId(1L);
-
-        GerarTokenTotemResponse response = new GerarTokenTotemResponse("TOTEM_HALL_ENTRADA", "mocked.jwt.token");
-        when(totemService.gerarTokenTotem(any(GerarTokenTotemRequest.class))).thenReturn(response);
-
-        mockMvc.perform(post("/totem/token")
-                        .header("X-Totem-Terminal-Key", CHAVE_TERMINAL)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isCreated())
-                .andExpect(jsonPath("$.terminalId").value("TOTEM_HALL_ENTRADA"))
-                .andExpect(jsonPath("$.token").value("mocked.jwt.token"))
-                .andExpect(jsonPath("$.tokenType").value("Bearer"));
-    }
-
-    @Test
     @DisplayName("Deve gerar codigo temporario para apenado retornando 201")
     void deveGerarCodigoTemporarioComSucesso() throws Exception {
         GerarCodigoAcessoRequest request = new GerarCodigoAcessoRequest();
@@ -85,50 +65,6 @@ public class TotemControllerTest {
                 .andExpect(jsonPath("$.usuarioId").value(10L))
                 .andExpect(jsonPath("$.usuarioNome").value("Jose Pereira"))
                 .andExpect(jsonPath("$.status").value("ATIVO"));
-    }
-
-    @Test
-    @DisplayName("Deve validar codigo correto no totem retornando 200 e dados do apenado")
-    void deveValidarCodigoAcessoComSucesso() throws Exception {
-        ValidarCodigoAcessoRequest request = new ValidarCodigoAcessoRequest();
-        request.setCodigo("847392");
-        request.setTerminalId("TOTEM_ENTRADA");
-
-        ValidarAcessoResponse response = new ValidarAcessoResponse(
-                true,
-                "Acesso concedido com sucesso!",
-                10L,
-                "Jose Pereira",
-                "APN-010"
-        );
-        when(totemService.validarCodigoAcesso(any(ValidarCodigoAcessoRequest.class))).thenReturn(response);
-
-        mockMvc.perform(post("/totem/validar-codigo")
-                        .header("X-Totem-Terminal-Key", CHAVE_TERMINAL)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.sucesso").value(true))
-                .andExpect(jsonPath("$.usuarioNome").value("Jose Pereira"))
-                .andExpect(jsonPath("$.usuarioCodigo").value("APN-010"));
-    }
-
-    @Test
-    @DisplayName("Deve rejeitar codigo invalido ou expirado retornando 400 com codigo semantico")
-    void deveRejeitarCodigoInvalido() throws Exception {
-        ValidarCodigoAcessoRequest request = new ValidarCodigoAcessoRequest();
-        request.setCodigo("000000");
-
-        when(totemService.validarCodigoAcesso(any(ValidarCodigoAcessoRequest.class)))
-                .thenThrow(new DomainException("INVALID_OR_EXPIRED_CODE", "O codigo de acesso informado e invalido ou expirou.", HttpStatus.BAD_REQUEST));
-
-        mockMvc.perform(post("/totem/validar-codigo")
-                        .header("X-Totem-Terminal-Key", CHAVE_TERMINAL)
-                        .contentType(MediaType.APPLICATION_JSON)
-                        .content(objectMapper.writeValueAsString(request)))
-                .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.code").value("INVALID_OR_EXPIRED_CODE"))
-                .andExpect(jsonPath("$.status").value(400));
     }
 
     @Test

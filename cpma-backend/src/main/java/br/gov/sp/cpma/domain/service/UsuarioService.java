@@ -150,10 +150,4 @@ public class UsuarioService {
         return new UsuarioResponse(usuario);
     }
 
-    @Transactional(readOnly = true)
-    public UsuarioResponse buscarPorCpf(String cpf) {
-        Usuario usuario = usuarioRepository.findByCpf(cpf)
-                .orElseThrow(() -> new DomainException("USER_NOT_FOUND", "Apenado nao encontrado com o CPF fornecido: " + cpf, HttpStatus.NOT_FOUND));
-        return new UsuarioResponse(usuario);
-    }
 }

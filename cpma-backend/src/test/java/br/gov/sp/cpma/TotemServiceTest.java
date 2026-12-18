@@ -4,6 +4,7 @@ import br.gov.sp.cpma.api.dto.*;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.entity.Administrador;
 import br.gov.sp.cpma.domain.entity.CodigoAcessoApenado;
+import br.gov.sp.cpma.domain.entity.LogAcessoApenado;
 import br.gov.sp.cpma.domain.entity.Usuario;
 import br.gov.sp.cpma.domain.repository.AdministradorRepository;
 import br.gov.sp.cpma.domain.repository.CodigoAcessoApenadoRepository;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -73,38 +75,6 @@ public class TotemServiceTest {
     }
 
     @Test
-    @DisplayName("Deve gerar token totem com sucesso")
-    void deveGerarTokenTotemComSucesso() {
-        GerarTokenTotemRequest request = new GerarTokenTotemRequest();
-        request.setTerminalId("TOTEM_01");
-        request.setAdminId(1L);
-
-        when(administradorRepository.findById(1L)).thenReturn(Optional.of(admin));
-        when(tokenService.gerarTokenTotem("TOTEM_01", 1L)).thenReturn("jwt.token.valido");
-
-        GerarTokenTotemResponse response = totemService.gerarTokenTotem(request);
-
-        assertNotNull(response);
-        assertEquals("TOTEM_01", response.getTerminalId());
-        assertEquals("jwt.token.valido", response.getToken());
-        assertEquals("Bearer", response.getTokenType());
-    }
-
-    @Test
-    @DisplayName("Deve lancar DomainException quando administrador nao for encontrado ao gerar token")
-    void deveLancarExcecaoQuandoAdminNaoEncontradoAoGerarToken() {
-        GerarTokenTotemRequest request = new GerarTokenTotemRequest();
-        request.setTerminalId("TOTEM_01");
-        request.setAdminId(99L);
-
-        when(administradorRepository.findById(99L)).thenReturn(Optional.empty());
-
-        DomainException ex = assertThrows(DomainException.class, () -> totemService.gerarTokenTotem(request));
-        assertEquals("ADMIN_NOT_FOUND", ex.getCode());
-        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
-    }
-
-    @Test
     @DisplayName("Deve gerar codigo de acesso cancelando codigo ativo anterior")
     void deveGerarCodigoAcessoComSucesso() {
         GerarCodigoAcessoRequest request = new GerarCodigoAcessoRequest();
@@ -130,49 +100,6 @@ public class TotemServiceTest {
         assertEquals("Apenado Silva", response.getUsuarioNome());
         assertEquals("ATIVO", response.getStatus());
         assertEquals("CANCELADO", codigoAnterior.getStatus());
-    }
-
-    @Test
-    @DisplayName("Deve validar codigo de acesso ativo com sucesso")
-    void deveValidarCodigoAcessoComSucesso() {
-        ValidarCodigoAcessoRequest request = new ValidarCodigoAcessoRequest();
-        request.setCodigo("123456");
-
-        CodigoAcessoApenado codigo = new CodigoAcessoApenado();
-        codigo.setCodigo("123456");
-        codigo.setStatus("ATIVO");
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
-        codigo.setUsuario(usuario);
-
-        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", "ATIVO"))
-                .thenReturn(Optional.of(codigo));
-
-        ValidarAcessoResponse response = totemService.validarCodigoAcesso(request);
-
-        assertTrue(response.isSucesso());
-        assertEquals("Apenado Silva", response.getUsuarioNome());
-        assertEquals("USADO", codigo.getStatus());
-        verify(logAcessoRepository, times(1)).save(any());
-    }
-
-    @Test
-    @DisplayName("Deve rejeitar codigo expirado e registrar log de falha")
-    void deveRejeitarCodigoExpirado() {
-        ValidarCodigoAcessoRequest request = new ValidarCodigoAcessoRequest();
-        request.setCodigo("654321");
-
-        CodigoAcessoApenado codigoExpirado = new CodigoAcessoApenado();
-        codigoExpirado.setCodigo("654321");
-        codigoExpirado.setStatus("ATIVO");
-        codigoExpirado.setDataExpiracao(LocalDateTime.now().minusMinutes(5));
-        codigoExpirado.setUsuario(usuario);
-
-        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("654321", "ATIVO"))
-                .thenReturn(Optional.of(codigoExpirado));
-
-        DomainException ex = assertThrows(DomainException.class, () -> totemService.validarCodigoAcesso(request));
-        assertEquals("INVALID_OR_EXPIRED_CODE", ex.getCode());
-        verify(logAcessoRepository, times(1)).save(any());
     }
 
     @Test
@@ -309,5 +236,89 @@ public class TotemServiceTest {
         assertEquals("BIOMETRIA_MISMATCH", ex.getCode());
         assertEquals("ATIVO", codigo.getStatus());
         verify(codigoAcessoRepository, never()).save(codigo);
+    }
+
+    // ---- 2FA do Totem: etapa 1 (codigo) e etapa 2 (biometria) ----
+
+    private CodigoAcessoApenado codigoAtivo(LocalDateTime expiracao) {
+        CodigoAcessoApenado codigo = new CodigoAcessoApenado();
+        codigo.setUsuario(usuario);
+        codigo.setAdministrador(admin);
+        codigo.setCodigo("123456");
+        codigo.setStatus("ATIVO");
+        codigo.setDataExpiracao(expiracao);
+        return codigo;
+    }
+
+    private ValidarCodigoEtapa1Request pedidoEtapa1() {
+        ValidarCodigoEtapa1Request request = new ValidarCodigoEtapa1Request();
+        request.setCodigo("123456");
+        return request;
+    }
+
+    private ValidarBiometriaEtapa2Request pedidoEtapa2() {
+        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request();
+        request.setCodigo("123456");
+        request.setFotoCapturadaBase64("base64_capturada");
+        return request;
+    }
+
+    private LogAcessoApenado logGravado() {
+        ArgumentCaptor<LogAcessoApenado> captor = ArgumentCaptor.forClass(LogAcessoApenado.class);
+        verify(logAcessoRepository).save(captor.capture());
+        return captor.getValue();
+    }
+
+    @Test
+    @DisplayName("Etapa 1: codigo inexistente ou inativo e recusado e auditado")
+    void etapa1RecusaCodigoInexistente() {
+        when(codigoAcessoRepository.findByCodigoAndStatus("123456", "ATIVO")).thenReturn(Optional.empty());
+
+        DomainException ex = assertThrows(DomainException.class, () -> totemService.validarCodigoEtapa1(pedidoEtapa1()));
+
+        assertEquals("INVALID_OR_EXPIRED_CODE", ex.getCode());
+        assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
+        LogAcessoApenado log = logGravado();
+        assertEquals("2FA_ETAPA1_CODIGO", log.getMetodo());
+        assertEquals(0, log.getSucesso());
+        assertEquals("Codigo nao encontrado ou inativo", log.getMensagem());
+    }
+
+    @Test
+    @DisplayName("Etapa 1: codigo expirado e recusado e auditado")
+    void etapa1RecusaCodigoExpirado() {
+        when(codigoAcessoRepository.findByCodigoAndStatus("123456", "ATIVO"))
+                .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().minusMinutes(1))));
+
+        DomainException ex = assertThrows(DomainException.class, () -> totemService.validarCodigoEtapa1(pedidoEtapa1()));
+
+        assertEquals("INVALID_OR_EXPIRED_CODE", ex.getCode());
+        assertEquals("Codigo expirado", logGravado().getMensagem());
+    }
+
+    @Test
+    @DisplayName("Etapa 2: codigo expirado e recusado antes de consultar a biometria")
+    void etapa2RecusaCodigoExpirado() {
+        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", "ATIVO"))
+                .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().minusMinutes(1))));
+
+        DomainException ex = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(pedidoEtapa2()));
+
+        assertEquals("INVALID_OR_EXPIRED_CODE", ex.getCode());
+        assertEquals("Codigo expirado na 2a etapa", logGravado().getMensagem());
+        verifyNoInteractions(biometriaClientService, tokenService);
+    }
+
+    @Test
+    @DisplayName("Etapa 2: apenado sem foto cadastrada e recusado sem consultar a biometria")
+    void etapa2RecusaApenadoSemFoto() {
+        usuario.setFoto(null);
+        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", "ATIVO"))
+                .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().plusMinutes(10))));
+
+        DomainException ex = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(pedidoEtapa2()));
+
+        assertEquals("USER_PHOTO_NOT_REGISTERED", ex.getCode());
+        verifyNoInteractions(biometriaClientService, logAcessoRepository);
     }
 }

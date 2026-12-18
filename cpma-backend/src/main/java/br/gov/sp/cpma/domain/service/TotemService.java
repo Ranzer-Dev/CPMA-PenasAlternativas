@@ -45,15 +45,6 @@ public class TotemService {
     }
 
     @Transactional
-    public GerarTokenTotemResponse gerarTokenTotem(GerarTokenTotemRequest request) {
-        Administrador admin = administradorRepository.findById(request.getAdminId())
-                .orElseThrow(() -> new DomainException("ADMIN_NOT_FOUND", "Administrador nao encontrado.", HttpStatus.NOT_FOUND));
-
-        String jwt = tokenService.gerarTokenTotem(request.getTerminalId(), admin.getIdAdmin());
-        return new GerarTokenTotemResponse(request.getTerminalId(), jwt);
-    }
-
-    @Transactional
     public CodigoAcessoResponse gerarCodigoAcesso(GerarCodigoAcessoRequest request) {
         Usuario usuario = usuarioRepository.findById(request.getUsuarioId())
                 .orElseThrow(() -> new DomainException("USER_NOT_FOUND", "Apenado nao encontrado.", HttpStatus.NOT_FOUND));
@@ -88,53 +79,6 @@ public class TotemService {
                 salvo.getDataGeracao(),
                 salvo.getDataExpiracao(),
                 salvo.getStatus()
-        );
-    }
-
-    @Transactional
-    public ValidarAcessoResponse validarCodigoAcesso(ValidarCodigoAcessoRequest request) {
-        CodigoAcessoApenado codigoAcesso = codigoAcessoRepository
-                .findByCodigoAndStatusWithLock(request.getCodigo(), "ATIVO")
-                .orElse(null);
-
-        if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(LocalDateTime.now())) {
-            LogAcessoApenado logFalha = new LogAcessoApenado();
-            logFalha.setMetodo("CODIGO_ACESSO");
-            logFalha.setSucesso(0);
-            logFalha.setCodigoTentado(request.getCodigo());
-            logFalha.setMensagem(codigoAcesso == null ? "Codigo nao encontrado ou inativo" : "Codigo expirado");
-            logAcessoRepository.save(logFalha);
-
-            throw new DomainException(
-                    "INVALID_OR_EXPIRED_CODE",
-                    "O codigo de acesso informado e invalido ou expirou.",
-                    HttpStatus.BAD_REQUEST
-            );
-        }
-
-        codigoAcesso.setStatus("USADO");
-        codigoAcesso.setDataUso(LocalDateTime.now());
-        codigoAcessoRepository.save(codigoAcesso);
-
-        Usuario usuario = codigoAcesso.getUsuario();
-
-        LogAcessoApenado logSucesso = new LogAcessoApenado();
-        logSucesso.setUsuario(usuario);
-        logSucesso.setCodigoAcesso(codigoAcesso);
-        logSucesso.setMetodo("CODIGO_ACESSO");
-        logSucesso.setSucesso(1);
-        logSucesso.setCodigoTentado(request.getCodigo());
-        logSucesso.setMensagem("Acesso validado com sucesso via codigo numerico no totem");
-        logAcessoRepository.save(logSucesso);
-
-        String tokenSessao = tokenService.gerarTokenSessaoApenado(usuario.getIdUsuario(), usuario.getNome(), usuario.getCodigo());
-        return new ValidarAcessoResponse(
-                true,
-                "Acesso concedido com sucesso!",
-                usuario.getIdUsuario(),
-                usuario.getNome(),
-                usuario.getCodigo(),
-                tokenSessao
         );
     }
 

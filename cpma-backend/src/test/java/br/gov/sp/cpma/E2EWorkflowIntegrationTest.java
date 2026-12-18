@@ -11,7 +11,9 @@ import br.gov.sp.cpma.domain.repository.TipoInstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.UsuarioRepository;
 import br.gov.sp.cpma.domain.service.PenaService;
 import br.gov.sp.cpma.domain.service.RegistroTrabalhoService;
+import br.gov.sp.cpma.domain.service.BiometriaClientService;
 import br.gov.sp.cpma.domain.service.TokenService;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import br.gov.sp.cpma.domain.service.TotemService;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.DisplayName;
@@ -26,6 +28,7 @@ import java.sql.Connection;
 import java.sql.DriverManager;
 import java.time.LocalDate;
 
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
@@ -72,6 +75,10 @@ public class E2EWorkflowIntegrationTest {
     @Autowired
     private TokenService tokenService;
 
+    // O servico facial nao roda nos testes: o rosto capturado confere.
+    @MockBean
+    private BiometriaClientService biometriaClientService;
+
     @Test
     @DisplayName("Deve executar fluxo E2E completo com caracteres especiais, acentuacao, token totem e presenca")
     void deveExecutarFluxoE2ECompletoComAcentuacao() {
@@ -97,6 +104,7 @@ public class E2EWorkflowIntegrationTest {
         user.setNome("Sebastião Alcântara de Oliveira");
         user.setCpf("78912345600");
         user.setCodigo("APN-E2E-001");
+        user.setFoto("foto_cadastrada_base64");
         user.setAdministrador(adminSalvo);
         Usuario userSalvo = usuarioRepository.save(user);
 
@@ -125,10 +133,6 @@ public class E2EWorkflowIntegrationTest {
         assertEquals(76.0, resumo.getHorasRestantes(), 0.001);
         assertEquals(5.0, resumo.getPercentualConcluido(), 0.001);
 
-        String tokenTotem = tokenService.gerarTokenTotem("TOTEM_SAGUAO_01", adminSalvo.getIdAdmin());
-        Claims claims = tokenService.validarTokenTotem(tokenTotem);
-        assertEquals("TOTEM_SAGUAO_01", claims.getSubject());
-
         GerarCodigoAcessoRequest codReq = new GerarCodigoAcessoRequest();
         codReq.setUsuarioId(userSalvo.getIdUsuario());
         codReq.setAdminId(adminSalvo.getIdAdmin());
@@ -137,10 +141,23 @@ public class E2EWorkflowIntegrationTest {
         assertEquals(6, codResp.getCodigo().length());
         assertEquals("ATIVO", codResp.getStatus());
 
-        ValidarCodigoAcessoRequest valReq = new ValidarCodigoAcessoRequest();
-        valReq.setCodigo(codResp.getCodigo());
-        ValidarAcessoResponse valResp = totemService.validarCodigoAcesso(valReq);
+        ValidarCodigoEtapa1Request etapa1 = new ValidarCodigoEtapa1Request();
+        etapa1.setCodigo(codResp.getCodigo());
+        ValidarCodigoEtapa1Response etapa1Resp = totemService.validarCodigoEtapa1(etapa1);
+        assertTrue(etapa1Resp.isEtapaBiometriaObrigatoria());
+        assertEquals(userSalvo.getNome(), etapa1Resp.getUsuarioNome());
+
+        when(biometriaClientService.compararFaces("foto_capturada_base64", "foto_cadastrada_base64", 0.65))
+                .thenReturn(new BiometriaClientService.BiometriaCompareResult(true, 0.93));
+        ValidarBiometriaEtapa2Request etapa2 = new ValidarBiometriaEtapa2Request();
+        etapa2.setCodigo(codResp.getCodigo());
+        etapa2.setFotoCapturadaBase64("foto_capturada_base64");
+        ValidarAcessoResponse valResp = totemService.validarBiometriaEtapa2(etapa2);
         assertTrue(valResp.isSucesso());
         assertEquals(userSalvo.getNome(), valResp.getUsuarioNome());
+
+        Claims sessao = tokenService.validarToken(valResp.getTokenSessao());
+        assertEquals("APENADO_SESSION", sessao.get("type"));
+        assertEquals(userSalvo.getIdUsuario(), ((Number) sessao.get("usuarioId")).longValue());
     }
 }
