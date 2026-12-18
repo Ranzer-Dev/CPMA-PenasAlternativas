@@ -130,7 +130,11 @@ public class TotemServiceTest {
         ReconhecimentoFacialResponse response = totemService.processarReconhecimentoFacial(request);
 
         assertFalse(response.isSucesso());
-        verify(logAcessoRepository, times(1)).save(any());
+        ArgumentCaptor<LogAcessoApenado> captor = ArgumentCaptor.forClass(LogAcessoApenado.class);
+        verify(logAcessoRepository, times(1)).save(captor.capture());
+        assertFalse(captor.getValue().isSucesso());
+        assertEquals(MetodoAcesso.RECONHECIMENTO_FACIAL, captor.getValue().getMetodo());
+        assertNull(captor.getValue().getUsuario());
     }
 
     @Test

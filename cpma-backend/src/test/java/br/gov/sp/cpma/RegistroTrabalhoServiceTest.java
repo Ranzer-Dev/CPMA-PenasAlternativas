@@ -138,4 +138,34 @@ public class RegistroTrabalhoServiceTest {
         i.setIdInstituicao(id);
         return i;
     }
+
+    @Test
+    void listarDePenaInexistenteE404() {
+        when(penaRepository.existsById(99L)).thenReturn(false);
+
+        assertEquals("PENA_NOT_FOUND", assertThrows(DomainException.class, () -> registroService.listarPorPena(99L)).getCode());
+        assertEquals("PENA_NOT_FOUND", assertThrows(DomainException.class, () -> registroService.listarPorPenaEMes(99L, 2024, 2)).getCode());
+    }
+
+    @ParameterizedTest(name = "{0}/{1} vai de {2} a {3}")
+    @CsvSource({
+            "2024, 2,  2024-02-01, 2024-02-29",
+            "2023, 2,  2023-02-01, 2023-02-28",
+            "2024, 12, 2024-12-01, 2024-12-31"
+    })
+    void listarPorMesPegaDoPrimeiroAoUltimoDia(int ano, int mes, java.time.LocalDate inicio, java.time.LocalDate fim) {
+        when(penaRepository.existsById(50L)).thenReturn(true);
+        when(registroRepository.findByPena_IdPenaAndDataTrabalhoBetweenOrderByDataTrabalhoAsc(50L, inicio, fim))
+                .thenReturn(java.util.List.of(registro()));
+
+        assertEquals(1, registroService.listarPorPenaEMes(50L, ano, mes).size());
+    }
+
+    private RegistroDeTrabalho registro() {
+        RegistroDeTrabalho r = new RegistroDeTrabalho();
+        r.setPena(pena);
+        r.setInstituicao(principal);
+        r.setDataTrabalho(java.time.LocalDate.of(2024, 2, 10));
+        return r;
+    }
 }

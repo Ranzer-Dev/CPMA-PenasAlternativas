@@ -299,4 +299,14 @@ public class PenaServiceTest {
         i.setIdInstituicao(id);
         return i;
     }
+
+    @Test
+    void listarPenasDeApenadoInexistenteE404() {
+        when(usuarioRepository.existsById(99L)).thenReturn(false);
+
+        DomainException erro = assertThrows(DomainException.class, () -> penaService.listarPorUsuario(99L));
+
+        assertEquals("USUARIO_NOT_FOUND", erro.getCode());
+        verify(penaRepository, never()).findByUsuario_IdUsuarioOrderByDataInicioDesc(any());
+    }
 }

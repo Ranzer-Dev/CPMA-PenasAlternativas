@@ -136,6 +136,32 @@ class AuditoriaServiceTest {
         assertEquals(risco, dtos.get(0).getNivelRisco());
     }
 
+    @ParameterizedTest(name = "falha por codigo com mensagem \"{0}\" -> {1}")
+    @CsvSource(delimiter = ';', nullValues = "NULO", value = {
+            "Rosto nao confere;          CRITICO",
+            "Falha BIOMETRICA no totem;  CRITICO",
+            "Codigo expirado;            ALERTA",
+            "NULO;                       ALERTA"
+    })
+    void mensagemQueCitaORostoTambemECritica(String mensagem, String risco) {
+        LogAcessoApenado falha = new LogAcessoApenado();
+        falha.setMetodo(MetodoAcesso.ETAPA1_CODIGO);
+        falha.setSucesso(false);
+        falha.setMensagem(mensagem);
+        when(logAcessoRepository.findAllByOrderByDataHoraDesc()).thenReturn(List.of(falha));
+
+        assertEquals(risco, auditoriaService.listarLogs(null, null, false).get(0).getNivelRisco());
+    }
+
+    @Test
+    void falhaSemMetodoNemMensagemEAlerta() {
+        LogAcessoApenado falha = new LogAcessoApenado();
+        falha.setSucesso(false);
+        when(logAcessoRepository.findAllByOrderByDataHoraDesc()).thenReturn(List.of(falha));
+
+        assertEquals("ALERTA", auditoriaService.listarLogs(null, null, false).get(0).getNivelRisco());
+    }
+
     @ParameterizedTest(name = "termo \"{0}\" encontra os logs {1}")
     @CsvSource(delimiter = ';', value = {
             "'  JOAO ';       1,2",
