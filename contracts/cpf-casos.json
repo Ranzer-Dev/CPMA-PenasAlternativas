@@ -1,0 +1,20 @@
+{
+  "descricao": "Contrato da validacao de CPF (digitos verificadores da Receita Federal). Fonte unica dos casos: o backend (domain.util.Cpf) e o painel do Delegado (validarCPF) devem concordar com todos. Pontuacao e ignorada; sequencias de um mesmo digito sao invalidas.",
+  "validos": [
+    "52998224725",
+    "529.982.247-25",
+    "12345678909",
+    "111.444.777-35",
+    "00000000191"
+  ],
+  "invalidos": [
+    "12345678901",
+    "529.982.247-26",
+    "11111111111",
+    "000.000.000-00",
+    "1234567890",
+    "123456789012",
+    "abc.def.ghi-jk",
+    ""
+  ]
+}
