@@ -71,3 +71,7 @@ db.properties
 .DS_Store
 # Metricas geradas por crapper/dryer/mutator (ub-mode)
 .metrics/
+
+# Ambientes virtuais Python
+.venv/
+**/.venv/
