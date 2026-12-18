@@ -66,7 +66,7 @@ function botao(texto: string): HTMLButtonElement {
 }
 
 beforeEach(() => {
-  api.validarCodigoEtapa1.mockResolvedValue({ codigoValido: true, etapaSeguinte: 'BIOMETRIA', usuarioNome: 'Jose Pereira' } as any);
+  api.validarCodigoEtapa1.mockResolvedValue({ sucesso: true, usuarioNome: 'Jose Pereira' } as any);
   api.validarBiometriaEtapa2.mockResolvedValue({ sucesso: true, usuarioId: 10, tokenSessao: 'jwt' } as any);
   api.carregarProntuarioApenado.mockResolvedValue(PRONTUARIO);
   facial.checkLocalSidecarHealth.mockResolvedValue(true);
@@ -86,7 +86,7 @@ describe('Etapa 1: codigo', () => {
   });
 
   it('teclado: Backspace apaga, Escape limpa, mais de 6 digitos e ignorado', async () => {
-    api.validarCodigoEtapa1.mockResolvedValue({ codigoValido: false, mensagem: 'Codigo expirado' } as any);
+    api.validarCodigoEtapa1.mockResolvedValue({ sucesso: false, mensagem: 'Codigo expirado' } as any);
     renderizar();
     digitar('12');
     fireEvent.keyDown(document.body, { key: 'Escape' });
@@ -98,7 +98,7 @@ describe('Etapa 1: codigo', () => {
   });
 
   it('codigo recusado mostra a mensagem, limpa o codigo e continua na etapa 1', async () => {
-    api.validarCodigoEtapa1.mockResolvedValue({ codigoValido: false, mensagem: 'Codigo expirado' } as any);
+    api.validarCodigoEtapa1.mockResolvedValue({ sucesso: false, mensagem: 'Codigo expirado' } as any);
     renderizar();
     digitar('123456');
     await screen.findByText('Codigo expirado');
@@ -107,8 +107,8 @@ describe('Etapa 1: codigo', () => {
     await waitFor(() => expect(api.validarCodigoEtapa1).toHaveBeenLastCalledWith('654321'));
   });
 
-  it('codigo bloqueado e recusado mesmo valido', async () => {
-    api.validarCodigoEtapa1.mockResolvedValue({ codigoValido: true, etapaSeguinte: 'BLOQUEADO' } as any);
+  it('recusa sem mensagem usa o texto padrao', async () => {
+    api.validarCodigoEtapa1.mockResolvedValue({ sucesso: false } as any);
     renderizar();
     digitar('123456');
     await screen.findByText('Código inválido, expirado ou já utilizado.');

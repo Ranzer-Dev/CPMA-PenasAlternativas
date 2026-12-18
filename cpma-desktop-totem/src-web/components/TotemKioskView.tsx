@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react';
+import React, { useCallback, useEffect, useReducer } from 'react';
 import {
   Shield,
   KeyRound,
@@ -22,14 +22,20 @@ import {
   Sparkles,
   Award,
 } from 'lucide-react';
-import {
-  TotemConfig,
-  TotemStatusResponse,
-  ValidarCodigoEtapa1Response,
-  ProntuarioApenado,
-} from '../types';
+import { TotemConfig, TotemStatusResponse } from '../types';
 import { totemApi } from '../services/totemApi';
-import { facialService } from '../services/facialService';
+import { useCamera } from '../hooks/useCamera';
+import {
+  AcaoFluxo,
+  ESTADO_INICIAL,
+  fluxoTotemReducer,
+  mensagemDeErro,
+  MSG_FALHA_BIOMETRIA,
+  MSG_FALHA_CODIGO,
+  respostaDoCodigo,
+  sessaoDaBiometria,
+  TAMANHO_CODIGO,
+} from '../fluxo/fluxoTotem';
 import { fimDoDia, horasDaPena, inicioDoDia, nomeDaInstituicao } from '../utils/prontuario';
 
 interface TotemKioskViewProps {
@@ -39,9 +45,18 @@ interface TotemKioskViewProps {
   onRefreshStatus: () => void;
 }
 
-type EtapaFluxo = 'ETAPA_1_PIN' | 'ETAPA_2_BIOMETRIA' | 'ETAPA_3_PRONTUARIO';
+function alvoEditavel(alvo: EventTarget | null): boolean {
+  const el = alvo as HTMLElement | null;
+  if (!el || typeof el.closest !== 'function') return false;
+  return ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable || !!el.closest('[role="dialog"]');
+}
 
-const TEMPO_SESSAO_SEGUNDOS = 45;
+function acaoDaTecla(tecla: string): AcaoFluxo | null {
+  if (/^[0-9]$/.test(tecla)) return { tipo: 'DIGITO', digito: tecla };
+  if (tecla === 'Backspace') return { tipo: 'APAGAR' };
+  if (tecla === 'Escape') return { tipo: 'LIMPAR' };
+  return null;
+}
 
 function mascararCpf(cpf?: string): string {
   if (!cpf) return '***.***.***-**';
@@ -65,263 +80,83 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
   onOpenConfig,
   onRefreshStatus,
 }) => {
-  const [etapa, setEtapa] = useState<EtapaFluxo>('ETAPA_1_PIN');
-  const [pin, setPin] = useState<string>('');
-  const [loading, setLoading] = useState<boolean>(false);
-  const [erro, setErro] = useState<string | null>(null);
+  const [estado, despachar] = useReducer(fluxoTotemReducer, ESTADO_INICIAL);
+  const { etapa, pin, carregando: loading, nomeApenado, prontuario, segundosRestantes } = estado;
 
-  // Dados da Etapa 1 -> Etapa 2
-  const [dadosEtapa1, setDadosEtapa1] = useState<ValidarCodigoEtapa1Response | null>(null);
+  const camera = useCamera(etapa === 'ETAPA_2_BIOMETRIA');
+  const {
+    videoRef,
+    usarSidecarLocal,
+    streamMjpegUrl,
+    cameras: camerasWebRtc,
+    selectedDeviceId,
+    setSelectedDeviceId,
+    pronta: cameraPronta,
+  } = camera;
+  const erro = estado.erro ?? camera.erro;
 
-  // Câmera na Etapa 2
-  const [usarSidecarLocal, setUsarSidecarLocal] = useState<boolean>(false);
-  const [streamMjpegUrl, setStreamMjpegUrl] = useState<string>('');
-  const [camerasWebRtc, setCamerasWebRtc] = useState<MediaDeviceInfo[]>([]);
-  const [selectedDeviceId, setSelectedDeviceId] = useState<string>('');
-  const [cameraPronta, setCameraPronta] = useState<boolean>(false);
-  const [similaridadeObtida, setSimilaridadeObtida] = useState<number | null>(null);
+  const reiniciarFluxo = useCallback(() => despachar({ tipo: 'REINICIAR' }), []);
+  const adicionarDigito = (digito: string) => despachar({ tipo: 'DIGITO', digito });
+  const apagarDigito = () => despachar({ tipo: 'APAGAR' });
+  const limparPin = () => despachar({ tipo: 'LIMPAR' });
 
-  const videoRef = useRef<HTMLVideoElement | null>(null);
-  const mediaStreamRef = useRef<MediaStream | null>(null);
-
-  // Dados da Etapa 3 (Prontuário)
-  const [prontuario, setProntuario] = useState<ProntuarioApenado | null>(null);
-  const [segundosRestantes, setSegundosRestantes] = useState<number>(TEMPO_SESSAO_SEGUNDOS);
-
-  const pararWebcamWebRtc = useCallback(() => {
-    if (mediaStreamRef.current) {
-      mediaStreamRef.current.getTracks().forEach((track) => track.stop());
-      mediaStreamRef.current = null;
-    }
-    setCameraPronta(false);
-  }, []);
-
-  const reiniciarFluxo = useCallback(() => {
-    pararWebcamWebRtc();
-    setEtapa('ETAPA_1_PIN');
-    setPin('');
-    setErro(null);
-    setLoading(false);
-    setDadosEtapa1(null);
-    setProntuario(null);
-    setSimilaridadeObtida(null);
-    setSegundosRestantes(TEMPO_SESSAO_SEGUNDOS);
-  }, [pararWebcamWebRtc]);
-
-  // Suporte a teclado numérico físico na Etapa 1
+  // Teclado numerico fisico na etapa 1 (sem roubar teclas de campos e janelas, ex.: ConfigServidorModal)
   useEffect(() => {
     if (etapa !== 'ETAPA_1_PIN') return;
-
     const handleKeyDown = (ev: KeyboardEvent) => {
-      if (loading) return;
-      if (ev.ctrlKey || ev.altKey || ev.metaKey) return;
-
-      // Não intercepta teclas quando o usuário está digitando em um input/modal (ex: ConfigServidorModal)
-      const target = ev.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === 'INPUT' ||
-          target.tagName === 'TEXTAREA' ||
-          target.tagName === 'SELECT' ||
-          target.isContentEditable ||
-          target.closest('[role="dialog"]'))
-      ) {
-        return;
-      }
-
-      if (/^[0-9]$/.test(ev.key)) {
+      if (ev.ctrlKey || ev.altKey || ev.metaKey || alvoEditavel(ev.target)) return;
+      const acao = acaoDaTecla(ev.key);
+      if (acao) {
         ev.preventDefault();
-        setErro(null);
-        setPin((prev) => (prev.length < 6 ? prev + ev.key : prev));
-      } else if (ev.key === 'Backspace') {
-        ev.preventDefault();
-        setErro(null);
-        setPin((prev) => prev.slice(0, -1));
-      } else if (ev.key === 'Escape') {
-        ev.preventDefault();
-        setErro(null);
-        setPin('');
+        despachar(acao);
       }
     };
-
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [etapa, loading]);
+  }, [etapa]);
 
-  // Inicializa câmera ao entrar na Etapa 2
-  useEffect(() => {
-    if (etapa !== 'ETAPA_2_BIOMETRIA') {
-      pararWebcamWebRtc();
-      return;
-    }
-
-    let cancelado = false;
-
-    const iniciarCamera = async () => {
-      setErro(null);
-      setCameraPronta(false);
-
-      // 1. Verifica se existe cpma-facial-service local na máquina do Totem (porta 8001)
-      const sidecarAtivo = await facialService.checkLocalSidecarHealth();
-      if (cancelado) return;
-
-      if (sidecarAtivo) {
-        setUsarSidecarLocal(true);
-        setStreamMjpegUrl(facialService.getLocalMjpegStreamUrl(0));
-        setCameraPronta(true);
-        return;
-      }
-
-      // 2. Fallback automático para WebRTC getUserMedia (webcam conectada ao Totem)
-      setUsarSidecarLocal(false);
-      try {
-        const constraints: MediaStreamConstraints = {
-          video: selectedDeviceId
-            ? { deviceId: { exact: selectedDeviceId }, width: { ideal: 640 }, height: { ideal: 480 } }
-            : { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: 'user' },
-          audio: false,
-        };
-
-        const stream = await navigator.mediaDevices.getUserMedia(constraints);
-        if (cancelado) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-
-        mediaStreamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => {});
-        }
-        setCameraPronta(true);
-
-        const devices = await navigator.mediaDevices.enumerateDevices();
-        const videoDevices = devices.filter((d) => d.kind === 'videoinput');
-        setCamerasWebRtc(videoDevices);
-      } catch (err: any) {
-        setErro(
-          'Não foi possível acessar a câmera deste terminal. Verifique se a webcam está conectada.',
-        );
-      }
-    };
-
-    iniciarCamera();
-
-    return () => {
-      cancelado = true;
-      pararWebcamWebRtc();
-    };
-  }, [etapa, selectedDeviceId, pararWebcamWebRtc]);
-
-  // Timer regressivo de privacidade (LGPD) na Etapa 3
+  // Encerramento automatico da etapa 3 (privacidade): o relogio so dispara TICK
   useEffect(() => {
     if (etapa !== 'ETAPA_3_PRONTUARIO') return;
-
-    const timer = setInterval(() => {
-      setSegundosRestantes((prev) => {
-        if (prev <= 1) {
-          clearInterval(timer);
-          reiniciarFluxo();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
-
+    const timer = setInterval(() => despachar({ tipo: 'TICK' }), 1000);
     return () => clearInterval(timer);
-  }, [etapa, reiniciarFluxo]);
+  }, [etapa]);
 
-  // Submete Etapa 1 (PIN de 6 dígitos)
   const handleValidarPinEtapa1 = useCallback(
     async (codigoPin: string) => {
-      if (codigoPin.length !== 6 || loading) return;
-      setLoading(true);
-      setErro(null);
-
+      if (codigoPin.length !== TAMANHO_CODIGO || loading) return;
+      despachar({ tipo: 'ENVIANDO' });
       try {
-        const resp = await totemApi.validarCodigoEtapa1(codigoPin);
-        const valido = resp.sucesso ?? resp.codigoValido;
-        if (!valido || resp.etapaSeguinte === 'BLOQUEADO') {
-          setErro(resp.mensagem || 'Código inválido, expirado ou já utilizado.');
-          setPin('');
-          return;
-        }
-        setDadosEtapa1(resp);
-        setEtapa('ETAPA_2_BIOMETRIA');
-      } catch (err: any) {
-        setErro(err?.message || 'Falha ao validar código no servidor da Delegacia.');
-        setPin('');
-      } finally {
-        setLoading(false);
+        despachar(respostaDoCodigo(await totemApi.validarCodigoEtapa1(codigoPin)));
+      } catch (err) {
+        despachar({ tipo: 'CODIGO_RECUSADO', mensagem: mensagemDeErro(err, MSG_FALHA_CODIGO) });
       }
     },
     [loading],
   );
 
-  // Auto-dispara Etapa 1 quando os 6 dígitos são preenchidos
+  // O sexto digito envia o codigo
   useEffect(() => {
-    if (etapa === 'ETAPA_1_PIN' && pin.length === 6 && !loading) {
+    if (etapa === 'ETAPA_1_PIN' && pin.length === TAMANHO_CODIGO && !loading) {
       handleValidarPinEtapa1(pin);
     }
   }, [pin, etapa, loading, handleValidarPinEtapa1]);
 
-  // Captura frame e valida Etapa 2 (Biometria Facial) + carrega Prontuário
   const handleCapturarEValidarBiometria = async () => {
     if (loading) return;
-    setLoading(true);
-    setErro(null);
-
+    despachar({ tipo: 'ENVIANDO' });
     try {
-      let fotoBase64 = '';
-
-      if (usarSidecarLocal) {
-        fotoBase64 = await facialService.captureFromLocalSidecar();
-      } else {
-        const video = videoRef.current;
-        if (!video || video.readyState < 2) {
-          throw new Error('A câmera ainda não está pronta para captura.');
-        }
-        const canvas = document.createElement('canvas');
-        canvas.width = video.videoWidth || 640;
-        canvas.height = video.videoHeight || 480;
-        const ctx = canvas.getContext('2d');
-        if (!ctx) throw new Error('Erro ao inicializar captura gráfica.');
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-        fotoBase64 = dataUrl.replace(/^data:image\/\w+;base64,/, '');
-      }
-
-      const resultadoBio = await totemApi.validarBiometriaEtapa2(pin, fotoBase64, 0.6);
-      const bioAutorizada = resultadoBio.sucesso ?? resultadoBio.autorizado;
-
-      if (!bioAutorizada || !resultadoBio.tokenSessao || !resultadoBio.usuarioId) {
-        setErro(
-          resultadoBio.mensagem ||
-            resultadoBio.motivo ||
-            'Biometria facial não reconhecida. Posicione o rosto de frente para a câmera e tente novamente.',
-        );
+      const foto = await camera.capturar();
+      const sessao = sessaoDaBiometria(await totemApi.validarBiometriaEtapa2(pin, foto, 0.6));
+      if ('recusa' in sessao) {
+        despachar({ tipo: 'BIOMETRIA_RECUSADA', mensagem: sessao.recusa });
         return;
       }
-
-      setSimilaridadeObtida(resultadoBio.similaridadeObtida ?? null);
-
-      // Carrega o prontuário completo do apenado usando o JWT APENADO_SESSION
-      const dadosProntuario = await totemApi.carregarProntuarioApenado(
-        resultadoBio.usuarioId,
-        resultadoBio.tokenSessao,
-      );
-
-      pararWebcamWebRtc();
-      setProntuario(dadosProntuario);
-      setSegundosRestantes(TEMPO_SESSAO_SEGUNDOS);
-      setEtapa('ETAPA_3_PRONTUARIO');
-    } catch (err: any) {
-      setErro(
-        err?.message ||
-          'Não foi possível concluir a validação biométrica. Tente novamente ou procure o agente.',
-      );
-    } finally {
-      setLoading(false);
+      const dados = await totemApi.carregarProntuarioApenado(sessao.usuarioId, sessao.tokenSessao);
+      camera.parar();
+      despachar({ tipo: 'PRONTUARIO_CARREGADO', prontuario: dados });
+    } catch (err) {
+      despachar({ tipo: 'BIOMETRIA_RECUSADA', mensagem: mensagemDeErro(err, MSG_FALHA_BIOMETRIA) });
     }
   };
 
@@ -331,24 +166,6 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
     } else {
       window.print();
     }
-  };
-
-  const adicionarDigito = (digito: string) => {
-    if (loading) return;
-    setErro(null);
-    setPin((prev) => (prev.length < 6 ? prev + digito : prev));
-  };
-
-  const apagarDigito = () => {
-    if (loading) return;
-    setErro(null);
-    setPin((prev) => prev.slice(0, -1));
-  };
-
-  const limparPin = () => {
-    if (loading) return;
-    setErro(null);
-    setPin('');
   };
 
   const online =
@@ -636,7 +453,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
         {/* ============================================================
             ETAPA 2: VALIDAÇÃO BIOMÉTRICA FACIAL
            ============================================================ */}
-        {etapa === 'ETAPA_2_BIOMETRIA' && dadosEtapa1 && (
+        {etapa === 'ETAPA_2_BIOMETRIA' && (
           <div className="max-w-4xl mx-auto w-full space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-blue-500/30 bg-blue-950/30 px-6 py-4">
               <div className="flex items-center gap-4">
@@ -648,7 +465,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
                     Código Validado • Etapa 2 de 3
                   </span>
                   <h2 className="text-2xl font-extrabold text-white">
-                    Olá, {dadosEtapa1.usuarioNome || dadosEtapa1.nomeApenado || 'Prestador'}
+                    Olá, {nomeApenado || 'Prestador'}
                   </h2>
                 </div>
               </div>
@@ -776,11 +593,6 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
                   <span className="text-sm font-bold text-white">
                     Identidade Confirmada por Biometria Facial
                   </span>
-                  {similaridadeObtida !== null && (
-                    <span className="ml-2 rounded-full bg-emerald-500/20 px-2.5 py-0.5 text-xs font-mono text-emerald-300">
-                      {(similaridadeObtida * 100).toFixed(1)}% de compatibilidade
-                    </span>
-                  )}
                 </div>
               </div>
 
@@ -790,7 +602,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
                   <span>Encerramento automático em {segundosRestantes}s</span>
                   <button
                     type="button"
-                    onClick={() => setSegundosRestantes((s) => Math.min(s + 30, 90))}
+                    onClick={() => despachar({ tipo: 'MAIS_TEMPO' })}
                     className="ml-1 underline text-blue-300 hover:text-blue-200"
                   >
                     +30s

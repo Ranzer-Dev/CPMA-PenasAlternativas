@@ -12,30 +12,22 @@ export interface TotemStatusResponse {
   service: string;
 }
 
+// Campos de ValidarCodigoEtapa1Response e ValidarAcessoResponse do backend.
 export interface ValidarCodigoEtapa1Response {
   sucesso?: boolean;
-  codigoValido?: boolean;
   usuarioId?: number;
   usuarioNome?: string;
-  nomeApenado?: string;
   usuarioCodigo?: string;
   codigo?: string;
-  etapaBiometriaObrigatoria?: boolean;
-  possuiBiometriaFacial?: boolean;
-  etapaSeguinte?: 'BIOMETRIA_FACIAL' | 'BLOQUEADO';
   mensagem: string;
 }
 
 export interface ValidarAcessoResponse {
   sucesso?: boolean;
-  autorizado?: boolean;
   usuarioId?: number;
   usuarioNome?: string;
-  nomeApenado?: string;
   usuarioCodigo?: string;
-  similaridadeObtida?: number;
   mensagem?: string;
-  motivo?: string;
   tokenSessao?: string;
 }
 
