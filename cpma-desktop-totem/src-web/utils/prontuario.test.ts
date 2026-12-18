@@ -16,8 +16,16 @@ describe('horasDaPena', () => {
     expect(horasDaPena({ resumo: { ...resumo, status: 'CONCLUIDA' } }, pena).concluida).toBe(true);
   });
 
+  it('resumo com campos nulos completa com a pena e calcula o restante', () => {
+    const vazio = { ...resumo, horasTotais: null, horasCumpridas: null, horasRestantes: null, percentualConcluido: null } as any;
+    expect(horasDaPena({ resumo: vazio }, pena)).toEqual({ total: 200, cumpridas: 0, restantes: 200, percentual: 0, concluida: false });
+    const semTotal = { ...vazio, horasCumpridas: 250 };
+    expect(horasDaPena({ resumo: semTotal }, { ...pena, horasTotais: null } as any)).toMatchObject({ total: 0, restantes: 0 });
+  });
+
   it('sem resumo mostra o total da pena como restante', () => {
     expect(horasDaPena({ resumo: null }, pena)).toEqual({ total: 200, cumpridas: 0, restantes: 200, percentual: 0, concluida: false });
+    expect(horasDaPena({ resumo: null }, { ...pena, horasTotais: null } as any).total).toBe(0);
   });
 });
 

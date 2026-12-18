@@ -144,3 +144,59 @@ describe('prontuario (contracts/prontuario-apenado.json)', () => {
     await expect(totemApi.carregarProntuarioApenado(10, 'jwt')).rejects.toMatchObject({ message: 'Acesso negado' });
   });
 });
+
+describe('origem da configuracao', () => {
+  const carregar = async () => {
+    vi.resetModules();
+    return import('./totemApi');
+  };
+
+  it('sem nada salvo usa o padrao; config corrompida tambem', async () => {
+    localStorage.clear();
+    expect((await carregar()).getTotemConfig()).toEqual({
+      serverIp: '127.0.0.1', serverPort: 8080, terminalId: 'TOTEM-DELEGACIA-01', terminalKey: CHAVE,
+    });
+    localStorage.setItem('cpma_totem_config_v1', '{quebrado');
+    expect((await carregar()).getTotemConfig().serverIp).toBe('127.0.0.1');
+  });
+
+  it('config salva no navegador e normalizada', async () => {
+    localStorage.setItem('cpma_totem_config_v1', JSON.stringify({ serverIp: ' 10.0.0.9 ', serverPort: '9090', terminalId: '', terminalKey: 'chave-x' }));
+    expect((await carregar()).getTotemConfig()).toEqual({
+      serverIp: '10.0.0.9', serverPort: 9090, terminalId: 'TOTEM-DELEGACIA-01', terminalKey: 'chave-x',
+    });
+    localStorage.clear();
+  });
+
+  it('no Electron, o arquivo do app prevalece e e copiado para o navegador; sem chave vale a oficial', async () => {
+    localStorage.setItem('cpma_totem_config_v1', JSON.stringify({ serverIp: '10.0.0.9', terminalKey: 'chave-do-navegador' }));
+    const modulo = await carregar();
+    window.electronAPI = { getConfig: async () => ({ serverIp: '192.168.0.5', serverPort: 8081, terminalId: 'TOTEM-02' }) } as any;
+    expect(await modulo.initTotemConfig()).toEqual({
+      serverIp: '192.168.0.5', serverPort: 8081, terminalId: 'TOTEM-02', terminalKey: CHAVE,
+    });
+    expect(JSON.parse(localStorage.getItem('cpma_totem_config_v1')!).serverIp).toBe('192.168.0.5');
+    delete window.electronAPI;
+    localStorage.clear();
+  });
+
+  it('Electron sem IP ou com erro mantem a config do navegador', async () => {
+    const modulo = await carregar();
+    window.electronAPI = { getConfig: async () => ({ serverIp: '' }) } as any;
+    expect((await modulo.initTotemConfig()).serverIp).toBe('127.0.0.1');
+    window.electronAPI = { getConfig: async () => { throw new Error('ipc'); } } as any;
+    expect((await modulo.initTotemConfig()).serverIp).toBe('127.0.0.1');
+    delete window.electronAPI;
+  });
+
+  it('salvar grava no navegador e no Electron; erro de IPC nao impede', async () => {
+    const modulo = await carregar();
+    const gravado = vi.fn(async () => { throw new Error('ipc'); });
+    window.electronAPI = { saveConfig: gravado } as any;
+    const cfg = await modulo.saveTotemConfig({ serverIp: ' ', serverPort: 0, terminalId: ' T9 ' });
+    expect(cfg).toMatchObject({ serverIp: '127.0.0.1', serverPort: 8080, terminalId: 'T9' });
+    expect(gravado).toHaveBeenCalledWith(cfg);
+    delete window.electronAPI;
+    localStorage.clear();
+  });
+});

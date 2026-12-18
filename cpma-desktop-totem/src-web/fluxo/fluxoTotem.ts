@@ -52,44 +52,43 @@ export const ESTADO_INICIAL: EstadoFluxo = {
   segundosRestantes: TEMPO_SESSAO_SEGUNDOS,
 };
 
+type Tratador<T extends AcaoFluxo['tipo']> = (estado: EstadoFluxo, acao: Extract<AcaoFluxo, { tipo: T }>) => EstadoFluxo;
+
+/** O PIN so muda na etapa 1 e fora de um envio; mexer nele apaga o erro anterior. */
+function editarPin(estado: EstadoFluxo, pin: string): EstadoFluxo {
+  if (estado.carregando || estado.etapa !== 'ETAPA_1_PIN') return estado;
+  return { ...estado, erro: null, pin };
+}
+
+/** O relogio da sessao so existe com o prontuario aberto. */
+function naSessao(estado: EstadoFluxo, segundosRestantes: number): EstadoFluxo {
+  if (estado.etapa !== 'ETAPA_3_PRONTUARIO') return estado;
+  return segundosRestantes <= 0 ? ESTADO_INICIAL : { ...estado, segundosRestantes };
+}
+
+const TRATADORES: { [T in AcaoFluxo['tipo']]: Tratador<T> } = {
+  DIGITO: (e, a) => (/^[0-9]$/.test(a.digito) ? editarPin(e, (e.pin + a.digito).slice(0, TAMANHO_CODIGO)) : e),
+  APAGAR: (e) => editarPin(e, e.pin.slice(0, -1)),
+  LIMPAR: (e) => editarPin(e, ''),
+  ENVIANDO: (e) => ({ ...e, carregando: true, erro: null }),
+  CODIGO_ACEITO: (e, a) => ({ ...e, carregando: false, etapa: 'ETAPA_2_BIOMETRIA', nomeApenado: a.nomeApenado }),
+  CODIGO_RECUSADO: (e, a) => ({ ...e, carregando: false, erro: a.mensagem, pin: '' }),
+  BIOMETRIA_RECUSADA: (e, a) => ({ ...e, carregando: false, erro: a.mensagem }),
+  PRONTUARIO_CARREGADO: (e, a) => ({
+    ...e,
+    carregando: false,
+    etapa: 'ETAPA_3_PRONTUARIO',
+    prontuario: a.prontuario,
+    segundosRestantes: TEMPO_SESSAO_SEGUNDOS,
+  }),
+  TICK: (e) => naSessao(e, e.segundosRestantes - 1),
+  MAIS_TEMPO: (e) => naSessao(e, Math.min(e.segundosRestantes + TEMPO_EXTRA_SEGUNDOS, TEMPO_MAXIMO_SEGUNDOS)),
+  REINICIAR: () => ESTADO_INICIAL,
+};
+
 export function fluxoTotemReducer(estado: EstadoFluxo, acao: AcaoFluxo): EstadoFluxo {
-  switch (acao.tipo) {
-    case 'DIGITO':
-      if (estado.carregando || estado.etapa !== 'ETAPA_1_PIN' || !/^[0-9]$/.test(acao.digito)) return estado;
-      return { ...estado, erro: null, pin: (estado.pin + acao.digito).slice(0, TAMANHO_CODIGO) };
-    case 'APAGAR':
-      if (estado.carregando || estado.etapa !== 'ETAPA_1_PIN') return estado;
-      return { ...estado, erro: null, pin: estado.pin.slice(0, -1) };
-    case 'LIMPAR':
-      if (estado.carregando || estado.etapa !== 'ETAPA_1_PIN') return estado;
-      return { ...estado, erro: null, pin: '' };
-    case 'ENVIANDO':
-      return { ...estado, carregando: true, erro: null };
-    case 'CODIGO_ACEITO':
-      return { ...estado, carregando: false, etapa: 'ETAPA_2_BIOMETRIA', nomeApenado: acao.nomeApenado };
-    case 'CODIGO_RECUSADO':
-      return { ...estado, carregando: false, erro: acao.mensagem, pin: '' };
-    case 'BIOMETRIA_RECUSADA':
-      return { ...estado, carregando: false, erro: acao.mensagem };
-    case 'PRONTUARIO_CARREGADO':
-      return {
-        ...estado,
-        carregando: false,
-        etapa: 'ETAPA_3_PRONTUARIO',
-        prontuario: acao.prontuario,
-        segundosRestantes: TEMPO_SESSAO_SEGUNDOS,
-      };
-    case 'TICK':
-      if (estado.etapa !== 'ETAPA_3_PRONTUARIO') return estado;
-      return estado.segundosRestantes <= 1
-        ? ESTADO_INICIAL
-        : { ...estado, segundosRestantes: estado.segundosRestantes - 1 };
-    case 'MAIS_TEMPO':
-      if (estado.etapa !== 'ETAPA_3_PRONTUARIO') return estado;
-      return { ...estado, segundosRestantes: Math.min(estado.segundosRestantes + TEMPO_EXTRA_SEGUNDOS, TEMPO_MAXIMO_SEGUNDOS) };
-    case 'REINICIAR':
-      return ESTADO_INICIAL;
-  }
+  const tratar = TRATADORES[acao.tipo] as (e: EstadoFluxo, a: AcaoFluxo) => EstadoFluxo;
+  return tratar(estado, acao);
 }
 
 /** Resposta da etapa 1 vira a proxima acao. */

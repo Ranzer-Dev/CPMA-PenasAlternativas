@@ -97,7 +97,7 @@ export function restricoesDeVideo(deviceId: string): MediaStreamConstraints {
   };
 }
 
-function quadroDoVideo(video: HTMLVideoElement | null): string {
+export function quadroDoVideo(video: HTMLVideoElement | null): string {
   if (!video || video.readyState < 2) {
     throw new Error('A câmera ainda não está pronta para captura.');
   }

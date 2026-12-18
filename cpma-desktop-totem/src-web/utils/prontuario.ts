@@ -10,14 +10,24 @@ export interface HorasDaPena {
 
 /** Numeros do cartao de acompanhamento: vem do resumo do backend; sem resumo, so o total da pena. */
 export function horasDaPena(p: Pick<ProntuarioApenado, 'resumo'>, pena: PenaResponse): HorasDaPena {
-  const total = p.resumo?.horasTotais ?? pena.horasTotais ?? 0;
-  const cumpridas = p.resumo?.horasCumpridas ?? 0;
+  return p.resumo ? horasDoResumo(p.resumo, pena) : horasSemResumo(pena);
+}
+
+/** Sem o resumo do backend so se sabe o total da pena. */
+function horasSemResumo(pena: PenaResponse): HorasDaPena {
+  const total = pena.horasTotais ?? 0;
+  return { total, cumpridas: 0, restantes: total, percentual: 0, concluida: false };
+}
+
+function horasDoResumo(r: NonNullable<ProntuarioApenado['resumo']>, pena: PenaResponse): HorasDaPena {
+  const total = r.horasTotais ?? pena.horasTotais ?? 0;
+  const cumpridas = r.horasCumpridas ?? 0;
   return {
     total,
     cumpridas,
-    restantes: p.resumo?.horasRestantes ?? Math.max(0, total - cumpridas),
-    percentual: p.resumo?.percentualConcluido ?? 0,
-    concluida: p.resumo?.status === 'CONCLUIDA',
+    restantes: r.horasRestantes ?? Math.max(0, total - cumpridas),
+    percentual: r.percentualConcluido ?? 0,
+    concluida: r.status === 'CONCLUIDA',
   };
 }
 
