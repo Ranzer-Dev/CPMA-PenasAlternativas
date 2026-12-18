@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import contrato from '../../../contracts/prontuario-apenado.json';
 import { PenaResponse, RegistroTrabalhoResponse, ResumoCumprimentoResponse } from '../types';
-import { fimDoDia, horasDaPena, inicioDoDia, nomeDaInstituicao } from './prontuario';
+import { fimDoDia, formatarDataBr, horasDaPena, inicioDoDia, mascararCpf, nomeDaInstituicao } from './prontuario';
 
 const pena = contrato.penas.corpo[0] as PenaResponse;
 const resumo = contrato.resumo.corpo as ResumoCumprimentoResponse;
@@ -43,4 +43,20 @@ describe('horarios do registro', () => {
     expect(fimDoDia({ ...manha, horarioAlmoco: undefined })).toBe('');
     expect(inicioDoDia({ ...manha, horarioInicio: '08:00:00' })).toBe('08:00');
   });
+});
+
+describe('privacidade e datas', () => {
+  it.each([
+    [undefined, '***.***.***-**'],
+    ['52998224725', '***.982.247-**'],
+    ['529.982.247-25', '***.982.247-**'],
+    ['123', '123'],
+  ])('CPF %s -> %s', (cpf, esperado) => expect(mascararCpf(cpf)).toBe(esperado));
+
+  it.each([
+    [undefined, '—'],
+    ['2024-03-09', '09/03/2024'],
+    ['2024-03-09T13:00:00', '09/03/2024'],
+    ['ontem', 'ontem'],
+  ])('data %s -> %s', (iso, esperado) => expect(formatarDataBr(iso)).toBe(esperado));
 });

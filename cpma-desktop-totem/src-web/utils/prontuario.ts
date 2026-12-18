@@ -35,3 +35,20 @@ export function fimDoDia(reg: RegistroTrabalhoResponse): string {
 export function inicioDoDia(reg: RegistroTrabalhoResponse): string {
   return (reg.horarioInicio || '').slice(0, 5);
 }
+
+/** CPF parcialmente oculto no prontuario (privacidade): ***.456.789-** */
+export function mascararCpf(cpf?: string): string {
+  if (!cpf) return '***.***.***-**';
+  const limpo = cpf.replace(/\D/g, '');
+  if (limpo.length !== 11) return cpf;
+  return `***.${limpo.slice(3, 6)}.${limpo.slice(6, 9)}-**`;
+}
+
+export function formatarDataBr(iso?: string): string {
+  if (!iso) return '—';
+  const partes = iso.split('T')[0].split('-');
+  if (partes.length === 3) {
+    return `${partes[2]}/${partes[1]}/${partes[0]}`;
+  }
+  return iso;
+}
