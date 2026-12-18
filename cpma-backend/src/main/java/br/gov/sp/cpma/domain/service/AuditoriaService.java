@@ -1,5 +1,6 @@
 package br.gov.sp.cpma.domain.service;
 
+import br.gov.sp.cpma.domain.entity.MetodoAcesso;
 import br.gov.sp.cpma.api.dto.EstatisticasAuditoriaDTO;
 import br.gov.sp.cpma.api.dto.LogAuditoriaDTO;
 import br.gov.sp.cpma.domain.entity.LogAcessoApenado;
@@ -24,7 +25,7 @@ public class AuditoriaService {
     public List<LogAuditoriaDTO> listarLogs(Integer limite, String termo, Boolean apenasFalhas) {
         List<LogAcessoApenado> logs;
         if (Boolean.TRUE.equals(apenasFalhas)) {
-            logs = logAcessoRepository.findBySucessoOrderByDataHoraDesc(0);
+            logs = logAcessoRepository.findBySucessoOrderByDataHoraDesc(false);
         } else {
             logs = logAcessoRepository.findAllByOrderByDataHoraDesc();
         }
@@ -40,7 +41,7 @@ public class AuditoriaService {
                     String cpf = log.getUsuario() != null && log.getUsuario().getCpf() != null ? log.getUsuario().getCpf().toLowerCase(Locale.ROOT) : "";
                     String codigoTentado = log.getCodigoTentado() != null ? log.getCodigoTentado().toLowerCase(Locale.ROOT) : "";
                     String mensagem = log.getMensagem() != null ? log.getMensagem().toLowerCase(Locale.ROOT) : "";
-                    String metodo = log.getMetodo() != null ? log.getMetodo().toLowerCase(Locale.ROOT) : "";
+                    String metodo = log.getMetodo() != null ? log.getMetodo().getCodigo().toLowerCase(Locale.ROOT) : "";
 
                     return nome.contains(termoLower) || cpf.contains(termoLower) || codigoTentado.contains(termoLower) || mensagem.contains(termoLower) || metodo.contains(termoLower);
                 })
@@ -53,15 +54,14 @@ public class AuditoriaService {
     public EstatisticasAuditoriaDTO obterEstatisticas() {
         List<LogAcessoApenado> todos = logAcessoRepository.findAll();
         long total = todos.size();
-        long sucessos = todos.stream().filter(l -> Integer.valueOf(1).equals(l.getSucesso())).count();
-        long falhas = todos.stream().filter(l -> Integer.valueOf(0).equals(l.getSucesso())).count();
+        long sucessos = todos.stream().filter(LogAcessoApenado::isSucesso).count();
+        long falhas = total - sucessos;
 
         long falhasBiometricas = todos.stream()
-                .filter(l -> Integer.valueOf(0).equals(l.getSucesso()))
+                .filter(l -> !l.isSucesso())
                 .filter(l -> {
-                    String metodo = l.getMetodo() != null ? l.getMetodo() : "";
                     String msg = l.getMensagem() != null ? l.getMensagem().toLowerCase(Locale.ROOT) : "";
-                    return metodo.contains("BIOMETRIA") || metodo.contains("FACIAL") || msg.contains("biometric") || msg.contains("rosto");
+                    return (l.getMetodo() != null && l.getMetodo().isBiometrico()) || msg.contains("biometric") || msg.contains("rosto");
                 })
                 .count();
 
@@ -74,8 +74,8 @@ public class AuditoriaService {
         LogAuditoriaDTO dto = new LogAuditoriaDTO();
         dto.setIdLog(log.getIdLog());
         dto.setDataHora(log.getDataHora());
-        dto.setSucesso(Integer.valueOf(1).equals(log.getSucesso()));
-        dto.setMetodo(log.getMetodo());
+        dto.setSucesso(log.isSucesso());
+        dto.setMetodo(log.getMetodo() != null ? log.getMetodo().getCodigo() : null);
         dto.setCodigoTentado(log.getCodigoTentado());
         dto.setMensagem(log.getMensagem());
 
@@ -91,8 +91,7 @@ public class AuditoriaService {
             dto.setNivelRisco("NORMAL");
         } else {
             String msg = log.getMensagem() != null ? log.getMensagem().toLowerCase(Locale.ROOT) : "";
-            String metodo = log.getMetodo() != null ? log.getMetodo() : "";
-            if (msg.contains("rosto") || msg.contains("biometric") || metodo.contains("BIOMETRIA")) {
+            if (msg.contains("rosto") || msg.contains("biometric") || log.getMetodo() == MetodoAcesso.ETAPA2_BIOMETRIA) {
                 dto.setNivelRisco("CRITICO");
             } else {
                 dto.setNivelRisco("ALERTA");

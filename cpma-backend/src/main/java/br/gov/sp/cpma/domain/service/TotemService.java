@@ -4,6 +4,7 @@ import br.gov.sp.cpma.api.dto.*;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.entity.Administrador;
 import br.gov.sp.cpma.domain.entity.CodigoAcessoApenado;
+import br.gov.sp.cpma.domain.entity.MetodoAcesso;
 import br.gov.sp.cpma.domain.entity.StatusCodigoAcesso;
 import br.gov.sp.cpma.domain.entity.LogAcessoApenado;
 import br.gov.sp.cpma.domain.entity.Usuario;
@@ -91,8 +92,8 @@ public class TotemService {
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(LocalDateTime.now())) {
             LogAcessoApenado logFalha = new LogAcessoApenado();
-            logFalha.setMetodo("2FA_ETAPA1_CODIGO");
-            logFalha.setSucesso(0);
+            logFalha.setMetodo(MetodoAcesso.ETAPA1_CODIGO);
+            logFalha.setSucesso(false);
             logFalha.setCodigoTentado(request.getCodigo());
             logFalha.setMensagem(codigoAcesso == null ? "Codigo nao encontrado ou inativo" : "Codigo expirado");
             logAcessoRepository.save(logFalha);
@@ -132,8 +133,8 @@ public class TotemService {
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(LocalDateTime.now())) {
             LogAcessoApenado logFalha = new LogAcessoApenado();
-            logFalha.setMetodo("2FA_ETAPA2_BIOMETRIA");
-            logFalha.setSucesso(0);
+            logFalha.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
+            logFalha.setSucesso(false);
             logFalha.setCodigoTentado(request.getCodigo());
             logFalha.setMensagem(codigoAcesso == null ? "Codigo nao encontrado ou inativo na 2a etapa" : "Codigo expirado na 2a etapa");
             logAcessoRepository.save(logFalha);
@@ -164,8 +165,8 @@ public class TotemService {
             LogAcessoApenado logFalha = new LogAcessoApenado();
             logFalha.setUsuario(usuario);
             logFalha.setCodigoAcesso(codigoAcesso);
-            logFalha.setMetodo("2FA_ETAPA2_BIOMETRIA");
-            logFalha.setSucesso(0);
+            logFalha.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
+            logFalha.setSucesso(false);
             logFalha.setCodigoTentado(request.getCodigo());
             logFalha.setMensagem("Falha biometrica: rosto nao confere com titular " + usuario.getNome() + " (confianca: " + result.getConfidence() + ")");
             logAcessoRepository.save(logFalha);
@@ -184,8 +185,8 @@ public class TotemService {
         LogAcessoApenado logSucesso = new LogAcessoApenado();
         logSucesso.setUsuario(usuario);
         logSucesso.setCodigoAcesso(codigoAcesso);
-        logSucesso.setMetodo("2FA_ETAPA2_BIOMETRIA");
-        logSucesso.setSucesso(1);
+        logSucesso.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
+        logSucesso.setSucesso(true);
         logSucesso.setCodigoTentado(request.getCodigo());
         logSucesso.setMensagem("Acesso 2FA validado com sucesso (Codigo + Biometria 1:1, confianca: " + result.getConfidence() + ")");
         logAcessoRepository.save(logSucesso);
@@ -217,8 +218,8 @@ public class TotemService {
             if (result.isMatch()) {
                 LogAcessoApenado log = new LogAcessoApenado();
                 log.setUsuario(u);
-                log.setMetodo("RECONHECIMENTO_FACIAL");
-                log.setSucesso(1);
+                log.setMetodo(MetodoAcesso.RECONHECIMENTO_FACIAL);
+                log.setSucesso(true);
                 log.setMensagem("Reconhecimento biometrico confirmado com confianca " + result.getConfidence());
                 logAcessoRepository.save(log);
 
@@ -234,8 +235,8 @@ public class TotemService {
         }
 
         LogAcessoApenado logFalha = new LogAcessoApenado();
-        logFalha.setMetodo("RECONHECIMENTO_FACIAL");
-        logFalha.setSucesso(0);
+        logFalha.setMetodo(MetodoAcesso.RECONHECIMENTO_FACIAL);
+        logFalha.setSucesso(false);
         logFalha.setMensagem("Rosto nao corresponde a nenhum apenado cadastrado");
         logAcessoRepository.save(logFalha);
 

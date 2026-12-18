@@ -194,17 +194,17 @@ public class PostgresIntegrationTest {
         LogAcessoApenado log = new LogAcessoApenado();
         log.setUsuario(userSalvo);
         log.setCodigoAcesso(codigoSalvo);
-        log.setMetodo("CODIGO");
-        log.setSucesso(1);
+        log.setMetodo(MetodoAcesso.CODIGO);
+        log.setSucesso(true);
         log.setMensagem("Acesso autorizado via totem");
 
         LogAcessoApenado logSalvo = logAcessoRepository.save(log);
         assertNotNull(logSalvo.getIdLog());
-        assertEquals(1, logSalvo.getSucesso());
+        assertTrue(logSalvo.isSucesso());
     }
 
     @Test
-    @DisplayName("Valores legados gravados direto no banco continuam carregando (status EXPIRADO, metodo FACIAL e CODIGO)")
+    @DisplayName("Valores legados gravados direto no banco continuam carregando (status EXPIRADO, metodos FACIAL e CODIGO, sucesso 1/0)")
     void deveCarregarValoresLegadosDoBanco() {
         Administrador admin = new Administrador();
         admin.setNome("Admin Legado");
@@ -236,9 +236,9 @@ public class PostgresIntegrationTest {
         assertEquals("EXPIRADO", String.valueOf(codigoAcessoRepository.findById(idCodigo).orElseThrow().getStatus()));
         List<String> metodos = logAcessoRepository.findAll().stream()
                 .filter(l -> "legado".equals(l.getMensagem()))
-                .map(l -> String.valueOf(l.getMetodo()))
+                .map(l -> l.getMetodo().getCodigo() + ":" + l.isSucesso())
                 .sorted()
                 .toList();
-        assertEquals(List.of("CODIGO", "FACIAL"), metodos);
+        assertEquals(List.of("CODIGO:false", "FACIAL:true"), metodos);
     }
 }

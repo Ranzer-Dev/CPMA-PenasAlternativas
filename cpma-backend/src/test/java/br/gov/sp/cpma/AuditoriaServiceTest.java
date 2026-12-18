@@ -1,5 +1,6 @@
 package br.gov.sp.cpma;
 
+import br.gov.sp.cpma.domain.entity.MetodoAcesso;
 import br.gov.sp.cpma.api.dto.EstatisticasAuditoriaDTO;
 import br.gov.sp.cpma.api.dto.LogAuditoriaDTO;
 import br.gov.sp.cpma.domain.entity.LogAcessoApenado;
@@ -45,8 +46,8 @@ class AuditoriaServiceTest {
         logSucesso = new LogAcessoApenado();
         logSucesso.setIdLog(1L);
         logSucesso.setUsuario(usuario);
-        logSucesso.setMetodo("2FA_ETAPA2_BIOMETRIA");
-        logSucesso.setSucesso(1);
+        logSucesso.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
+        logSucesso.setSucesso(true);
         logSucesso.setCodigoTentado("123456");
         logSucesso.setMensagem("Acesso 2FA validado com sucesso");
         logSucesso.setDataHora(LocalDateTime.now().minusMinutes(10));
@@ -54,16 +55,16 @@ class AuditoriaServiceTest {
         logFalhaBiometrica = new LogAcessoApenado();
         logFalhaBiometrica.setIdLog(2L);
         logFalhaBiometrica.setUsuario(usuario);
-        logFalhaBiometrica.setMetodo("2FA_ETAPA2_BIOMETRIA");
-        logFalhaBiometrica.setSucesso(0);
+        logFalhaBiometrica.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
+        logFalhaBiometrica.setSucesso(false);
         logFalhaBiometrica.setCodigoTentado("123456");
         logFalhaBiometrica.setMensagem("Falha biometrica: rosto nao confere com titular");
         logFalhaBiometrica.setDataHora(LocalDateTime.now().minusMinutes(5));
 
         logFalhaCodigo = new LogAcessoApenado();
         logFalhaCodigo.setIdLog(3L);
-        logFalhaCodigo.setMetodo("CODIGO_ACESSO");
-        logFalhaCodigo.setSucesso(0);
+        logFalhaCodigo.setMetodo(MetodoAcesso.CODIGO_ACESSO);
+        logFalhaCodigo.setSucesso(false);
         logFalhaCodigo.setCodigoTentado("999999");
         logFalhaCodigo.setMensagem("Codigo nao encontrado ou inativo");
         logFalhaCodigo.setDataHora(LocalDateTime.now().minusMinutes(1));

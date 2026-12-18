@@ -13,11 +13,10 @@ public interface LogAcessoApenadoRepository extends JpaRepository<LogAcessoApena
 
     List<LogAcessoApenado> findAllByOrderByDataHoraDesc();
 
-    List<LogAcessoApenado> findBySucessoOrderByDataHoraDesc(Integer sucesso);
+    List<LogAcessoApenado> findBySucessoOrderByDataHoraDesc(boolean sucesso);
 
     List<LogAcessoApenado> findByUsuarioIdUsuarioOrderByDataHoraDesc(Long idUsuario);
 
-    long countBySucesso(Integer sucesso);
 
     void deleteByUsuario_IdUsuario(Long idUsuario);
 }

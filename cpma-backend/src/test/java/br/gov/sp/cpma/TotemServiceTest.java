@@ -6,6 +6,7 @@ import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.entity.Administrador;
 import br.gov.sp.cpma.domain.entity.CodigoAcessoApenado;
 import br.gov.sp.cpma.domain.entity.LogAcessoApenado;
+import br.gov.sp.cpma.domain.entity.MetodoAcesso;
 import br.gov.sp.cpma.domain.entity.Usuario;
 import br.gov.sp.cpma.domain.repository.AdministradorRepository;
 import br.gov.sp.cpma.domain.repository.CodigoAcessoApenadoRepository;
@@ -280,8 +281,8 @@ public class TotemServiceTest {
         assertEquals("INVALID_OR_EXPIRED_CODE", ex.getCode());
         assertEquals(HttpStatus.BAD_REQUEST, ex.getStatus());
         LogAcessoApenado log = logGravado();
-        assertEquals("2FA_ETAPA1_CODIGO", log.getMetodo());
-        assertEquals(0, log.getSucesso());
+        assertEquals(MetodoAcesso.ETAPA1_CODIGO, log.getMetodo());
+        assertFalse(log.isSucesso());
         assertEquals("Codigo nao encontrado ou inativo", log.getMensagem());
     }
 

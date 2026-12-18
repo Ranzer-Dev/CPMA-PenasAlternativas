@@ -1,5 +1,6 @@
 package br.gov.sp.cpma.api.security;
 
+import br.gov.sp.cpma.domain.entity.MetodoAcesso;
 import br.gov.sp.cpma.domain.entity.LogAcessoApenado;
 import br.gov.sp.cpma.domain.repository.LogAcessoApenadoRepository;
 import jakarta.servlet.FilterChain;
@@ -69,7 +70,7 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
         String clientIp = extrairIpCliente(request);
 
         if (ipFilterEnabled && !isIpPermitido(clientIp)) {
-            registrarLogTentativa(clientIp, "REDE_NAO_AUTORIZADA",
+            registrarLogTentativa(clientIp, MetodoAcesso.REDE_NAO_AUTORIZADA,
                     "Acesso bloqueado: IP de rede externa ou Wi-Fi não homologado (" + clientIp + ")");
             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
             if (subPath.endsWith(".html") || subPath.equals("/totem") || subPath.equals("/totem/")) {
@@ -85,7 +86,7 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
         if (isEndpointOperacaoTotem(subPath)) {
             String headerKey = request.getHeader("X-Totem-Terminal-Key");
             if (headerKey == null || !headerKey.equals(terminalKey)) {
-                registrarLogTentativa(clientIp, "TERMINAL_NAO_AUTORIZADO",
+                registrarLogTentativa(clientIp, MetodoAcesso.TERMINAL_NAO_AUTORIZADO,
                         "Acesso bloqueado: Dispositivo sem Chave de Terminal Oficial (X-Totem-Terminal-Key ausente ou inválida). IP: " + clientIp);
                 response.setStatus(HttpServletResponse.SC_FORBIDDEN);
                 response.setContentType("application/json;charset=UTF-8");
@@ -173,12 +174,12 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
         }
     }
 
-    private void registrarLogTentativa(String ip, String metodo, String mensagem) {
+    private void registrarLogTentativa(String ip, MetodoAcesso metodo, String mensagem) {
         if (logAcessoRepository != null) {
             try {
                 LogAcessoApenado log = new LogAcessoApenado();
                 log.setMetodo(metodo);
-                log.setSucesso(0);
+                log.setSucesso(false);
                 log.setMensagem(mensagem);
                 logAcessoRepository.save(log);
             } catch (Exception ignored) {
