@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Administrador, Usuario } from './types';
+import { Administrador, Usuario, ViewDelegado } from './types';
 import {
   api,
   carregarSessaoAdmin,
@@ -25,7 +25,7 @@ export const App: React.FC = () => {
     carregarSessaoAdmin()
   );
   const [telaLogin, setTelaLogin] = useState<'login' | 'redefinir'>('login');
-  const [viewAtual, setViewAtual] = useState<string>('dashboard');
+  const [viewAtual, setViewAtual] = useState<ViewDelegado>('dashboard');
   const [apenadoSelecionado, setApenadoSelecionado] = useState<Usuario | null>(null);
   const [usuarioParaEditar, setUsuarioParaEditar] = useState<Usuario | null>(null);
   const [idUsuarioPreSelecionado, setIdUsuarioPreSelecionado] = useState<number | undefined>();
@@ -54,7 +54,7 @@ export const App: React.FC = () => {
     setViewAtual('dashboard');
   };
 
-  const handleNavigate = (view: string, idParam?: number) => {
+  const handleNavigate = (view: ViewDelegado, idParam?: number) => {
     if (view === 'usuarios' && idParam === -1) {
       setUsuarioParaEditar(null);
     }

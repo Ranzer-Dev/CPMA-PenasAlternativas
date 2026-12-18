@@ -1,3 +1,14 @@
+/** Telas do painel: o App so navega entre estas. */
+export type ViewDelegado =
+  | 'dashboard'
+  | 'detalhe'
+  | 'usuarios'
+  | 'instituicoes'
+  | 'penas'
+  | 'pontos'
+  | 'facial'
+  | 'auditoria';
+
 export interface Administrador {
   adminId: number;
   id_admin?: number;

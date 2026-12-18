@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Usuario, Pena, Instituicao } from '../types';
+import { Usuario, Pena, Instituicao, ViewDelegado } from '../types';
 import { api, normalizarFotoBase64 } from '../services/api';
 import { formatarCPF } from '../utils/formatters';
 import {
@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 
 interface DashboardViewProps {
-  onNavigate: (view: string, idParam?: number) => void;
+  onNavigate: (view: ViewDelegado, idParam?: number) => void;
   onSelecionarApenado: (u: Usuario) => void;
 }
 
