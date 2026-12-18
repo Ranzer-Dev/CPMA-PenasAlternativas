@@ -89,7 +89,7 @@ export interface Pena {
   idPena: number;
   usuarioId: number;
   usuarioNome: string;
-  usuarioCodigo: string;
+  codigoAtualUsuario?: string;
   instituicaoPrincipalId: number;
   instituicaoPrincipalNome: string;
   tipoPena: string;
@@ -101,7 +101,7 @@ export interface Pena {
   horasSemanais: number;
   tempoPena: number;
   horasTotais: number;
-  outrasInstituicoesIds?: number[];
+  instituicoesVinculadasIds?: number[];
   criadoEm?: string;
 }
 
