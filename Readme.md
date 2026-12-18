@@ -21,9 +21,308 @@ CPMA-PenasAlternativas/
 └── test_all.bat              # Suíte completa de testes automatizados e validação de builds
 ```
 
-## 🏛️ Documentação Arquitetural (Modelo C4)
+## 🏛️ Arquitetura de Software (Modelo C4)
 
-A arquitetura está documentada nos quatro níveis do **Modelo C4** (Contexto, Contêineres, Componentes e Código/UML) em [`arquitetura_c4_model.html`](arquitetura_c4_model.html). Abra o arquivo no navegador para visualizar os diagramas.
+A arquitetura está descrita nos quatro níveis do **Modelo C4**, do contexto até o esquema de dados. Os diagramas abaixo são renderizados pelo GitHub (Mermaid). Uma versão estendida, com diagramas UML, está em [`arquitetura_c4_model.html`](arquitetura_c4_model.html).
+
+### Nível 1: Contexto do Sistema
+
+O CPMA atende dois perfis: o **Delegado/servidor do CPMA**, que cadastra apenados, penas, instituições e frequência, e o **apenado**, que consulta o próprio prontuário no terminal Totem após se identificar por código e biometria facial.
+
+```mermaid
+flowchart TB
+    Delegado["Delegado / Servidor do CPMA<br><i>Cadastra apenados, penas, instituições<br>e registros de trabalho; emite códigos de acesso</i>"]
+    Apenado["Apenado<br><i>Cumpre prestação de serviços à comunidade<br>e consulta seu prontuário no Totem</i>"]
+
+    CPMA["Sistema CPMA<br><b>Gestão de Penas Alternativas e Totem Biométrico</b><br><i>Controla penas, carga horária e frequência,<br>valida identidade por código + face e audita acessos</i>"]
+
+    Camera["Webcams<br><i>Câmera do PC do Delegado e do Totem</i>"]
+    Impressora["Impressora<br><i>Relatórios e prontuários</i>"]
+
+    Delegado -->|"Opera o painel administrativo"| CPMA
+    Apenado -->|"Digita o código de 6 dígitos e apresenta o rosto"| CPMA
+    Camera -->|"Fornece imagens para cadastro e verificação facial"| CPMA
+    CPMA -->|"Imprime relatórios oficiais"| Impressora
+```
+
+### Nível 2: Contêineres
+
+O sistema roda em rede local. O **PC do Delegado** hospeda o banco, a API e o serviço biométrico; cada **Terminal Totem** acessa a API pela LAN (porta `8080`) e executa uma instância local do serviço facial apenas para controlar a câmera. O PostgreSQL (`5432`) e o serviço facial (`8001`) escutam só em `127.0.0.1`.
+
+```mermaid
+flowchart TB
+    Delegado["Delegado"]
+    Apenado["Apenado"]
+
+    subgraph PCDelegado["PC do Delegado (servidor)"]
+        Painel["cpma-desktop-delegado<br><b>Electron 34 + React 18 + TypeScript</b><br><i>Painel administrativo</i>"]
+        API["cpma-backend<br><b>Java 17 + Spring Boot 3.3</b><br><i>API REST em 0.0.0.0:8080/api/v1</i>"]
+        Facial["cpma-facial-service<br><b>Python + FastAPI</b><br><i>Comparação facial em 127.0.0.1:8001<br>(OpenCV, YuNet, FaceNet ONNX)</i>"]
+        DB[("PostgreSQL 16<br><b>Docker: cpma-postgres</b><br><i>127.0.0.1:5432, banco cpma</i>")]
+    end
+
+    subgraph Totem["Terminal Totem (LAN)"]
+        Kiosk["cpma-desktop-totem<br><b>Electron 34 + React 18 (modo kiosk)</b><br><i>Autoatendimento do apenado</i>"]
+        Sidecar["cpma-facial-service (sidecar)<br><b>Python + FastAPI</b><br><i>Stream e captura da câmera em 127.0.0.1:8001</i>"]
+    end
+
+    Delegado --> Painel
+    Apenado --> Kiosk
+
+    Painel -->|"HTTP/JSON + Bearer JWT"| API
+    Kiosk -->|"HTTP/JSON pela LAN<br>X-Totem-Terminal-Key + JWT"| API
+    Kiosk -->|"Inicia o processo e lê<br>/camera/stream e /camera/capture"| Sidecar
+    API -->|"POST /compare"| Facial
+    API -->|"JDBC (Spring Data JPA / Hibernate)"| DB
+```
+
+### Nível 3: Componentes do `cpma-backend`
+
+A API segue três camadas: **controllers** REST, **services** com as regras de negócio e **repositories** Spring Data JPA. Dois filtros de segurança protegem as rotas antes que cheguem aos controllers.
+
+```mermaid
+flowchart TB
+    Clientes["Painel do Delegado / Totem"]
+
+    subgraph Seguranca["api.security"]
+        TotemFilter["TotemSecurityFilter<br><i>Rotas /totem: whitelist de IPs da LAN<br>e header X-Totem-Terminal-Key</i>"]
+        AdminFilter["AdminAuthFilter<br><i>Valida o JWT; restringe o token do apenado<br>aos próprios dados</i>"]
+    end
+
+    subgraph Controllers["api.controller"]
+        AuthC["AuthController<br>/auth"]
+        UsuarioC["UsuarioController<br>/usuarios"]
+        PenaC["PenaController<br>/penas"]
+        RegistroC["RegistroTrabalhoController<br>/registros-trabalho"]
+        InstC["InstituicaoController<br>/instituicoes"]
+        TotemC["TotemController<br>/totem"]
+        AudC["AuditoriaController<br>/auditoria"]
+    end
+
+    Erros["GlobalExceptionHandler<br><i>Padroniza erros (StandardApiError)</i>"]
+
+    subgraph Services["domain.service"]
+        AuthS["AuthService"]
+        TokenS["TokenService<br><i>JWT (jjwt)</i>"]
+        UsuarioS["UsuarioService"]
+        PenaS["PenaService"]
+        RegistroS["RegistroTrabalhoService"]
+        InstS["InstituicaoService"]
+        TotemS["TotemService<br><i>Código temporário + 2FA facial</i>"]
+        AudS["AuditoriaService"]
+        BioS["BiometriaClientService<br><i>Cliente HTTP do serviço facial</i>"]
+    end
+
+    subgraph Util["domain.util"]
+        Calc["CalculadoraExecucaoPenal<br><i>Horas, turnos, limites da LEP e término</i>"]
+        CodPena["CodigoPenaCalculator"]
+        Hasher["PasswordHasher<br><i>SHA-256</i>"]
+    end
+
+    Repos["domain.repository<br><i>9 repositórios Spring Data JPA</i>"]
+    DB[("PostgreSQL")]
+    Facial["cpma-facial-service"]
+
+    Clientes --> TotemFilter --> AdminFilter --> Controllers
+    Controllers -.->|"exceções"| Erros
+
+    AuthC --> AuthS
+    UsuarioC --> UsuarioS
+    PenaC --> PenaS
+    PenaC --> RegistroS
+    RegistroC --> RegistroS
+    InstC --> InstS
+    TotemC --> TotemS
+    AudC --> AudS
+
+    AuthS --> Hasher
+    AuthS --> TokenS
+    AdminFilter --> TokenS
+    TotemS --> TokenS
+    TotemS --> BioS
+    PenaS --> Calc
+    PenaS --> CodPena
+    RegistroS --> Calc
+
+    Services --> Repos --> DB
+    BioS -->|"POST /compare"| Facial
+```
+
+#### Fluxo dinâmico: acesso do apenado no Totem
+
+O acesso ao prontuário exige dois fatores: o código temporário emitido pelo Delegado e a verificação facial contra a foto cadastrada do apenado. Todas as tentativas são registradas em `LogAcessoApenado`.
+
+```mermaid
+sequenceDiagram
+    actor D as Delegado
+    participant P as cpma-desktop-delegado
+    actor A as Apenado
+    participant T as cpma-desktop-totem
+    participant S as Sidecar facial (Totem)
+    participant API as cpma-backend
+    participant F as cpma-facial-service
+    participant DB as PostgreSQL
+
+    D->>P: Gera código de acesso do apenado
+    P->>API: POST /totem/codigo-temporario
+    API->>DB: Salva CodigoAcessoApenado
+    API-->>P: Código de 6 dígitos com validade
+
+    A->>T: Digita o código
+    T->>API: POST /totem/etapa1/validar-codigo
+    API->>DB: Confere código e validade, grava log
+    API-->>T: Etapa 1 aprovada
+
+    T->>S: GET /camera/capture
+    S-->>T: Foto do rosto
+    T->>API: POST /totem/etapa2/validar-biometria
+    API->>F: POST /compare (foto capturada x foto cadastrada)
+    F-->>API: match + confiança
+    API->>DB: Marca código como USADO e grava log
+    API-->>T: JWT de sessão do apenado
+
+    T->>API: GET /usuarios/{id}, /penas/usuario/{id}, /penas/{id}/resumo, /registros-trabalho/pena/{id}
+    API-->>T: Prontuário, horas cumpridas e frequência
+```
+
+### Nível 4: Modelo de Dados
+
+As entidades JPA do pacote `domain.entity` mapeiam uma a uma as tabelas do PostgreSQL. O esquema é criado e atualizado pelo Hibernate (`ddl-auto=update`). A foto do apenado, usada como referência biométrica, fica em `Usuario.foto` (Base64). A tabela de tipos se chama `tipoDeInstituição` no banco.
+
+```mermaid
+erDiagram
+    ADMINISTRADOR ||--o{ USUARIO : "cadastra"
+    ADMINISTRADOR ||--o{ CODIGO_ACESSO_APENADO : "emite"
+    USUARIO ||--o{ PENA : "cumpre"
+    USUARIO ||--o{ CODIGO_ACESSO_APENADO : "recebe"
+    USUARIO |o--o{ LOG_ACESSO_APENADO : "gera"
+    CODIGO_ACESSO_APENADO |o--o{ LOG_ACESSO_APENADO : "auditado em"
+    TIPO_INSTITUICAO ||--o{ INSTITUICAO : "categoriza"
+    INSTITUICAO ||--o{ DISPONIBILIDADE_INSTITUICAO : "oferece turnos"
+    INSTITUICAO ||--o{ PENA : "instituição principal"
+    PENA ||--o{ PENA_INSTITUICAO : "vincula"
+    INSTITUICAO ||--o{ PENA_INSTITUICAO : "vinculada"
+    PENA ||--o{ REGISTRO_DE_TRABALHO : "contabiliza"
+    INSTITUICAO |o--o{ REGISTRO_DE_TRABALHO : "local"
+
+    ADMINISTRADOR {
+        bigint id_admin PK
+        varchar nome
+        varchar cpf UK
+        varchar senha "hash SHA-256"
+        int nivel_permissao
+        varchar pergunta_secreta
+        varchar resposta_secreta
+        timestamp criado_em
+    }
+
+    USUARIO {
+        bigint id_usuario PK
+        varchar codigo
+        varchar nome
+        varchar cpf UK
+        varchar data_nascimento
+        varchar endereco
+        varchar bairro
+        varchar cidade
+        varchar cep
+        varchar uf
+        varchar nacionalidade
+        text foto "Base64, referência biométrica"
+        text observacao
+        varchar telefone
+        bigint fk_administrador_id_admin FK
+        timestamp criado_em
+    }
+
+    PENA {
+        bigint id_pena PK
+        varchar tipo_pena
+        date data_inicio
+        date data_termino
+        text descricao
+        varchar dias_semana_e_horarios_disponivel
+        text atividades_acordadas
+        int horas_semanais
+        float8 tempo_pena
+        int horas_totais
+        bigint fk_usuario_id_usuario FK
+        bigint fk_instituicao_id_instituicao FK
+        timestamp criado_em
+    }
+
+    PENA_INSTITUICAO {
+        bigint fk_pena_id_pena FK
+        bigint fk_instituicao_id_instituicao FK
+    }
+
+    TIPO_INSTITUICAO {
+        bigint id_tipo PK
+        varchar tipo
+        timestamp criado_em
+    }
+
+    INSTITUICAO {
+        bigint id_instituicao PK
+        varchar nome
+        varchar endereco
+        varchar bairro
+        varchar cidade
+        varchar cep
+        varchar uf
+        varchar responsavel
+        varchar telefone
+        bigint tipo FK
+        timestamp criado_em
+    }
+
+    DISPONIBILIDADE_INSTITUICAO {
+        bigint id_disponibilidade PK
+        varchar dia_semana
+        varchar hora_inicio_1
+        varchar hora_fim_1
+        varchar hora_inicio_2
+        varchar hora_fim_2
+        bigint fk_instituicao_id_instituicao FK
+        timestamp criado_em
+    }
+
+    REGISTRO_DE_TRABALHO {
+        bigint id_registro PK
+        date data_trabalho
+        float8 horas_cumpridas
+        varchar atividades
+        varchar horario_inicio
+        varchar horario_almoco
+        varchar horario_volta
+        varchar horario_saida
+        bigint fk_pena_id_pena FK
+        bigint fk_instituicao_id_instituicao FK
+        timestamp criado_em
+    }
+
+    CODIGO_ACESSO_APENADO {
+        bigint id_codigo_acesso PK
+        bigint fk_usuario_id_usuario FK
+        bigint fk_admin_id_admin FK
+        varchar codigo
+        timestamp data_geracao
+        timestamp data_expiracao
+        timestamp data_uso
+        varchar status
+    }
+
+    LOG_ACESSO_APENADO {
+        bigint id_log PK
+        bigint fk_usuario_id_usuario FK
+        bigint fk_codigo_acesso_id FK
+        varchar metodo
+        int sucesso
+        varchar codigo_tentado
+        text mensagem
+        timestamp data_hora
+    }
+```
 
 ## 🛠️ Tecnologias Utilizadas
 
