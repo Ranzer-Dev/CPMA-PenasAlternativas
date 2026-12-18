@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Usuario, CadastroUsuarioPayload } from '../types';
+import { Usuario } from '../types';
 import { api, ApiError, normalizarFotoBase64 } from '../services/api';
-import { formatarCPF, formatarTelefone, formatarCEP, validarCPF, limparCPF } from '../utils/formatters';
+import { formatarCPF, formatarTelefone, formatarCEP } from '../utils/formatters';
 import {
   Users,
   Edit,
@@ -12,6 +12,7 @@ import {
   AlertCircle,
   Search,
 } from 'lucide-react';
+import { payloadDoUsuario, proximoCodigoApenado, recusaDoUsuario } from '../cadastros/formularios';
 
 interface CadastroUsuarioViewProps {
   adminId: number;
@@ -63,7 +64,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
       const data = await api.get<Usuario[]>('/usuarios');
       setUsuarios(data || []);
       if (!usuarioParaEditar && !idUsuario) {
-        setCodigo(`PENA-${String((data?.length || 0) + 1).padStart(3, '0')}`);
+        setCodigo(proximoCodigoApenado(data?.length || 0));
       }
     } catch (e: any) {
       setErro(e?.message || 'Erro ao carregar lista de apenados.');
@@ -100,7 +101,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
 
   const limparFormulario = () => {
     setIdUsuario(undefined);
-    setCodigo(`PENA-${String(usuarios.length + 1).padStart(3, '0')}`);
+    setCodigo(proximoCodigoApenado(usuarios.length));
     setNome('');
     setCpf('');
     setDataNascimento('');
@@ -175,41 +176,20 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     setFieldErrors({});
     setSucesso(null);
 
-    const cpfLimpo = limparCPF(cpf);
-    if (!nome.trim()) {
-      setErro('O campo Nome é obrigatório.');
-      setFieldErrors({ nome: 'O nome completo é obrigatório.' });
-      return;
-    }
-    if (!cpfLimpo || cpfLimpo.length !== 11) {
-      setErro('Informe um CPF válido com 11 dígitos.');
-      setFieldErrors({ cpf: 'O CPF deve conter 11 dígitos.' });
-      return;
-    }
-    if (!validarCPF(cpfLimpo)) {
-      setErro('O CPF informado possui dígitos verificadores inválidos.');
-      setFieldErrors({ cpf: 'CPF inválido.' });
+    const recusa = recusaDoUsuario({ nome, cpf });
+    if (recusa) {
+      setErro(recusa.erro);
+      setFieldErrors(recusa.campos);
       return;
     }
 
     setSalvando(true);
     try {
-      const payload: CadastroUsuarioPayload = {
-        codigo: codigo.trim() || `PENA-${String(usuarios.length + 1).padStart(3, '0')}`,
-        nome: nome.trim(),
-        cpf: cpfLimpo,
-        dataNascimento: dataNascimento || undefined,
-        telefone: telefone.replace(/\D/g, '') || undefined,
-        endereco: endereco.trim() || undefined,
-        bairro: bairro.trim() || undefined,
-        cidade: cidade.trim() || 'Votorantim',
-        uf: (uf.trim() || 'SP').toUpperCase(),
-        cep: cep.replace(/\D/g, '') || undefined,
-        nacionalidade: nacionalidade.trim() || 'Brasileira',
-        observacao: observacao.trim() || undefined,
-        foto: foto || undefined,
-        adminId: adminId || 1,
-      };
+      const payload = payloadDoUsuario(
+        { codigo, nome, cpf, dataNascimento, telefone, endereco, bairro, cidade, uf, cep, nacionalidade, observacao, foto },
+        usuarios.length,
+        adminId,
+      );
 
       if (idUsuario) {
         await api.put<Usuario>(`/usuarios/${idUsuario}`, payload);

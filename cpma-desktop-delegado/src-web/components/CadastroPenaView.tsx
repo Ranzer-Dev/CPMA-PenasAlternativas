@@ -3,7 +3,6 @@ import {
   Usuario,
   Instituicao,
   Pena,
-  CadastroPenaPayload,
   EstimativaPenaResponse,
 } from '../types';
 import { api, ApiError } from '../services/api';
@@ -15,6 +14,7 @@ import {
   Check,
   AlertCircle,
 } from 'lucide-react';
+import { estimativaLocal, payloadDaPena, recusaDaPena, terminoLocal, umaCasa } from '../cadastros/formularios';
 
 interface CadastroPenaViewProps {
   idUsuarioPreSelecionado?: number;
@@ -86,9 +86,9 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
   // Recalcular estimativa via endpoint oficial ou fallback local
   useEffect(() => {
     if (horasTotais > 0 && horasSemanais > 0 && dataInicio) {
-      const semanas = Math.ceil(horasTotais / horasSemanais);
-      const mesesLocal = Math.round((horasTotais / (horasSemanais * 4.0)) * 10) / 10;
-      setEstimativa({ semanas, meses: mesesLocal });
+      const local = estimativaLocal(horasTotais, horasSemanais);
+      const { semanas } = local;
+      setEstimativa(local);
 
       let cancelado = false;
       api
@@ -101,7 +101,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
           if (cancelado || !res) return;
           setEstimativa({
             semanas,
-            meses: Math.round(res.tempoEstimadoMeses * 10) / 10,
+            meses: umaCasa(res.tempoEstimadoMeses),
           });
           if (res.dataTerminoEstimada && !idPena) {
             setDataTermino(res.dataTerminoEstimada);
@@ -109,11 +109,8 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
         })
         .catch(() => {
           // fallback local
-          const inicio = new Date(dataInicio);
-          const dias = semanas * 7;
-          const fim = new Date(inicio.getTime() + dias * 24 * 60 * 60 * 1000);
           if (!cancelado && !idPena) {
-            setDataTermino(fim.toISOString().split('T')[0]);
+            setDataTermino(terminoLocal(dataInicio, semanas));
           }
         });
 
@@ -143,29 +140,18 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
     setFieldErrors({});
     setSucesso(null);
 
-    if (!usuarioId) {
-      setErro('Selecione um apenado.');
-      return;
-    }
-    if (!instituicaoId) {
-      setErro('Selecione uma instituição parceira.');
+    const recusa = recusaDaPena({ usuarioId, instituicaoId });
+    if (recusa) {
+      setErro(recusa.erro);
       return;
     }
 
     setSalvando(true);
     try {
-      const payload: CadastroPenaPayload = {
-        usuarioId: Number(usuarioId),
-        instituicaoId: Number(instituicaoId),
-        tipoPena: tipoPena.trim(),
-        dataInicio,
-        dataTermino: dataTermino && dataTermino.trim() ? dataTermino : null,
-        descricao: descricao.trim() || undefined,
-        diasSemanaEHorariosDisponivel: diasSemanaEHorariosDisponivel.trim() || undefined,
-        atividadesAcordadas: atividadesAcordadas.trim() || undefined,
-        horasSemanais: Number(horasSemanais),
-        horasTotais: Number(horasTotais),
-      };
+      const payload = payloadDaPena({
+        usuarioId, instituicaoId, tipoPena, dataInicio, dataTermino, descricao,
+        diasSemanaEHorariosDisponivel, atividadesAcordadas, horasSemanais, horasTotais,
+      });
 
       if (idPena) {
         await api.put<Pena>(`/penas/${idPena}`, payload);
