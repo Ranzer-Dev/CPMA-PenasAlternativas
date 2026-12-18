@@ -1,6 +1,5 @@
 package br.gov.sp.cpma.domain.service;
 
-import br.gov.sp.cpma.domain.entity.MetodoAcesso;
 import br.gov.sp.cpma.api.dto.EstatisticasAuditoriaDTO;
 import br.gov.sp.cpma.api.dto.LogAuditoriaDTO;
 import br.gov.sp.cpma.domain.entity.LogAcessoApenado;
@@ -57,13 +56,7 @@ public class AuditoriaService {
         long sucessos = todos.stream().filter(LogAcessoApenado::isSucesso).count();
         long falhas = total - sucessos;
 
-        long falhasBiometricas = todos.stream()
-                .filter(l -> !l.isSucesso())
-                .filter(l -> {
-                    String msg = l.getMensagem() != null ? l.getMensagem().toLowerCase(Locale.ROOT) : "";
-                    return (l.getMetodo() != null && l.getMetodo().isBiometrico()) || msg.contains("biometric") || msg.contains("rosto");
-                })
-                .count();
+        long falhasBiometricas = todos.stream().filter(AuditoriaService::ehFalhaBiometrica).count();
 
         long falhasCodigo = Math.max(0, falhas - falhasBiometricas);
 
@@ -87,17 +80,26 @@ public class AuditoriaService {
             dto.setUsuarioMatricula(u.getCodigo());
         }
 
-        if (Boolean.TRUE.equals(dto.isSucesso())) {
-            dto.setNivelRisco("NORMAL");
-        } else {
-            String msg = log.getMensagem() != null ? log.getMensagem().toLowerCase(Locale.ROOT) : "";
-            if (msg.contains("rosto") || msg.contains("biometric") || log.getMetodo() == MetodoAcesso.ETAPA2_BIOMETRIA) {
-                dto.setNivelRisco("CRITICO");
-            } else {
-                dto.setNivelRisco("ALERTA");
-            }
-        }
+        dto.setNivelRisco(nivelRisco(log));
 
         return dto;
+    }
+
+    /** NORMAL para sucesso; CRITICO para falha biometrica; ALERTA para as demais falhas. */
+    private static String nivelRisco(LogAcessoApenado log) {
+        if (log.isSucesso()) {
+            return "NORMAL";
+        }
+        return ehFalhaBiometrica(log) ? "CRITICO" : "ALERTA";
+    }
+
+    /** Falha em que o rosto nao foi aceito: metodo biometrico ou mensagem que cita o rosto. */
+    private static boolean ehFalhaBiometrica(LogAcessoApenado log) {
+        if (log.isSucesso()) {
+            return false;
+        }
+        String msg = log.getMensagem() != null ? log.getMensagem().toLowerCase(Locale.ROOT) : "";
+        return (log.getMetodo() != null && log.getMetodo().isBiometrico())
+                || msg.contains("biometric") || msg.contains("rosto");
     }
 }

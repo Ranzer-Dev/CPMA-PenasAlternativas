@@ -1,5 +1,7 @@
 package br.gov.sp.cpma;
 
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
 import br.gov.sp.cpma.domain.entity.MetodoAcesso;
 import br.gov.sp.cpma.api.dto.EstatisticasAuditoriaDTO;
 import br.gov.sp.cpma.api.dto.LogAuditoriaDTO;
@@ -111,5 +113,26 @@ class AuditoriaServiceTest {
         assertEquals(2, stats.getTotalFalhas());
         assertEquals(1, stats.getFalhasBiometricas());
         assertEquals(1, stats.getFalhasCodigo());
+    }
+
+    @ParameterizedTest(name = "falha com {0} -> {1}")
+    @CsvSource({
+            "ETAPA2_BIOMETRIA,        CRITICO",
+            "RECONHECIMENTO_FACIAL,   CRITICO",
+            "FACIAL,                  CRITICO",
+            "ETAPA1_CODIGO,           ALERTA",
+            "CODIGO_ACESSO,           ALERTA",
+            "TERMINAL_NAO_AUTORIZADO, ALERTA"
+    })
+    void todaFalhaBiometricaECritica(MetodoAcesso metodo, String risco) {
+        LogAcessoApenado falha = new LogAcessoApenado();
+        falha.setMetodo(metodo);
+        falha.setSucesso(false);
+        falha.setMensagem("Tentativa recusada");
+        when(logAcessoRepository.findAllByOrderByDataHoraDesc()).thenReturn(List.of(falha));
+
+        List<LogAuditoriaDTO> dtos = auditoriaService.listarLogs(null, null, false);
+
+        assertEquals(risco, dtos.get(0).getNivelRisco());
     }
 }
