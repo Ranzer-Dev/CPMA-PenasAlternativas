@@ -107,7 +107,7 @@ export function obterTokenJwt(): string | null {
   const token = localStorage.getItem(STORAGE_TOKEN_KEY);
   if (token) return token;
   const admin = carregarSessaoAdmin();
-  return admin?.token ?? null;
+  return admin?.token || null;
 }
 
 export function normalizarFotoBase64(foto?: string | null): string | undefined {
@@ -122,11 +122,8 @@ export function normalizarFotoBase64(foto?: string | null): string | undefined {
 export function extrairBase64Puro(foto?: string | null): string | undefined {
   if (!foto || !foto.trim()) return undefined;
   const trimmed = foto.trim();
-  const commaIdx = trimmed.indexOf(',');
-  if (trimmed.startsWith('data:image/') && commaIdx !== -1) {
-    return trimmed.substring(commaIdx + 1);
-  }
-  return trimmed;
+  // data URI sem virgula: indexOf da -1 e substring(0) devolve o texto inteiro
+  return trimmed.startsWith('data:image/') ? trimmed.substring(trimmed.indexOf(',') + 1) : trimmed;
 }
 
 export interface RequestOptions extends Omit<RequestInit, 'body'> {
@@ -138,7 +135,7 @@ export interface RequestOptions extends Omit<RequestInit, 'body'> {
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs ?? 15000);
+  const timer = setTimeout(() => controller.abort(), options.timeoutMs || 15000);
   try {
     const response = await fetch(`${getApiBaseUrlSync()}${cleanPath}`, {
       ...options,
@@ -203,7 +200,7 @@ function erroDaResposta(status: number, data: any, cleanPath: string, options: R
   if (status === 401 && !options.skipAuthRedirect && !cleanPath.startsWith('/auth/')) {
     encerrarSessao();
   }
-  const corpo = data ?? {};
+  const corpo = data || {};
   return new ApiError(mensagemDoErro(status, corpo), status, codigoDoErro(status, corpo), errosPorCampo(corpo.errors));
 }
 
@@ -224,7 +221,7 @@ function errosPorCampo(errors: unknown): Record<string, string> {
   const campos: Record<string, string> = {};
   if (!Array.isArray(errors)) return campos;
   for (const item of errors as FieldValidationError[]) {
-    if (item?.field && item?.message) {
+    if (item?.field && item.message) {
       campos[item.field] = item.message;
     }
   }

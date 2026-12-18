@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { calcularHorasTrabalhadas as horas } from './formatters';
 import horasTurnos from '@contracts/horas-turnos.json';
 import cpfCasos from '@contracts/cpf-casos.json';
 import {
@@ -56,4 +57,14 @@ describe('mascaras', () => {
 
   it.each([[undefined, '--:--'], ['08:30:00', '08:30'], ['08:30', '08:30']])(
     'hora %s -> %s', (entrada, saida) => expect(formatarHora(entrada)).toBe(saida));
+});
+
+describe('bordas das horas (fora do contrato)', () => {
+  it('um minuto de turno ainda conta', () => {
+    expect(horas('08:00', '08:01')).toBe(0.02);
+  });
+
+  it('meia-noite vale zero hora', () => {
+    expect(horas('00:30', '01:00')).toBe(0.5);
+  });
 });

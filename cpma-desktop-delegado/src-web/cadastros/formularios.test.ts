@@ -85,6 +85,8 @@ describe('instituicao', () => {
       { diaSemana: 'Segunda', horaInicio1: '09:00', horaFim1: undefined, horaInicio2: undefined, horaFim2: undefined },
     ]);
     expect(semDisponibilidade(lista, 'Segunda').map((d) => d.diaSemana)).toEqual(['Terca']);
+    const completo = { diaSemana: 'Quarta', horaInicio1: '08:00', horaFim1: '12:00', horaInicio2: '13:00', horaFim2: '17:00' };
+    expect(comDisponibilidade([], completo)).toEqual([completo]);
   });
 });
 

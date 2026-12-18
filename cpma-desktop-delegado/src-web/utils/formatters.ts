@@ -91,8 +91,7 @@ export function calcularHorasTrabalhadas(
 
 function minutosEntre(inicio?: string, fim?: string): number {
   if (!inicio || !fim) return 0;
-  const diferenca = paraMinutos(fim) - paraMinutos(inicio);
-  return diferenca > 0 ? diferenca : 0;
+  return Math.max(0, paraMinutos(fim) - paraMinutos(inicio));
 }
 
 function paraMinutos(hora: string): number {
