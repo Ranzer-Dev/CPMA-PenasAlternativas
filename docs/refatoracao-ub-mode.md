@@ -99,3 +99,45 @@ Piores CRAP do backend na linha de base: `PenaService.atualizar` (182), `AdminAu
 | 3.8 | Totem, medição: a config (`normalizarConfig`) é montada num lugar só para o navegador, o Electron e o salvar; `totemFetch` dividido em etapas; o reducer do fluxo vira uma tabela de tratadores (`editarPin`, `naSessao`); `horasDaPena` separa com resumo × sem resumo; testes do `useCamera` (sidecar × webcam, troca de câmera, câmera negada, stream que chega depois de desmontar) e do `quadroDoVideo` | CRAP: `saveTotemConfig` 87,2, `initTotemConfig` 56, `quadroDoVideo` 42, `totemFetch` 22,8, `fluxoTotemReducer` 22, `horasDaPena` 11,1, `useCamera` 10,5 → todas abaixo de 10. dryer: nenhum par | Os testes existentes passam sem mudança; +17 testes (config, câmera, resumo com campos nulos). Totem: 81 testes; `tsc` e build passam. As telas ficam fora, pelo mesmo critério do 3.7 |
 | 3.9 | Totem, mutator nos módulos de lógica (`fluxoTotem`, `prontuario`, `totemApi`, `facialService`, `useCamera`): 87 mortos e 18 sobreviventes → 105 de 105. Testes novos para cada borda que sobreviveu: erro do backend com `motivo`, `mensagem` ou `error`; JSON inválido no erro; exceção sem objeto; prazo padrão de 12 s; status 0 no timeout; Electron sem `getConfig`/`saveConfig`; porta 0 e terminal vazio; chave em branco no teste de conexão; zeros do resumo; nenhuma renderização mostra a câmera pronta antes de ela abrir. Antes, `vitest.config.ts` ganhou `preserveSymlinks` e o alias `@contracts`, para os testes rodarem na cópia do mutator (commit `7fda41c`) | Sobreviventes = comportamento sem teste | Os mutantes equivalentes de `?? 0` (número que vira 0 de qualquer jeito) foram simplificados para `|| 0`. **Duas mudanças de comportamento**, ambas deliberadas: IP em branco no teste de conexão usa o IP configurado (antes montava `http://:8080`); `timeoutMs: 0` passa a valer o padrão (nenhum chamador passa 0). Totem: 93 testes; `tsc` e build passam |
 | 3.10 | Delegado, mutator nos módulos de lógica (`formularios`, `formatters`, `api`): 122 mortos e 22 sobreviventes → 137 de 137 (a simplificação tirou 7 sítios equivalentes). Testes novos para: disponibilidade com os 4 horários; corpo sem `content-type`; prazo padrão de 15 s; `errors[]` com item nulo ou sem campo; 401 sem aviso registrado; mensagem vinda de `mensagem` ou `error`; exceção sem objeto; fora do Electron; turno de 1 minuto; horário depois da meia-noite | Sobreviventes = comportamento sem teste ou código que não decide nada | Código simplificado onde o mutante era equivalente: `minutosEntre` com `Math.max`; `extrairBase64Puro` sem a checagem de vírgula (com `indexOf` -1, `substring(0)` já devolve tudo); `item.message` sem `?.` depois de checar o `item`; `?? null`/`?? {}`/`?? 15000` → `||`. Delegado: 94 testes; `tsc` e build passam; crapper e dryer continuam limpos |
+
+## Fase 4: fechamento
+
+| # | Ação | Por quê | Prova |
+|---|---|---|---|
+| 4.1 | `Readme.md`: árvore com `contracts/` e `docs/`; C4 nível 3 com `IpWhitelist`, `PoliticaAcessoApenado` e `Cpf`; seção de testes com o comando de cada módulo e a tabela de contratos. `arquitetura_c4_model.html` não citava as rotas removidas | A documentação descrevia a estrutura anterior | — |
+| 4.2 | Suíte completa do backend com o PostgreSQL de teste | Fechar com tudo junto, não só por arquivo | 322 testes, 0 falhas, 0 erros |
+
+## Antes e depois
+
+| Módulo | Medida | Antes | Depois |
+|---|---|---|---|
+| cpma-backend | Testes | 112 | 322 |
+| cpma-backend | Funções com CRAP ≥ 10 | 24 (pior: 182) | 0 |
+| cpma-backend | Mutator `domain/util` | 64 mortos, 2 vivos, 5 sem cobertura | 83 de 83 |
+| cpma-backend | Mutator `domain/service` | 91 mortos, 3 vivos (21 sem cobertura) | sobreviventes mortos; `AuditoriaService` + `TotemService` 58 de 58 |
+| cpma-backend | Duplicação real (dryer) | `InstituicaoService` 0,91; `Instituicao` × `Pena` 1,0 | só pares estruturais (entidades JPA, delegações de controller) |
+| cpma-facial-service | Testes | 10 (1 falhando com OpenCV 5) | 129 |
+| cpma-facial-service | Funções com CRAP ≥ 10 | 7 (pior: 63,7) | 0 (maior: 6,0) |
+| cpma-facial-service | Mutator | — | 135 de 137 (2 equivalentes) |
+| cpma-desktop-delegado | Testes | 0 | 94 |
+| cpma-desktop-delegado | Lógica com CRAP ≥ 10 | `apiRequest` 41,6 e outras 2 | 0 |
+| cpma-desktop-delegado | Mutator (lógica) | — | 137 de 137 |
+| cpma-desktop-totem | Testes | 0 | 93 |
+| cpma-desktop-totem | Lógica com CRAP ≥ 10 | 7 (pior: 87,2); `TotemKioskView` com 1052 linhas | 0; `TotemKioskView` com 319 linhas + 3 etapas |
+| cpma-desktop-totem | Mutator (lógica) | — | 105 de 105 |
+| todos | Regras conferidas contra o mesmo arquivo em `contracts/` | 0 | 4 (horas, CPF, `/compare`, prontuário) |
+
+**Defeitos encontrados e corrigidos:**
+- O JWT do apenado saía só com o código, sem a biometria (`/totem/validar-codigo`).
+- As horas do painel divergiam do backend em 7 de 12 casos.
+- O prontuário do Totem estava quebrado: pedia `/penas/undefined/resumo`.
+- A captura local do Totem usava POST e lia `frame_base64`.
+- `threshold` 0 no serviço facial aceitava qualquer rosto.
+- O OpenCV 5 ficava sem o detector reserva, sem aviso.
+- O CPF não era validado no backend.
+
+**Fora do escopo, a decidir:**
+- Senhas em SHA-256 sem salt.
+- Enumeração de CPF no `redefinirSenha` (404 × 401).
+- O limiar da etapa 2 é escolhido pelo cliente do Totem.
+- As telas (`components/`) dos dois apps seguem com CRAP alto, porque o crapper conta cada condição do JSX e as telas não têm teste.

@@ -14,6 +14,8 @@ CPMA-PenasAlternativas/
 ├── cpma-facial-service/      # Microserviço de Biometria Facial em Python (FastAPI + OpenCV + YuNet + FaceNet ONNX)
 ├── cpma-desktop-delegado/    # Painel Administrativo Desktop (Electron + React + TypeScript + Tailwind CSS)
 ├── cpma-desktop-totem/       # Terminal Kiosk de Autoatendimento do Apenado (Electron + React + Sidecar Biométrico)
+├── contracts/                # Casos em JSON compartilhados pelos testes do backend, do serviço facial e dos apps
+├── docs/                     # Log da refatoração (refatoracao-ub-mode.md) e glossário do domínio
 ├── scripts/                  # Scripts de inicialização e descoberta automática de rede LAN
 ├── docker-compose.yml        # Container oficial do PostgreSQL 16 (cpma-postgres)
 ├── start_admin.bat           # Inicializador completo do PC do Delegado (Servidor + Painel)
@@ -78,7 +80,7 @@ flowchart TB
 
 ### Nível 3: Componentes do `cpma-backend`
 
-A API segue três camadas: **controllers** REST, **services** com as regras de negócio e **repositories** Spring Data JPA. Dois filtros de segurança protegem as rotas antes que cheguem aos controllers.
+A API segue três camadas: **controllers** REST, **services** com as regras de negócio e **repositories** Spring Data JPA. Dois filtros de segurança protegem as rotas antes que cheguem aos controllers. As decisões deles ficam em classes puras, testadas sem servidor: `IpWhitelist` decide quais IPs da LAN podem chamar o Totem e `PoliticaAcessoApenado` decide quais rotas o token do apenado pode abrir. Os dados de entrada são validados nos DTOs: o CPF usa `@CpfValido`, que confere os dígitos verificadores.
 
 ```mermaid
 flowchart TB
@@ -86,7 +88,9 @@ flowchart TB
 
     subgraph Seguranca["api.security"]
         TotemFilter["TotemSecurityFilter<br><i>Rotas /totem: whitelist de IPs da LAN<br>e header X-Totem-Terminal-Key</i>"]
-        AdminFilter["AdminAuthFilter<br><i>Valida o JWT; restringe o token do apenado<br>aos próprios dados</i>"]
+        AdminFilter["AdminAuthFilter<br><i>Valida o JWT do administrador<br>e do apenado</i>"]
+        IpW["IpWhitelist<br><i>IPs e faixas CIDR liberados</i>"]
+        Politica["PoliticaAcessoApenado<br><i>Rotas que o token do apenado<br>pode abrir (só os próprios dados)</i>"]
     end
 
     subgraph Controllers["api.controller"]
@@ -117,6 +121,7 @@ flowchart TB
         Calc["CalculadoraExecucaoPenal<br><i>Horas, turnos, limites da LEP e término</i>"]
         CodPena["CodigoPenaCalculator"]
         Hasher["PasswordHasher<br><i>SHA-256</i>"]
+        CpfU["Cpf<br><i>Dígitos verificadores</i>"]
     end
 
     Repos["domain.repository<br><i>9 repositórios Spring Data JPA</i>"]
@@ -124,6 +129,8 @@ flowchart TB
     Facial["cpma-facial-service"]
 
     Clientes --> TotemFilter --> AdminFilter --> Controllers
+    TotemFilter --> IpW
+    AdminFilter --> Politica
     Controllers -.->|"exceções"| Erros
 
     AuthC --> AuthS
@@ -368,8 +375,25 @@ npm run start:totem
 
 ## 🧪 Testes e Validação de Build
 
-Para rodar a bateria completa de testes (`cpma-backend`, `cpma-facial-service`) e validar os builds de `cpma-desktop-delegado` e `cpma-desktop-totem`:
+Para rodar a bateria completa de testes (`cpma-backend`, `cpma-facial-service`, os testes Vitest de `cpma-desktop-delegado` e `cpma-desktop-totem`) e validar os builds dos dois apps:
 
 ```bat
 .\test_all.bat
 ```
+
+Cada módulo também roda isolado:
+
+| Módulo | Comando |
+|---|---|
+| `cpma-backend` | `mvn -f cpma-backend/pom.xml test` (os testes de integração precisam do PostgreSQL do `docker-compose.yml`) |
+| `cpma-facial-service` | `python -m pytest -q`, dentro de `cpma-facial-service` |
+| `cpma-desktop-delegado` / `cpma-desktop-totem` | `npm test` (Vitest); `npm run coverage` para a cobertura |
+
+As regras que mais de um módulo implementa são conferidas contra os mesmos casos em `contracts/`:
+
+| Arquivo | O que fixa | Quem testa contra ele |
+|---|---|---|
+| `horas-turnos.json` | Horas de um dia de trabalho (soma dos turnos, 2 casas) | backend e Delegado |
+| `cpf-casos.json` | CPFs válidos e inválidos | backend e Delegado |
+| `facial-compare.json` | Pedido e resposta de `POST /compare` | backend e serviço facial |
+| `prontuario-apenado.json` | Campos que o Totem lê do prontuário | backend e Totem |
