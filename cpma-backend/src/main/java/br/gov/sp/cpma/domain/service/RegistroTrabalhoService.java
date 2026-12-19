@@ -1,0 +1,111 @@
+package br.gov.sp.cpma.domain.service;
+
+import br.gov.sp.cpma.api.dto.CadastroRegistroTrabalhoRequest;
+import br.gov.sp.cpma.api.dto.RegistroTrabalhoResponse;
+import br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse;
+import br.gov.sp.cpma.api.exception.DomainException;
+import br.gov.sp.cpma.domain.entity.Instituicao;
+import br.gov.sp.cpma.domain.entity.Pena;
+import br.gov.sp.cpma.domain.entity.RegistroDeTrabalho;
+import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
+import br.gov.sp.cpma.domain.repository.PenaRepository;
+import br.gov.sp.cpma.domain.repository.RegistroDeTrabalhoRepository;
+import br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal;
+import org.springframework.http.HttpStatus;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Optional;
+
+@Service
+public class RegistroTrabalhoService {
+
+    private final RegistroDeTrabalhoRepository registroRepository;
+    private final PenaRepository penaRepository;
+    private final InstituicaoRepository instituicaoRepository;
+
+    public RegistroTrabalhoService(RegistroDeTrabalhoRepository registroRepository,
+                                  PenaRepository penaRepository,
+                                  InstituicaoRepository instituicaoRepository) {
+        this.registroRepository = registroRepository;
+        this.penaRepository = penaRepository;
+        this.instituicaoRepository = instituicaoRepository;
+    }
+
+    @Transactional
+    public RegistroTrabalhoResponse registrar(CadastroRegistroTrabalhoRequest req) {
+        Pena pena = penaRepository.findById(req.getPenaId())
+                .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
+
+        // Instituicao informada e existente; senao, a principal da pena.
+        Instituicao instituicao = Optional.ofNullable(req.getInstituicaoId())
+                .flatMap(instituicaoRepository::findById)
+                .orElse(pena.getInstituicaoPrincipal());
+
+        Double horas = req.getHorasCumpridas();
+        if (horas == null || horas <= 0.0) {
+            horas = calcularHorasPelosHorarios(req.getHorarioInicio(), req.getHorarioAlmoco(), req.getHorarioVolta(), req.getHorarioSaida());
+        }
+
+        RegistroDeTrabalho reg = new RegistroDeTrabalho();
+        reg.setPena(pena);
+        reg.setInstituicao(instituicao);
+        reg.setDataTrabalho(req.getDataTrabalho());
+        reg.setHorasCumpridas(horas);
+        reg.setAtividades(req.getAtividades());
+        reg.setHorarioInicio(req.getHorarioInicio());
+        reg.setHorarioAlmoco(req.getHorarioAlmoco());
+        reg.setHorarioVolta(req.getHorarioVolta());
+        reg.setHorarioSaida(req.getHorarioSaida());
+
+        RegistroDeTrabalho salvo = registroRepository.save(reg);
+        return new RegistroTrabalhoResponse(salvo);
+    }
+
+    @Transactional(readOnly = true)
+    public List<RegistroTrabalhoResponse> listarPorPena(Long penaId) {
+        if (!penaRepository.existsById(penaId)) {
+            throw new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND);
+        }
+        return registroRepository.findByPena_IdPenaOrderByDataTrabalhoDesc(penaId)
+                .stream()
+                .map(RegistroTrabalhoResponse::new)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public List<RegistroTrabalhoResponse> listarPorPenaEMes(Long penaId, int ano, int mes) {
+        if (!penaRepository.existsById(penaId)) {
+            throw new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND);
+        }
+        java.time.LocalDate inicio = java.time.LocalDate.of(ano, mes, 1);
+        java.time.LocalDate fim = inicio.withDayOfMonth(inicio.lengthOfMonth());
+        return registroRepository.findByPena_IdPenaAndDataTrabalhoBetweenOrderByDataTrabalhoAsc(penaId, inicio, fim)
+                .stream()
+                .map(RegistroTrabalhoResponse::new)
+                .toList();
+    }
+
+    @Transactional(readOnly = true)
+    public ResumoCumprimentoResponse obterResumo(Long penaId) {
+        Pena pena = penaRepository.findById(penaId)
+                .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
+
+        Double horasCumpridas = registroRepository.somarHorasCumpridasPorPena(penaId);
+        Long usuarioId = pena.getUsuario() != null ? pena.getUsuario().getIdUsuario() : null;
+        String usuarioNome = pena.getUsuario() != null ? pena.getUsuario().getNome() : "";
+
+        return new ResumoCumprimentoResponse(pena.getIdPena(), usuarioId, usuarioNome, pena.getHorasTotais(), horasCumpridas);
+    }
+
+    // Os horarios ja chegam validados pelo CadastroRegistroTrabalhoRequest (formato HH:mm).
+    private Double calcularHorasPelosHorarios(String inicio, String almoco, String volta, String saida) {
+        return CalculadoraExecucaoPenal.calcularHorasPorTurnos(horario(inicio), horario(almoco), horario(volta), horario(saida));
+    }
+
+    private static LocalTime horario(String valor) {
+        return valor == null || valor.isBlank() ? null : LocalTime.parse(valor.trim());
+    }
+}

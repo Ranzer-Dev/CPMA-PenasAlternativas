@@ -1,0 +1,17 @@
+{
+  "descricao": "Contrato da regra de horas de um dia de trabalho (soma dos turnos). Fonte unica dos casos: o backend (CalculadoraExecucaoPenal.calcularHorasPorTurnos) e o painel do Delegado devem produzir exatamente estes resultados. Cada turno so conta quando tem inicio e fim em ordem (entrada->almoco, volta->saida). Sem nenhum turno completo, vale entrada->saida. Resultado em horas, arredondado a 2 casas (HALF_UP).",
+  "casos": [
+    { "nome": "dois turnos completos",            "inicio": "08:00", "almoco": "12:00", "volta": "13:00", "saida": "17:00", "horas": 8.0 },
+    { "nome": "minutos quebrados",                "inicio": "08:00", "almoco": "12:10", "volta": "13:00", "saida": "17:00", "horas": 8.17 },
+    { "nome": "turnos fracionados",               "inicio": "07:45", "almoco": "11:15", "volta": "12:30", "saida": "16:50", "horas": 7.83 },
+    { "nome": "so o turno da manha",              "inicio": "08:00", "almoco": "12:00", "volta": null,    "saida": null,    "horas": 4.0 },
+    { "nome": "so o turno da tarde",              "inicio": null,    "almoco": null,    "volta": "13:00", "saida": "17:00", "horas": 4.0 },
+    { "nome": "sem volta: tarde nao conta",       "inicio": "08:00", "almoco": "12:00", "volta": null,    "saida": "17:00", "horas": 4.0 },
+    { "nome": "turno continuo sem almoco",        "inicio": "08:00", "almoco": null,    "volta": null,    "saida": "17:00", "horas": 9.0 },
+    { "nome": "almoco antes da entrada",          "inicio": "08:00", "almoco": "07:00", "volta": "13:00", "saida": "17:00", "horas": 4.0 },
+    { "nome": "saida antes da volta",             "inicio": "08:00", "almoco": "12:00", "volta": "13:00", "saida": "12:30", "horas": 4.0 },
+    { "nome": "saida antes da entrada",           "inicio": "17:00", "almoco": null,    "volta": null,    "saida": "08:00", "horas": 0.0 },
+    { "nome": "entrada igual a saida",            "inicio": "08:00", "almoco": null,    "volta": null,    "saida": "08:00", "horas": 0.0 },
+    { "nome": "nenhum horario",                   "inicio": null,    "almoco": null,    "volta": null,    "saida": null,    "horas": 0.0 }
+  ]
+}

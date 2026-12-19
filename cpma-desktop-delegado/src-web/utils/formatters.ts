@@ -1,0 +1,100 @@
+/**
+ * Utility functions for formatting, validation, and calculations
+ * Matching Java classes ValidadorCPF, FormatacaoUtils, CodigoPenaUtil, and HashUtil.
+ */
+
+/**
+ * Mascara progressiva: cada 0 do padrao recebe um digito e os outros caracteres aparecem
+ * so antes de um digito (a mascara acompanha a digitacao, sem separador sobrando no fim).
+ */
+export function aplicarMascara(texto: string, padrao: string): string {
+  const digits = (texto || '').replace(/\D/g, '');
+  let saida = '';
+  let i = 0;
+  for (const c of padrao) {
+    if (i >= digits.length) break;
+    saida += c === '0' ? digits[i++] : c;
+  }
+  return saida;
+}
+
+// CPF 000.000.000-00
+export function formatarCPF(cpf: string): string {
+  return aplicarMascara(cpf, '000.000.000-00');
+}
+
+// Clean CPF leaving only numbers
+export function limparCPF(cpf: string): string {
+  return (cpf || '').replace(/\D/g, '');
+}
+
+// Validates CPF using official check digits algorithm (matching ValidadorCPF.java)
+export function validarCPF(cpf: string): boolean {
+  const digits = limparCPF(cpf);
+  if (digits.length !== 11 || /^(\d)\1{10}$/.test(digits)) return false; // ex.: 111.111.111-11
+  return digitoVerificador(digits, 9) === Number(digits[9]) && digitoVerificador(digits, 10) === Number(digits[10]);
+}
+
+/** Digito verificador calculado sobre os `quantos` primeiros digitos (pesos quantos+1 ... 2). */
+function digitoVerificador(digits: string, quantos: number): number {
+  let soma = 0;
+  for (let i = 0; i < quantos; i++) {
+    soma += Number(digits[i]) * (quantos + 1 - i);
+  }
+  const resto = 11 - (soma % 11);
+  return resto >= 10 ? 0 : resto;
+}
+
+// Telefone (00) 0000-0000 ou celular (00) 00000-0000
+export function formatarTelefone(telefone: string): string {
+  const celular = (telefone || '').replace(/\D/g, '').length > 10;
+  return aplicarMascara(telefone, celular ? '(00) 00000-0000' : '(00) 0000-0000');
+}
+
+// CEP 00000-000
+export function formatarCEP(cep: string): string {
+  return aplicarMascara(cep, '00000-000');
+}
+
+// Format Date YYYY-MM-DD -> DD/MM/YYYY
+export function formatarData(dataStr?: string): string {
+  if (!dataStr) return '-';
+  const parts = dataStr.split('T')[0].split('-');
+  if (parts.length === 3) {
+    return `${parts[2]}/${parts[1]}/${parts[0]}`;
+  }
+  return dataStr;
+}
+
+// Format Time HH:mm
+export function formatarHora(hora?: string): string {
+  if (!hora) return '--:--';
+  return hora.slice(0, 5);
+}
+
+// Compute hours worked between times (handles lunch break)
+/**
+ * Horas de um dia de trabalho: mesma regra do backend (CalculadoraExecucaoPenal) e do
+ * contrato contracts/horas-turnos.json. Cada turno (entrada->almoco, volta->saida) so conta
+ * com inicio e fim em ordem; sem turno completo, vale entrada->saida. 2 casas decimais.
+ */
+export function calcularHorasTrabalhadas(
+  inicio?: string,
+  almoco?: string,
+  volta?: string,
+  saida?: string
+): number {
+  const turnos = minutosEntre(inicio, almoco) + minutosEntre(volta, saida);
+  const minutos = turnos > 0 ? turnos : minutosEntre(inicio, saida);
+  return Math.round((minutos * 100) / 60) / 100;
+}
+
+function minutosEntre(inicio?: string, fim?: string): number {
+  if (!inicio || !fim) return 0;
+  return Math.max(0, paraMinutos(fim) - paraMinutos(inicio));
+}
+
+function paraMinutos(hora: string): number {
+  const [h, m] = hora.split(':').map(Number);
+  return (h || 0) * 60 + (m || 0);
+}
