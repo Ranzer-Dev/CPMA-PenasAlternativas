@@ -2,7 +2,7 @@ package br.gov.sp.cpma.domain.entity;
 
 import jakarta.persistence.*;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -59,12 +59,12 @@ public class Pena {
     private List<Instituicao> instituicoesVinculadas = new ArrayList<>();
 
     @Column(name = "criado_em", nullable = false)
-    private LocalDateTime criadoEm;
+    private Instant criadoEm;
 
     @PrePersist
     public void prePersist() {
         if (this.criadoEm == null) {
-            this.criadoEm = LocalDateTime.now();
+            this.criadoEm = Instant.now();
         }
     }
 
@@ -172,11 +172,11 @@ public class Pena {
         this.instituicoesVinculadas = instituicoesVinculadas;
     }
 
-    public LocalDateTime getCriadoEm() {
+    public Instant getCriadoEm() {
         return criadoEm;
     }
 
-    public void setCriadoEm(LocalDateTime criadoEm) {
+    public void setCriadoEm(Instant criadoEm) {
         this.criadoEm = criadoEm;
     }
 }

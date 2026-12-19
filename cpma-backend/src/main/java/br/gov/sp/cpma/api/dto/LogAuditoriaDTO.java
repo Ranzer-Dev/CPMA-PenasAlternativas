@@ -1,11 +1,11 @@
 package br.gov.sp.cpma.api.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public class LogAuditoriaDTO {
 
     private Long idLog;
-    private LocalDateTime dataHora;
+    private Instant dataHora;
     private boolean sucesso;
     private String metodo;
     private Long usuarioId;
@@ -26,11 +26,11 @@ public class LogAuditoriaDTO {
         this.idLog = idLog;
     }
 
-    public LocalDateTime getDataHora() {
+    public Instant getDataHora() {
         return dataHora;
     }
 
-    public void setDataHora(LocalDateTime dataHora) {
+    public void setDataHora(Instant dataHora) {
         this.dataHora = dataHora;
     }
 

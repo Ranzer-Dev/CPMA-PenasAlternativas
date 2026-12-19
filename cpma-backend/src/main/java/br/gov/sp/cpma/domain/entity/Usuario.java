@@ -1,7 +1,8 @@
 package br.gov.sp.cpma.domain.entity;
 
 import jakarta.persistence.*;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.LocalDate;
 
 @Entity
 @Table(name = "Usuario")
@@ -22,7 +23,7 @@ public class Usuario {
     private String cpf;
 
     @Column(name = "data_nascimento")
-    private String dataNascimento;
+    private LocalDate dataNascimento;
 
     @Column(name = "endereco")
     private String endereco;
@@ -56,12 +57,12 @@ public class Usuario {
     private Administrador administrador;
 
     @Column(name = "criado_em", nullable = false)
-    private LocalDateTime criadoEm;
+    private Instant criadoEm;
 
     @PrePersist
     public void prePersist() {
         if (this.criadoEm == null) {
-            this.criadoEm = LocalDateTime.now();
+            this.criadoEm = Instant.now();
         }
     }
 
@@ -97,11 +98,11 @@ public class Usuario {
         this.cpf = cpf;
     }
 
-    public String getDataNascimento() {
+    public LocalDate getDataNascimento() {
         return dataNascimento;
     }
 
-    public void setDataNascimento(String dataNascimento) {
+    public void setDataNascimento(LocalDate dataNascimento) {
         this.dataNascimento = dataNascimento;
     }
 
@@ -185,11 +186,11 @@ public class Usuario {
         this.administrador = administrador;
     }
 
-    public LocalDateTime getCriadoEm() {
+    public Instant getCriadoEm() {
         return criadoEm;
     }
 
-    public void setCriadoEm(LocalDateTime criadoEm) {
+    public void setCriadoEm(Instant criadoEm) {
         this.criadoEm = criadoEm;
     }
 }

@@ -10,6 +10,9 @@ function pastaDosContratos(dir: string): string {
   return pastaDosContratos(dirname(dir));
 }
 
+// As telas rodam em Sao Paulo: as datas sao testadas nesse fuso, seja qual for o da maquina.
+process.env.TZ = 'America/Sao_Paulo';
+
 export default defineConfig({
   plugins: [react()],
   // o mutator roda os testes numa copia feita de links simbolicos: sem isto o Vite

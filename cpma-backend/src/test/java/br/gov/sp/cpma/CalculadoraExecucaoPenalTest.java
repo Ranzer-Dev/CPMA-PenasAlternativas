@@ -5,16 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.MethodSource;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.io.IOException;
-import java.nio.file.Path;
-import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -159,30 +151,6 @@ public class CalculadoraExecucaoPenalTest {
     void deveLancarExcecaoAoRecalcularTerminoComDataNula() {
         assertThrows(IllegalArgumentException.class, () ->
                 CalculadoraExecucaoPenal.recalcularTerminoComFaltas(null, 10, 7));
-    }
-
-    // ---- Contrato compartilhado com o painel do Delegado: contracts/horas-turnos.json ----
-
-    private static final Path CONTRATO_HORAS = Path.of("..", "contracts", "horas-turnos.json");
-
-    static Stream<JsonNode> casosDoContratoDeHoras() throws IOException {
-        JsonNode casos = new ObjectMapper().readTree(CONTRATO_HORAS.toFile()).get("casos");
-        return StreamSupport.stream(casos.spliterator(), false);
-    }
-
-    private static LocalTime horario(JsonNode caso, String campo) {
-        JsonNode valor = caso.get(campo);
-        return valor == null || valor.isNull() ? null : LocalTime.parse(valor.asText());
-    }
-
-    @ParameterizedTest(name = "{index}: {0}")
-    @MethodSource("casosDoContratoDeHoras")
-    @DisplayName("Horas do dia seguem o contrato da soma dos turnos")
-    void horasDoDiaSeguemOContrato(JsonNode caso) {
-        double horas = CalculadoraExecucaoPenal.calcularHorasPorTurnos(
-                horario(caso, "inicio"), horario(caso, "almoco"), horario(caso, "volta"), horario(caso, "saida"));
-
-        assertEquals(caso.get("horas").asDouble(), horas, 0.0001, caso.get("nome").asText());
     }
 
     @Test

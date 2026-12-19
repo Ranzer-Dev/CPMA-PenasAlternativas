@@ -194,7 +194,7 @@ sequenceDiagram
 
 ### Nível 4: Modelo de Dados
 
-As entidades JPA do pacote `domain.entity` mapeiam uma a uma as tabelas do PostgreSQL. O esquema é criado e atualizado pelo Hibernate (`ddl-auto=update`). A foto do apenado, usada como referência biométrica, fica em `Usuario.foto` (Base64). A tabela de tipos se chama `tipoDeInstituição` no banco.
+As entidades JPA do pacote `domain.entity` mapeiam uma a uma as tabelas do PostgreSQL. O esquema é criado e atualizado pelo Flyway, com as migrações de `cpma-backend/src/main/resources/db/migration`, aplicadas quando o backend sobe. A foto do apenado, usada como referência biométrica, fica em `Usuario.foto` (Base64). A tabela de tipos se chama `tipoDeInstituição` no banco.
 
 ```mermaid
 erDiagram
@@ -220,7 +220,7 @@ erDiagram
         int nivel_permissao
         varchar pergunta_secreta
         varchar resposta_secreta
-        timestamp criado_em
+        timestamptz criado_em
     }
 
     USUARIO {
@@ -228,7 +228,7 @@ erDiagram
         varchar codigo
         varchar nome
         varchar cpf UK
-        varchar data_nascimento
+        date data_nascimento
         varchar endereco
         varchar bairro
         varchar cidade
@@ -239,7 +239,7 @@ erDiagram
         text observacao
         varchar telefone
         bigint fk_administrador_id_admin FK
-        timestamp criado_em
+        timestamptz criado_em
     }
 
     PENA {
@@ -255,7 +255,7 @@ erDiagram
         int horas_totais
         bigint fk_usuario_id_usuario FK
         bigint fk_instituicao_id_instituicao FK
-        timestamp criado_em
+        timestamptz criado_em
     }
 
     PENA_INSTITUICAO {
@@ -266,7 +266,7 @@ erDiagram
     TIPO_INSTITUICAO {
         bigint id_tipo PK
         varchar tipo
-        timestamp criado_em
+        timestamptz criado_em
     }
 
     INSTITUICAO {
@@ -280,7 +280,7 @@ erDiagram
         varchar responsavel
         varchar telefone
         bigint tipo FK
-        timestamp criado_em
+        timestamptz criado_em
     }
 
     DISPONIBILIDADE_INSTITUICAO {
@@ -291,21 +291,21 @@ erDiagram
         varchar hora_inicio_2
         varchar hora_fim_2
         bigint fk_instituicao_id_instituicao FK
-        timestamp criado_em
+        timestamptz criado_em
     }
 
     REGISTRO_DE_TRABALHO {
         bigint id_registro PK
         date data_trabalho
-        float8 horas_cumpridas
+        int minutos_cumpridos
         varchar atividades
-        varchar horario_inicio
-        varchar horario_almoco
-        varchar horario_volta
-        varchar horario_saida
+        time horario_inicio
+        time horario_almoco
+        time horario_volta
+        time horario_saida
         bigint fk_pena_id_pena FK
         bigint fk_instituicao_id_instituicao FK
-        timestamp criado_em
+        timestamptz criado_em
     }
 
     CODIGO_ACESSO_APENADO {
@@ -313,9 +313,9 @@ erDiagram
         bigint fk_usuario_id_usuario FK
         bigint fk_admin_id_admin FK
         varchar codigo
-        timestamp data_geracao
-        timestamp data_expiracao
-        timestamp data_uso
+        timestamptz data_geracao
+        timestamptz data_expiracao
+        timestamptz data_uso
         varchar status
     }
 
@@ -327,9 +327,20 @@ erDiagram
         int sucesso
         varchar codigo_tentado
         text mensagem
-        timestamp data_hora
+        timestamptz data_hora
     }
 ```
+
+#### Datas, horários e horas cumpridas
+
+| Dado | Tipo | Regra |
+|---|---|---|
+| Dia (trabalho, início e término da pena, nascimento) | `DATE` / `LocalDate` | Sem fuso. O "hoje" segue `cpma.fuso-horario` (padrão `America/Sao_Paulo`). |
+| Horários da jornada | `TIME` / `LocalTime` | Hora do relógio, sem fuso. Não há turno que passe da meia-noite. |
+| Tempo cumprido | `INTEGER minutos_cumpridos` | Calculado pelo servidor a partir dos horários, sem arredondar. As horas decimais da API são só para leitura. |
+| Eventos (criação, código do Totem, auditoria) | `TIMESTAMPTZ` / `Instant` | A API devolve em UTC (`Z`) e a tela converte para a hora local. |
+
+A migração V2 converte os dados antigos. O que não pôde ser convertido, ou cujas horas não batem com os horários, fica listado em `migracao_datas_revisao` com o total anterior mantido. Faça um backup (`pg_dump`) antes de subir esta versão sobre um banco com dados.
 
 ## 🛠️ Tecnologias Utilizadas
 

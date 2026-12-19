@@ -3,7 +3,7 @@ package br.gov.sp.cpma.api.dto;
 import br.gov.sp.cpma.domain.entity.Instituicao;
 import br.gov.sp.cpma.domain.entity.Pena;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,7 +24,7 @@ public class PenaResponse {
     private Double tempoPena;
     private Integer horasTotais;
     private String codigoAtualUsuario;
-    private LocalDateTime criadoEm;
+    private Instant criadoEm;
     private List<Long> instituicoesVinculadasIds = new ArrayList<>();
 
     public PenaResponse() {}
@@ -87,8 +87,8 @@ public class PenaResponse {
     public void setHorasTotais(Integer horasTotais) { this.horasTotais = horasTotais; }
     public String getCodigoAtualUsuario() { return codigoAtualUsuario; }
     public void setCodigoAtualUsuario(String codigoAtualUsuario) { this.codigoAtualUsuario = codigoAtualUsuario; }
-    public LocalDateTime getCriadoEm() { return criadoEm; }
-    public void setCriadoEm(LocalDateTime criadoEm) { this.criadoEm = criadoEm; }
+    public Instant getCriadoEm() { return criadoEm; }
+    public void setCriadoEm(Instant criadoEm) { this.criadoEm = criadoEm; }
     public List<Long> getInstituicoesVinculadasIds() { return instituicoesVinculadasIds; }
     public void setInstituicoesVinculadasIds(List<Long> instituicoesVinculadasIds) { this.instituicoesVinculadasIds = instituicoesVinculadasIds; }
 }

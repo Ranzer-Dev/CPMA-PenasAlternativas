@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import contrato from '@contracts/prontuario-apenado.json';
 import { PenaResponse, RegistroTrabalhoResponse, ResumoCumprimentoResponse } from '../types';
-import { fimDoDia, formatarDataBr, horasDaPena, inicioDoDia, mascararCpf, nomeDaInstituicao } from './prontuario';
+import { fimDoDia, formatarDataBr, formatarMinutos, horasDaPena, inicioDoDia, mascararCpf, nomeDaInstituicao } from './prontuario';
 
 const pena = contrato.penas.corpo[0] as PenaResponse;
 const resumo = contrato.resumo.corpo as ResumoCumprimentoResponse;
@@ -9,7 +9,7 @@ const [manha, diaCheio] = contrato.registros.corpo as RegistroTrabalhoResponse[]
 
 describe('horasDaPena', () => {
   it('usa o resumo do backend', () => {
-    expect(horasDaPena({ resumo }, pena)).toEqual({ total: 200, cumpridas: 52.5, restantes: 147.5, percentual: 26.25, concluida: false });
+    expect(horasDaPena({ resumo }, pena)).toEqual({ total: 200, minutosCumpridos: 3150, minutosRestantes: 8850, percentual: 26.25, concluida: false });
   });
 
   it('resumo concluido', () => {
@@ -17,20 +17,20 @@ describe('horasDaPena', () => {
   });
 
   it('resumo com campos nulos completa com a pena e calcula o restante', () => {
-    const vazio = { ...resumo, horasTotais: null, horasCumpridas: null, horasRestantes: null, percentualConcluido: null } as any;
-    expect(horasDaPena({ resumo: vazio }, pena)).toEqual({ total: 200, cumpridas: 0, restantes: 200, percentual: 0, concluida: false });
-    const semTotal = { ...vazio, horasCumpridas: 250 };
-    expect(horasDaPena({ resumo: semTotal }, { ...pena, horasTotais: null } as any)).toMatchObject({ total: 0, restantes: 0 });
+    const vazio = { ...resumo, horasTotais: null, minutosCumpridos: null, minutosRestantes: null, percentualConcluido: null } as any;
+    expect(horasDaPena({ resumo: vazio }, pena)).toEqual({ total: 200, minutosCumpridos: 0, minutosRestantes: 12000, percentual: 0, concluida: false });
+    const semTotal = { ...vazio, minutosCumpridos: 15000 };
+    expect(horasDaPena({ resumo: semTotal }, { ...pena, horasTotais: null } as any)).toMatchObject({ total: 0, minutosRestantes: 0 });
   });
 
   it('zeros do resumo valem mais que a conta local', () => {
     expect(horasDaPena({ resumo: { ...resumo, horasTotais: 0 } }, pena).total).toBe(0);
-    const semRestante = { ...resumo, horasTotais: 200, horasCumpridas: 100, horasRestantes: 0 };
-    expect(horasDaPena({ resumo: semRestante }, pena).restantes).toBe(0);
+    const semRestante = { ...resumo, horasTotais: 200, minutosCumpridos: 6000, minutosRestantes: 0 };
+    expect(horasDaPena({ resumo: semRestante }, pena).minutosRestantes).toBe(0);
   });
 
   it('sem resumo mostra o total da pena como restante', () => {
-    expect(horasDaPena({ resumo: null }, pena)).toEqual({ total: 200, cumpridas: 0, restantes: 200, percentual: 0, concluida: false });
+    expect(horasDaPena({ resumo: null }, pena)).toEqual({ total: 200, minutosCumpridos: 0, minutosRestantes: 12000, percentual: 0, concluida: false });
     expect(horasDaPena({ resumo: null }, { ...pena, horasTotais: null } as any).total).toBe(0);
   });
 });
@@ -74,3 +74,6 @@ describe('privacidade e datas', () => {
     ['ontem', 'ontem'],
   ])('data %s -> %s', (iso, esperado) => expect(formatarDataBr(iso)).toBe(esperado));
 });
+
+it.each([[undefined, '0h'], [5, '0h05'], [240, '4h'], [500, '8h20']])(
+  'duracao %s -> %s', (minutos, esperado) => expect(formatarMinutos(minutos)).toBe(esperado));

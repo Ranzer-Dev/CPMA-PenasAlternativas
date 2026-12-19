@@ -10,28 +10,36 @@ import br.gov.sp.cpma.domain.entity.RegistroDeTrabalho;
 import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.repository.RegistroDeTrabalhoRepository;
-import br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal;
+import br.gov.sp.cpma.domain.util.Jornada;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Clock;
+import java.time.LocalDate;
 import java.time.LocalTime;
+import java.time.format.DateTimeFormatter;
 import java.util.List;
 import java.util.Optional;
 
 @Service
 public class RegistroTrabalhoService {
 
+    private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
+
     private final RegistroDeTrabalhoRepository registroRepository;
     private final PenaRepository penaRepository;
     private final InstituicaoRepository instituicaoRepository;
+    private final Clock relogio;
 
     public RegistroTrabalhoService(RegistroDeTrabalhoRepository registroRepository,
                                   PenaRepository penaRepository,
-                                  InstituicaoRepository instituicaoRepository) {
+                                  InstituicaoRepository instituicaoRepository,
+                                  Clock relogio) {
         this.registroRepository = registroRepository;
         this.penaRepository = penaRepository;
         this.instituicaoRepository = instituicaoRepository;
+        this.relogio = relogio;
     }
 
     @Transactional
@@ -44,21 +52,21 @@ public class RegistroTrabalhoService {
                 .flatMap(instituicaoRepository::findById)
                 .orElse(pena.getInstituicaoPrincipal());
 
-        Double horas = req.getHorasCumpridas();
-        if (horas == null || horas <= 0.0) {
-            horas = calcularHorasPelosHorarios(req.getHorarioInicio(), req.getHorarioAlmoco(), req.getHorarioVolta(), req.getHorarioSaida());
-        }
+        Jornada jornada = new Jornada(horario(req.getHorarioInicio()), horario(req.getHorarioAlmoco()),
+                horario(req.getHorarioVolta()), horario(req.getHorarioSaida()));
+        validarData(req.getDataTrabalho(), pena);
+        validarJornada(jornada, pena, req.getDataTrabalho());
 
         RegistroDeTrabalho reg = new RegistroDeTrabalho();
         reg.setPena(pena);
         reg.setInstituicao(instituicao);
         reg.setDataTrabalho(req.getDataTrabalho());
-        reg.setHorasCumpridas(horas);
+        reg.setMinutosCumpridos(jornada.minutos());
         reg.setAtividades(req.getAtividades());
-        reg.setHorarioInicio(req.getHorarioInicio());
-        reg.setHorarioAlmoco(req.getHorarioAlmoco());
-        reg.setHorarioVolta(req.getHorarioVolta());
-        reg.setHorarioSaida(req.getHorarioSaida());
+        reg.setHorarioInicio(jornada.inicio());
+        reg.setHorarioAlmoco(jornada.almoco());
+        reg.setHorarioVolta(jornada.volta());
+        reg.setHorarioSaida(jornada.saida());
 
         RegistroDeTrabalho salvo = registroRepository.save(reg);
         return new RegistroTrabalhoResponse(salvo);
@@ -80,8 +88,8 @@ public class RegistroTrabalhoService {
         if (!penaRepository.existsById(penaId)) {
             throw new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND);
         }
-        java.time.LocalDate inicio = java.time.LocalDate.of(ano, mes, 1);
-        java.time.LocalDate fim = inicio.withDayOfMonth(inicio.lengthOfMonth());
+        LocalDate inicio = LocalDate.of(ano, mes, 1);
+        LocalDate fim = inicio.withDayOfMonth(inicio.lengthOfMonth());
         return registroRepository.findByPena_IdPenaAndDataTrabalhoBetweenOrderByDataTrabalhoAsc(penaId, inicio, fim)
                 .stream()
                 .map(RegistroTrabalhoResponse::new)
@@ -93,18 +101,45 @@ public class RegistroTrabalhoService {
         Pena pena = penaRepository.findById(penaId)
                 .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
 
-        Double horasCumpridas = registroRepository.somarHorasCumpridasPorPena(penaId);
+        long minutosCumpridos = registroRepository.somarMinutosCumpridosPorPena(penaId);
         Long usuarioId = pena.getUsuario() != null ? pena.getUsuario().getIdUsuario() : null;
         String usuarioNome = pena.getUsuario() != null ? pena.getUsuario().getNome() : "";
 
-        return new ResumoCumprimentoResponse(pena.getIdPena(), usuarioId, usuarioNome, pena.getHorasTotais(), horasCumpridas);
+        return new ResumoCumprimentoResponse(pena.getIdPena(), usuarioId, usuarioNome, pena.getHorasTotais(), minutosCumpridos);
+    }
+
+    private void validarData(LocalDate data, Pena pena) {
+        if (data.isAfter(LocalDate.now(relogio))) {
+            throw recusa("DATA_FUTURA", "A data de trabalho " + DIA.format(data) + " ainda nao chegou.", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        if (pena.getDataInicio() != null && data.isBefore(pena.getDataInicio())) {
+            throw recusa("DATA_ANTERIOR_A_PENA", "A data de trabalho " + DIA.format(data) + " e anterior ao inicio da pena ("
+                    + DIA.format(pena.getDataInicio()) + ").", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+    }
+
+    private void validarJornada(Jornada jornada, Pena pena, LocalDate data) {
+        if (!jornada.emOrdem()) {
+            throw recusa("HORARIOS_FORA_DE_ORDEM", "Horarios fora de ordem em " + DIA.format(data)
+                    + ": use entrada, almoco, volta e saida em sequencia.", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        if (jornada.minutos() == 0) {
+            throw recusa("JORNADA_SEM_HORAS", "Informe a entrada e a saida de ao menos um turno em " + DIA.format(data) + ".",
+                    HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        boolean sobreposta = registroRepository.findByPena_IdPenaAndDataTrabalho(pena.getIdPena(), data).stream()
+                .anyMatch(r -> r.jornada().sobrepoe(jornada));
+        if (sobreposta) {
+            throw recusa("JORNADA_SOBREPOSTA", "Ja existe registro em " + DIA.format(data) + " que coincide com estes horarios.",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    private static DomainException recusa(String codigo, String mensagem, HttpStatus status) {
+        return new DomainException(codigo, mensagem, status);
     }
 
     // Os horarios ja chegam validados pelo CadastroRegistroTrabalhoRequest (formato HH:mm).
-    private Double calcularHorasPelosHorarios(String inicio, String almoco, String volta, String saida) {
-        return CalculadoraExecucaoPenal.calcularHorasPorTurnos(horario(inicio), horario(almoco), horario(volta), horario(saida));
-    }
-
     private static LocalTime horario(String valor) {
         return valor == null || valor.isBlank() ? null : LocalTime.parse(valor.trim());
     }

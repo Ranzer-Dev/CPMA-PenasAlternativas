@@ -23,7 +23,8 @@ import org.springframework.test.context.ActiveProfiles;
 
 import java.sql.Connection;
 import java.sql.DriverManager;
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -101,7 +102,7 @@ public class TotemConcurrencyTest {
         codigo.setUsuario(userSalvo);
         codigo.setAdministrador(adminSalvo);
         codigo.setCodigo(codigoUnico);
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(1));
+        codigo.setDataExpiracao(Instant.now().plus(Duration.ofHours(1)));
         codigo.setStatus(StatusCodigoAcesso.ATIVO);
         CodigoAcessoApenado codigoSalvo = codigoAcessoRepository.save(codigo);
 

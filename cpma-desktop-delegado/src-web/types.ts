@@ -141,6 +141,7 @@ export interface RegistroDeTrabalho {
   instituicaoId?: number;
   instituicaoNome?: string;
   dataTrabalho: string;
+  minutosCumpridos: number;
   horasCumpridas: number;
   atividades?: string;
   horarioInicio?: string;
@@ -154,7 +155,6 @@ export interface CadastroRegistroTrabalhoPayload {
   penaId: number;
   instituicaoId?: number;
   dataTrabalho: string;
-  horasCumpridas: number;
   atividades?: string;
   horarioInicio?: string;
   horarioAlmoco?: string;
@@ -167,6 +167,8 @@ export interface ResumoCumprimentoResponse {
   horasTotais: number;
   horasCumpridas: number;
   horasRestantes: number;
+  minutosCumpridos: number;
+  minutosRestantes: number;
   percentualConcluido: number;
 }
 

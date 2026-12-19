@@ -1,8 +1,8 @@
 package br.gov.sp.cpma.api.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public record CodigoAcessoResponse(
         String codigo, Long usuarioId, String usuarioNome,
-        LocalDateTime dataGeracao, LocalDateTime dataExpiracao, String status) {
+        Instant dataGeracao, Instant dataExpiracao, String status) {
 }

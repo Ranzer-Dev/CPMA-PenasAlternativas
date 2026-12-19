@@ -22,8 +22,8 @@ Termos usados no código, na API e nas telas, com o nome técnico correspondente
 | **Horas semanais** | `Pena.horasSemanais` | Carga horária acordada por semana. |
 | **Instituição principal** | `Pena.instituicaoPrincipal` (`fk_instituicao_id_instituicao`) | Instituição onde o apenado cumpre a pena, obrigatória. |
 | **Instituições vinculadas** | `Pena.instituicoesVinculadas` (tabela `pena_instituicao`) | Instituições adicionais onde o apenado também pode cumprir horas. |
-| **Registro de trabalho / frequência** | `RegistroDeTrabalho` | Um dia trabalhado, com os horários e as horas cumpridas naquele dia. |
-| **Turno** | `horarioInicio`, `horarioAlmoco`, `horarioVolta`, `horarioSaida` | O dia tem até dois turnos: início → almoço e volta → saída. As horas do dia saem desses horários. |
+| **Registro de trabalho / frequência** | `RegistroDeTrabalho` | Um dia trabalhado, com os horários e os minutos cumpridos (`minutosCumpridos`). O servidor recusa dia futuro ou anterior à pena e horários que coincidam com outro registro do mesmo dia. |
+| **Turno** | `horarioInicio`, `horarioAlmoco`, `horarioVolta`, `horarioSaida` | O dia tem até dois turnos: início → almoço e volta → saída. Os minutos do dia saem desses horários (`Jornada`), sem arredondamento. Não há turno noturno. |
 | **LEP** | `CalculadoraExecucaoPenal` | Lei de Execução Penal. O código aplica: no máximo **8 h por dia** e no mínimo **7 h por semana**. |
 | **Término estimado** | `CalculadoraExecucaoPenal.calcularDataTerminoEstimada` | Data de início + `ceil(horasTotais / horasSemanais × 7)` dias. Faltas empurram o término na mesma proporção. |
 

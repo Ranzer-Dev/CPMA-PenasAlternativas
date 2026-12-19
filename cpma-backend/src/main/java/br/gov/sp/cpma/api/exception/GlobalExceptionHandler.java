@@ -2,6 +2,7 @@ package br.gov.sp.cpma.api.exception;
 
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
@@ -32,6 +33,17 @@ public class GlobalExceptionHandler {
         );
 
         return ResponseEntity.status(HttpStatus.UNPROCESSABLE_ENTITY).body(apiError);
+    }
+
+    /** JSON que nao da para ler: sintaxe quebrada ou data impossivel, como 2026-02-30. */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<StandardApiError> handleCorpoIlegivel(HttpMessageNotReadableException ex) {
+        StandardApiError apiError = new StandardApiError(
+                HttpStatus.BAD_REQUEST.value(),
+                "MALFORMED_REQUEST",
+                "Dados em formato invalido. Confira as datas (aaaa-mm-dd)."
+        );
+        return ResponseEntity.badRequest().body(apiError);
     }
 
     @ExceptionHandler(DomainException.class)

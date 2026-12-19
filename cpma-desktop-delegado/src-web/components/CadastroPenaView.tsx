@@ -7,6 +7,7 @@ import {
 } from '../types';
 import { api, ApiError } from '../services/api';
 import { formatarData } from '../utils/formatters';
+import { hoje } from '../utils/datas';
 import {
   Scale,
   Edit,
@@ -36,7 +37,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
   const [usuarioId, setUsuarioId] = useState<number>(idUsuarioPreSelecionado || 0);
   const [instituicaoId, setInstituicaoId] = useState<number>(0);
   const [tipoPena, setTipoPena] = useState('Prestação de Serviços à Comunidade (PSC)');
-  const [dataInicio, setDataInicio] = useState(new Date().toISOString().split('T')[0]);
+  const [dataInicio, setDataInicio] = useState(hoje());
   const [dataTermino, setDataTermino] = useState('');
   const [horasTotais, setHorasTotais] = useState<number>(120);
   const [horasSemanais, setHorasSemanais] = useState<number>(8);
@@ -123,7 +124,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
   const limparFormulario = () => {
     setIdPena(undefined);
     setTipoPena('Prestação de Serviços à Comunidade (PSC)');
-    setDataInicio(new Date().toISOString().split('T')[0]);
+    setDataInicio(hoje());
     setDataTermino('');
     setHorasTotais(120);
     setHorasSemanais(8);

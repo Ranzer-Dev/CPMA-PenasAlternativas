@@ -1,7 +1,8 @@
 package br.gov.sp.cpma.api.dto;
 
 import br.gov.sp.cpma.domain.entity.Usuario;
-import java.time.LocalDateTime;
+import java.time.Instant;
+import java.time.LocalDate;
 
 public class UsuarioResponse {
 
@@ -9,7 +10,7 @@ public class UsuarioResponse {
     private String codigo;
     private String nome;
     private String cpf;
-    private String dataNascimento;
+    private LocalDate dataNascimento;
     private String endereco;
     private String bairro;
     private String cidade;
@@ -19,7 +20,7 @@ public class UsuarioResponse {
     private String foto;
     private String observacao;
     private String telefone;
-    private LocalDateTime criadoEm;
+    private Instant criadoEm;
 
     public UsuarioResponse() {}
 
@@ -57,7 +58,7 @@ public class UsuarioResponse {
         return cpf;
     }
 
-    public String getDataNascimento() {
+    public LocalDate getDataNascimento() {
         return dataNascimento;
     }
 
@@ -97,7 +98,7 @@ public class UsuarioResponse {
         return telefone;
     }
 
-    public LocalDateTime getCriadoEm() {
+    public Instant getCriadoEm() {
         return criadoEm;
     }
 }

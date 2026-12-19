@@ -2,9 +2,7 @@ package br.gov.sp.cpma.domain.util;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Duration;
 import java.time.LocalDate;
-import java.time.LocalTime;
 
 public final class CalculadoraExecucaoPenal {
 
@@ -28,20 +26,6 @@ public final class CalculadoraExecucaoPenal {
             return 0L;
         }
         return Math.round(horas * 60.0);
-    }
-
-    public static double calcularHorasPorTurnos(LocalTime inicio, LocalTime almoco, LocalTime volta, LocalTime saida) {
-        long minutosDosTurnos = minutosEntre(inicio, almoco) + minutosEntre(volta, saida);
-        long minutos = minutosDosTurnos > 0 ? minutosDosTurnos : minutosEntre(inicio, saida);
-        return converterMinutosParaHoras(minutos);
-    }
-
-    /** Minutos de um intervalo; 0 se faltar um dos horarios ou se o fim nao for depois do inicio. */
-    private static long minutosEntre(LocalTime de, LocalTime ate) {
-        if (de == null || ate == null || !ate.isAfter(de)) {
-            return 0;
-        }
-        return Duration.between(de, ate).toMinutes();
     }
 
     public static double calcularSaldoRestante(double horasTotais, double horasCumpridas) {

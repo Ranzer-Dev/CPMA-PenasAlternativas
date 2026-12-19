@@ -258,7 +258,7 @@ public class UsuarioServiceTest {
         req.setNome("Joao Souza");
         req.setCpf("12345678909");
         req.setCodigo("2b");
-        req.setDataNascimento("1990-01-01");
+        req.setDataNascimento(java.time.LocalDate.of(1990, 1, 1));
         req.setEndereco("Rua A, 1");
         req.setBairro("Centro");
         req.setCidade("Sorocaba");
@@ -280,7 +280,7 @@ public class UsuarioServiceTest {
         assertEquals("Joao Souza", u.getNome());
         assertEquals("12345678909", u.getCpf());
         assertEquals("2b", u.getCodigo());
-        assertEquals("1990-01-01", u.getDataNascimento());
+        assertEquals(java.time.LocalDate.of(1990, 1, 1), u.getDataNascimento());
         assertEquals("Rua A, 1", u.getEndereco());
         assertEquals("Centro", u.getBairro());
         assertEquals("Sorocaba", u.getCidade());

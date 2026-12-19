@@ -2,6 +2,7 @@ package br.gov.sp.cpma;
 
 import br.gov.sp.cpma.api.dto.CadastroRegistroTrabalhoRequest;
 import br.gov.sp.cpma.api.dto.RegistroTrabalhoResponse;
+import br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.entity.Instituicao;
 import br.gov.sp.cpma.domain.entity.Pena;
@@ -18,9 +19,15 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
+import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
 
+import java.time.Clock;
+import java.time.Instant;
 import java.time.LocalDate;
+import java.time.LocalTime;
+import java.time.ZoneId;
+import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -41,6 +48,10 @@ public class RegistroTrabalhoServiceTest {
     @Mock
     private InstituicaoRepository instituicaoRepository;
 
+    // 10/03/2026 as 22h em Sao Paulo: em UTC ja e dia 11.
+    @Spy
+    private Clock relogio = Clock.fixed(Instant.parse("2026-03-11T01:00:00Z"), ZoneId.of("America/Sao_Paulo"));
+
     @InjectMocks
     private RegistroTrabalhoService registroService;
 
@@ -52,47 +63,108 @@ public class RegistroTrabalhoServiceTest {
         principal = instituicao(1L);
         pena = new Pena();
         pena.setIdPena(50L);
+        pena.setDataInicio(LocalDate.of(2026, 3, 2));
         pena.setInstituicaoPrincipal(principal);
         lenient().when(penaRepository.findById(50L)).thenReturn(Optional.of(pena));
         lenient().when(registroRepository.save(any(RegistroDeTrabalho.class))).thenAnswer(inv -> inv.getArgument(0));
     }
 
-    @Test
-    @DisplayName("Horas informadas valem, mesmo com horarios preenchidos")
-    void horasInformadasValem() {
-        CadastroRegistroTrabalhoRequest req = pedido(3.5, "08:00", "12:00", "13:00", "17:00");
-
-        assertEquals(3.5, registroService.registrar(req).getHorasCumpridas());
-    }
-
-    @ParameterizedTest(name = "horas {0} e turnos {1}/{2}/{3}/{4} -> {5}")
+    @ParameterizedTest(name = "{0}/{1}/{2}/{3} -> {4} min")
     @CsvSource({
-            ",    08:00,    12:00,    13:00, 17:00, 8.0",
-            "0,   08:00,    12:00,    13:00, 17:00, 8.0",
-            "-1,  08:00,    12:00,    13:00, 17:00, 8.0",
-            ",    08:00:00, 12:00:00, ,      ,      4.0",
-            ",    ' 08:00', '',       '',    17:00, 9.0",
-            ",    ,         ,         ,      ,      0.0"
+            "08:00,    12:00,    13:00, 17:00, 480",
+            "08:00,    12:20,    13:00, 17:00, 500",
+            "08:00:00, 12:00:00, ,      ,      240",
+            "' 08:00', '',       '',    17:00, 540",
+            "08:00,    12:00,    12:00, 17:00, 540"
     })
-    void semHorasCalculaPelosTurnos(Double horas, String inicio, String almoco, String volta, String saida, double esperado) {
-        RegistroTrabalhoResponse res = registroService.registrar(pedido(horas, inicio, almoco, volta, saida));
+    @DisplayName("Minutos saem dos horarios, sem arredondar")
+    void minutosSaemDosHorarios(String inicio, String almoco, String volta, String saida, int esperado) {
+        assertEquals(esperado, registroService.registrar(pedido(inicio, almoco, volta, saida)).getMinutosCumpridos());
+    }
 
-        assertEquals(esperado, res.getHorasCumpridas());
+    @ParameterizedTest(name = "{0}/{1}/{2}/{3} -> {4}")
+    @CsvSource({
+            "17:00, ,      ,      08:00, HORARIOS_FORA_DE_ORDEM",
+            "08:00, ,      ,      08:00, HORARIOS_FORA_DE_ORDEM",
+            "08:00, 07:00, 13:00, 17:00, HORARIOS_FORA_DE_ORDEM",
+            "08:00, 13:00, 12:00, 17:00, HORARIOS_FORA_DE_ORDEM",
+            "08:00, 12:00, 13:00, 12:30, HORARIOS_FORA_DE_ORDEM",
+            "22:00, ,      ,      02:00, HORARIOS_FORA_DE_ORDEM",
+            "08:00, ,      ,      ,      JORNADA_SEM_HORAS",
+            ",      ,      ,      ,      JORNADA_SEM_HORAS"
+    })
+    void recusaHorariosIncoerentes(String inicio, String almoco, String volta, String saida, String codigo) {
+        assertRecusa(codigo, pedido(inicio, almoco, volta, saida));
+    }
+
+    @ParameterizedTest(name = "dia {0} -> {1}")
+    @CsvSource({
+            "2026-03-01, DATA_ANTERIOR_A_PENA",
+            "2026-03-11, DATA_FUTURA"
+    })
+    @DisplayName("Dia futuro (no fuso de Sao Paulo) ou anterior a pena e recusado")
+    void recusaDataForaDoPeriodo(LocalDate data, String codigo) {
+        CadastroRegistroTrabalhoRequest req = manha();
+        req.setDataTrabalho(data);
+
+        assertRecusa(codigo, req);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"2026-03-02", "2026-03-10"})
+    @DisplayName("O primeiro dia da pena e o dia de hoje sao aceitos")
+    void aceitaOsLimitesDoPeriodo(LocalDate data) {
+        CadastroRegistroTrabalhoRequest req = manha();
+        req.setDataTrabalho(data);
+
+        assertEquals(data, registroService.registrar(req).getDataTrabalho());
     }
 
     @Test
-    @DisplayName("Grava os horarios como vieram no pedido")
-    void gravaHorariosComoVieram() {
-        RegistroTrabalhoResponse res = registroService.registrar(pedido(null, "08:00:00", "12:00", null, ""));
+    @DisplayName("No mesmo dia, so e aceito outro registro que nao coincida com o primeiro")
+    void recusaJornadaSobreposta() {
+        RegistroDeTrabalho existente = registro();
+        existente.setHorarioInicio(LocalTime.of(8, 0));
+        existente.setHorarioSaida(LocalTime.of(12, 0));
+        when(registroRepository.findByPena_IdPenaAndDataTrabalho(50L, LocalDate.of(2026, 3, 2))).thenReturn(List.of(existente));
 
-        assertEquals("08:00:00", res.getHorarioInicio());
+        assertRecusa("JORNADA_SOBREPOSTA", pedido("11:59", null, null, "15:00"));
+        assertEquals(180, registroService.registrar(pedido("12:00", null, null, "15:00")).getMinutosCumpridos());
+    }
+
+    @Test
+    @DisplayName("12 dias de 8h20 concluem uma pena de 100h (em horas decimais faltava 0,04h)")
+    void resumoSomaMinutosExatos() {
+        pena.setHorasTotais(100);
+        when(registroRepository.somarMinutosCumpridosPorPena(50L)).thenReturn(12 * 500L);
+
+        ResumoCumprimentoResponse resumo = registroService.obterResumo(50L);
+
+        assertEquals("CONCLUIDA", resumo.getStatus());
+        assertEquals(0, resumo.getMinutosRestantes());
+        assertEquals(100.0, resumo.getPercentualConcluido());
+    }
+
+    @Test
+    @DisplayName("Faltando um minuto a pena continua em cumprimento")
+    void resumoComUmMinutoFaltando() {
+        pena.setHorasTotais(100);
+        when(registroRepository.somarMinutosCumpridosPorPena(50L)).thenReturn(5999L);
+
+        assertEquals("EM_CUMPRIMENTO", registroService.obterResumo(50L).getStatus());
+        assertEquals(1, registroService.obterResumo(50L).getMinutosRestantes());
+    }
+
+    private void assertRecusa(String codigo, CadastroRegistroTrabalhoRequest req) {
+        assertEquals(codigo, assertThrows(DomainException.class, () -> registroService.registrar(req)).getCode());
+        verify(registroRepository, never()).save(any());
     }
 
     @Test
     @DisplayName("Instituicao informada e existente e a do registro")
     void instituicaoInformada() {
         when(instituicaoRepository.findById(2L)).thenReturn(Optional.of(instituicao(2L)));
-        CadastroRegistroTrabalhoRequest req = pedido(4.0, null, null, null, null);
+        CadastroRegistroTrabalhoRequest req = manha();
         req.setInstituicaoId(2L);
 
         assertEquals(2L, registroService.registrar(req).getInstituicaoId());
@@ -102,11 +174,11 @@ public class RegistroTrabalhoServiceTest {
     @DisplayName("Instituicao inexistente ou ausente cai na instituicao principal da pena")
     void instituicaoCaiNaPrincipal() {
         when(instituicaoRepository.findById(9L)).thenReturn(Optional.empty());
-        CadastroRegistroTrabalhoRequest inexistente = pedido(4.0, null, null, null, null);
+        CadastroRegistroTrabalhoRequest inexistente = manha();
         inexistente.setInstituicaoId(9L);
 
         assertEquals(1L, registroService.registrar(inexistente).getInstituicaoId());
-        assertEquals(1L, registroService.registrar(pedido(4.0, null, null, null, null)).getInstituicaoId());
+        assertEquals(1L, registroService.registrar(manha()).getInstituicaoId());
     }
 
     @Test
@@ -115,17 +187,20 @@ public class RegistroTrabalhoServiceTest {
         when(penaRepository.findById(50L)).thenReturn(Optional.empty());
 
         DomainException ex = assertThrows(DomainException.class,
-                () -> registroService.registrar(pedido(4.0, null, null, null, null)));
+                () -> registroService.registrar(manha()));
 
         assertEquals("PENA_NOT_FOUND", ex.getCode());
         verify(registroRepository, never()).save(any());
     }
 
-    private static CadastroRegistroTrabalhoRequest pedido(Double horas, String inicio, String almoco, String volta, String saida) {
+    private static CadastroRegistroTrabalhoRequest manha() {
+        return pedido("08:00", null, null, "12:00");
+    }
+
+    private static CadastroRegistroTrabalhoRequest pedido(String inicio, String almoco, String volta, String saida) {
         CadastroRegistroTrabalhoRequest req = new CadastroRegistroTrabalhoRequest();
         req.setPenaId(50L);
         req.setDataTrabalho(LocalDate.of(2026, 3, 2));
-        req.setHorasCumpridas(horas);
         req.setHorarioInicio(inicio);
         req.setHorarioAlmoco(almoco);
         req.setHorarioVolta(volta);
@@ -165,6 +240,7 @@ public class RegistroTrabalhoServiceTest {
         RegistroDeTrabalho r = new RegistroDeTrabalho();
         r.setPena(pena);
         r.setInstituicao(principal);
+        r.setMinutosCumpridos(240);
         r.setDataTrabalho(java.time.LocalDate.of(2024, 2, 10));
         return r;
     }

@@ -7,7 +7,8 @@ import {
   RegistroDeTrabalho,
 } from '../types';
 import { api } from '../services/api';
-import { calcularHorasTrabalhadas } from '../utils/formatters';
+import { calcularMinutosTrabalhados, formatarMinutos } from '../utils/formatters';
+import { diasDaGradeMensal, hoje } from '../utils/datas';
 import {
   Clock,
   Plus,
@@ -24,7 +25,7 @@ interface RowTemp {
   almoco: string;
   volta: string;
   saida: string;
-  horas: number;
+  minutos: number;
   atividades: string;
 }
 
@@ -52,12 +53,12 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
   const [linhas, setLinhas] = useState<RowTemp[]>([
     {
       id: '1',
-      data: new Date().toISOString().split('T')[0],
+      data: hoje(),
       inicio: '08:00',
       almoco: '12:00',
       volta: '13:00',
       saida: '17:00',
-      horas: 8,
+      minutos: 480,
       atividades: 'Pintura, limpeza e manutenção da área comum.',
     },
   ]);
@@ -113,49 +114,39 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
   }, [usuarioId]);
 
   const handleAdicionarDia = () => {
-    const novaData = new Date().toISOString().split('T')[0];
     const novaLinha: RowTemp = {
       id: String(Date.now()),
-      data: novaData,
+      data: hoje(),
       inicio: '08:00',
       almoco: '',
       volta: '',
       saida: '12:00',
-      horas: 4,
+      minutos: 240,
       atividades: 'Cumprimento de atividades rotineiras.',
     };
     setLinhas((prev) => [...prev, novaLinha]);
   };
 
   const handleAdicionarMes = () => {
-    const agora = new Date();
-    const ano = agora.getFullYear();
-    const mes = agora.getMonth();
-    const diasNoMes = new Date(ano, mes + 1, 0).getDate();
+    const inicioDaPena = penas.find((p) => p.idPena === penaId)?.dataInicio;
+    const novas: RowTemp[] = diasDaGradeMensal(new Date(), inicioDaPena).map((data) => ({
+      id: `mes-${data}`,
+      data,
+      inicio: '08:00',
+      almoco: '',
+      volta: '',
+      saida: '12:00',
+      minutos: 240,
+      atividades: 'Prestação de serviços comunitários na instituição parceira.',
+    }));
 
-    const novas: RowTemp[] = [];
-    for (let d = 1; d <= diasNoMes; d++) {
-      const dataObj = new Date(ano, mes, d);
-      const diaSemanaNum = dataObj.getDay(); // 1 = Mon, 3 = Wed
-      if (diaSemanaNum === 1 || diaSemanaNum === 3) {
-        const iso = dataObj.toISOString().split('T')[0];
-        novas.push({
-          id: `mes-${d}`,
-          data: iso,
-          inicio: '08:00',
-          almoco: '',
-          volta: '',
-          saida: '12:00',
-          horas: 4,
-          atividades: 'Prestação de serviços comunitários na instituição parceira.',
-        });
-      }
+    if (novas.length === 0) {
+      setErro('Nenhuma segunda ou quarta-feira deste mês já passou dentro do período da pena.');
+      return;
     }
-
-    if (novas.length > 0) {
-      setLinhas(novas);
-      setSucesso(`Grade mensal gerada com ${novas.length} dias programados!`);
-    }
+    setErro(null);
+    setLinhas(novas);
+    setSucesso(`Grade mensal gerada com ${novas.length} dias, até hoje.`);
   };
 
   const handleRemoverLinha = (id: string) => {
@@ -168,7 +159,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
         if (l.id !== id) return l;
         const atualizada = { ...l, [campo]: valor };
         if (['inicio', 'almoco', 'volta', 'saida'].includes(campo)) {
-          atualizada.horas = calcularHorasTrabalhadas(
+          atualizada.minutos = calcularMinutosTrabalhados(
             atualizada.inicio,
             atualizada.almoco,
             atualizada.volta,
@@ -180,7 +171,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
     );
   };
 
-  const totalHorasCalculadas = Math.round(linhas.reduce((acc, l) => acc + (Number(l.horas) || 0), 0) * 100) / 100;
+  const totalMinutos = linhas.reduce((acc, l) => acc + l.minutos, 0);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -196,20 +187,20 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
       return;
     }
 
-    const linhaInvalida = linhas.find((l) => !l.data || Number(l.horas) <= 0);
+    const linhaInvalida = linhas.find((l) => !l.data || l.minutos <= 0);
     if (linhaInvalida) {
       setErro('Todas as linhas devem conter uma data válida e horas cumpridas maiores que zero.');
       return;
     }
 
     setSalvando(true);
+    let salvos = 0;
     try {
       for (const l of linhas) {
         const payload: CadastroRegistroTrabalhoPayload = {
           penaId: Number(penaId),
           instituicaoId: instituicaoId ? Number(instituicaoId) : undefined,
           dataTrabalho: l.data,
-          horasCumpridas: Number(l.horas),
           atividades: l.atividades || undefined,
           horarioInicio: l.inicio || undefined,
           horarioAlmoco: l.almoco || undefined,
@@ -217,15 +208,18 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
           horarioSaida: l.saida || undefined,
         };
         await api.post<RegistroDeTrabalho>('/registros-trabalho', payload);
+        salvos++;
+        // Sai da grade assim que grava: se uma linha seguinte for recusada, o reenvio nao repete esta.
+        setLinhas((prev) => prev.filter((p) => p.id !== l.id));
       }
 
       setSucesso(
-        `Sucesso! ${linhas.length} registros de trabalho lançados (${totalHorasCalculadas}h).`
+        `Sucesso! ${linhas.length} registros de trabalho lançados (${formatarMinutos(totalMinutos)}).`
       );
-      setLinhas([]);
       if (onSalvo) onSalvo();
     } catch (err: any) {
-      setErro(err?.message || 'Falha ao salvar registros de trabalho.');
+      const motivo = err?.message || 'Falha ao salvar registros de trabalho.';
+      setErro(salvos > 0 ? `${motivo} (${salvos} de ${linhas.length} já foram salvos e saíram da grade)` : motivo);
     } finally {
       setSalvando(false);
     }
@@ -420,7 +414,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
                       />
                     </td>
                     <td className="py-2 px-3 font-bold text-emerald-600 whitespace-nowrap">
-                      {linha.horas}h
+                      {formatarMinutos(linha.minutos)}
                     </td>
                     <td className="py-2 px-3">
                       <input
@@ -458,7 +452,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
           <div className="flex items-center space-x-3">
             <span className="text-xs font-bold text-slate-600 uppercase">Total a Registrar:</span>
             <span className="text-xl font-black text-purple-700 font-mono">
-              {totalHorasCalculadas} horas
+              {formatarMinutos(totalMinutos)}
             </span>
             <span className="text-xs text-slate-500">({linhas.length} dias)</span>
           </div>

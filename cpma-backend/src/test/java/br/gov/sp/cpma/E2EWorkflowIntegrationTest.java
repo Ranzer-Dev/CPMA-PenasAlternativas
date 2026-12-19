@@ -64,6 +64,9 @@ public class E2EWorkflowIntegrationTest {
     private InstituicaoRepository instituicaoRepository;
 
     @Autowired
+    private java.time.Clock relogio;
+
+    @Autowired
     private PenaService penaService;
 
     @Autowired
@@ -112,7 +115,7 @@ public class E2EWorkflowIntegrationTest {
         penaReq.setUsuarioId(userSalvo.getIdUsuario());
         penaReq.setInstituicaoId(instSalva.getIdInstituicao());
         penaReq.setTipoPena("Prestação de Serviços à Comunidade");
-        penaReq.setDataInicio(LocalDate.now());
+        penaReq.setDataInicio(LocalDate.now(relogio));
         penaReq.setHorasTotais(80);
         penaReq.setHorasSemanais(8);
         PenaResponse penaResp = penaService.cadastrar(penaReq);
@@ -121,8 +124,9 @@ public class E2EWorkflowIntegrationTest {
         CadastroRegistroTrabalhoRequest regReq = new CadastroRegistroTrabalhoRequest();
         regReq.setPenaId(penaResp.getIdPena());
         regReq.setInstituicaoId(instSalva.getIdInstituicao());
-        regReq.setDataTrabalho(LocalDate.now());
-        regReq.setHorasCumpridas(4.0);
+        regReq.setDataTrabalho(LocalDate.now(relogio));
+        regReq.setHorarioInicio("08:00");
+        regReq.setHorarioSaida("12:00");
         regReq.setAtividades("Revitalização da praça central");
         RegistroTrabalhoResponse regResp = registroTrabalhoService.registrar(regReq);
         assertNotNull(regResp.getIdRegistro());

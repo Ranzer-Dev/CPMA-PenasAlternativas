@@ -16,7 +16,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
@@ -48,8 +49,8 @@ public class TotemControllerTest {
                 "847392",
                 10L,
                 "Jose Pereira",
-                LocalDateTime.now(),
-                LocalDateTime.now().plusMinutes(30),
+                Instant.now(),
+                Instant.now().plus(Duration.ofMinutes(30)),
                 "ATIVO"
         );
         when(totemService.gerarCodigoAcesso(any(GerarCodigoAcessoRequest.class))).thenReturn(response);

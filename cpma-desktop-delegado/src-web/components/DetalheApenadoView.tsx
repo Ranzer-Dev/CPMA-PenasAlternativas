@@ -7,7 +7,7 @@ import {
   CodigoAcessoResponse,
 } from '../types';
 import { api, normalizarFotoBase64 } from '../services/api';
-import { formatarCPF, formatarData, formatarTelefone } from '../utils/formatters';
+import { formatarCPF, formatarData, formatarMinutos, formatarTelefone } from '../utils/formatters';
 import {
   ArrowLeft,
   Printer,
@@ -43,6 +43,8 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
     horasCumpridas: 0,
     horasTotais: 0,
     horasRestantes: 0,
+    minutosCumpridos: 0,
+    minutosRestantes: 0,
     percentualConcluido: 0,
   });
 
@@ -300,7 +302,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
                 Progresso da Pena: {Number(resumo.percentualConcluido || 0).toFixed(1)}%
               </span>
               <span>
-                {resumo.horasCumpridas}h cumpridas de {resumo.horasTotais || penaAtiva.horasTotais}h totais
+                {formatarMinutos(resumo.minutosCumpridos)} cumpridas de {resumo.horasTotais || penaAtiva.horasTotais}h totais
               </span>
             </div>
             <div className="w-full h-4 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
@@ -320,11 +322,11 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
             </div>
             <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-200 text-center">
               <label className="text-2xs font-bold text-emerald-700 uppercase">Cumpridas</label>
-              <p className="text-2xl font-black text-emerald-700 mt-1">{resumo.horasCumpridas}h</p>
+              <p className="text-2xl font-black text-emerald-700 mt-1">{formatarMinutos(resumo.minutosCumpridos)}</p>
             </div>
             <div className="bg-amber-50 p-4 rounded-xl border border-amber-200 text-center">
               <label className="text-2xs font-bold text-amber-700 uppercase">Restantes</label>
-              <p className="text-2xl font-black text-amber-700 mt-1">{resumo.horasRestantes}h</p>
+              <p className="text-2xl font-black text-amber-700 mt-1">{formatarMinutos(resumo.minutosRestantes)}</p>
             </div>
             <div className="bg-blue-50 p-4 rounded-xl border border-blue-200 text-center">
               <label className="text-2xs font-bold text-blue-700 uppercase">Carga Semanal</label>
@@ -401,7 +403,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
                       {r.horarioAlmoco && ` (Intervalo: ${r.horarioAlmoco}-${r.horarioVolta})`}
                     </td>
                     <td className="py-3 px-4 font-bold text-emerald-600 whitespace-nowrap">
-                      +{r.horasCumpridas} horas
+                      +{formatarMinutos(r.minutosCumpridos)}
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-600 max-w-md">
                       {r.atividades || 'Cumprimento de atividades rotineiras.'}

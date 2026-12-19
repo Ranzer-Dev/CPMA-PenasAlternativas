@@ -17,7 +17,8 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -52,7 +53,7 @@ class AuditoriaServiceTest {
         logSucesso.setSucesso(true);
         logSucesso.setCodigoTentado("123456");
         logSucesso.setMensagem("Acesso 2FA validado com sucesso");
-        logSucesso.setDataHora(LocalDateTime.now().minusMinutes(10));
+        logSucesso.setDataHora(Instant.now().minus(Duration.ofMinutes(10)));
 
         logFalhaBiometrica = new LogAcessoApenado();
         logFalhaBiometrica.setIdLog(2L);
@@ -61,7 +62,7 @@ class AuditoriaServiceTest {
         logFalhaBiometrica.setSucesso(false);
         logFalhaBiometrica.setCodigoTentado("123456");
         logFalhaBiometrica.setMensagem("Falha biometrica: rosto nao confere com titular");
-        logFalhaBiometrica.setDataHora(LocalDateTime.now().minusMinutes(5));
+        logFalhaBiometrica.setDataHora(Instant.now().minus(Duration.ofMinutes(5)));
 
         logFalhaCodigo = new LogAcessoApenado();
         logFalhaCodigo.setIdLog(3L);
@@ -69,7 +70,7 @@ class AuditoriaServiceTest {
         logFalhaCodigo.setSucesso(false);
         logFalhaCodigo.setCodigoTentado("999999");
         logFalhaCodigo.setMensagem("Codigo nao encontrado ou inativo");
-        logFalhaCodigo.setDataHora(LocalDateTime.now().minusMinutes(1));
+        logFalhaCodigo.setDataHora(Instant.now().minus(Duration.ofMinutes(1)));
     }
 
     @Test

@@ -21,7 +21,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -69,7 +69,7 @@ public class PenaControllerTest {
         pena.setHorasSemanais(8);
         pena.setHorasTotais(160);
         pena.setTempoPena(5.0);
-        pena.setCriadoEm(LocalDateTime.now());
+        pena.setCriadoEm(Instant.now());
 
         Usuario u = new Usuario();
         u.setIdUsuario(1L);
@@ -117,7 +117,7 @@ public class PenaControllerTest {
         pena.setHorasSemanais(10);
         pena.setHorasTotais(100);
         pena.setTempoPena(2.5);
-        pena.setCriadoEm(LocalDateTime.now());
+        pena.setCriadoEm(Instant.now());
 
         when(penaService.listarPorUsuario(1L)).thenReturn(List.of(new PenaResponse(pena)));
 
@@ -157,7 +157,7 @@ public class PenaControllerTest {
         pena.setHorasTotais(200);
         pena.setTempoPena(5.0);
         pena.setDiasSemanaEHorariosDisponivel("Seg, Qua, Sex - 08h as 12h");
-        pena.setCriadoEm(LocalDateTime.now());
+        pena.setCriadoEm(Instant.now());
 
         PenaResponse response = new PenaResponse(pena);
         when(penaService.atualizar(any(Long.class), any(CadastroPenaRequest.class))).thenReturn(response);

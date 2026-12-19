@@ -1,9 +1,10 @@
 import { PenaResponse, ProntuarioApenado, RegistroTrabalhoResponse } from '../types';
 
 export interface HorasDaPena {
+  /** Horas inteiras da pena. */
   total: number;
-  cumpridas: number;
-  restantes: number;
+  minutosCumpridos: number;
+  minutosRestantes: number;
   percentual: number;
   concluida: boolean;
 }
@@ -16,19 +17,26 @@ export function horasDaPena(p: Pick<ProntuarioApenado, 'resumo'>, pena: PenaResp
 /** Sem o resumo do backend so se sabe o total da pena. */
 function horasSemResumo(pena: PenaResponse): HorasDaPena {
   const total = pena.horasTotais || 0;
-  return { total, cumpridas: 0, restantes: total, percentual: 0, concluida: false };
+  return { total, minutosCumpridos: 0, minutosRestantes: total * 60, percentual: 0, concluida: false };
 }
 
 function horasDoResumo(r: NonNullable<ProntuarioApenado['resumo']>, pena: PenaResponse): HorasDaPena {
   const total = r.horasTotais ?? pena.horasTotais ?? 0;
-  const cumpridas = r.horasCumpridas || 0;
+  const minutosCumpridos = r.minutosCumpridos || 0;
   return {
     total,
-    cumpridas,
-    restantes: r.horasRestantes ?? Math.max(0, total - cumpridas),
+    minutosCumpridos,
+    minutosRestantes: r.minutosRestantes ?? Math.max(0, total * 60 - minutosCumpridos),
     percentual: r.percentualConcluido || 0,
     concluida: r.status === 'CONCLUIDA',
   };
+}
+
+/** Duracao exata para a tela: 500 -> 8h20, 240 -> 4h. */
+export function formatarMinutos(minutos?: number): string {
+  const total = minutos || 0;
+  const resto = total % 60;
+  return `${Math.floor(total / 60)}h${resto ? String(resto).padStart(2, '0') : ''}`;
 }
 
 export function nomeDaInstituicao(pena: PenaResponse | null | undefined, semNome: string): string {

@@ -25,7 +25,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -145,7 +146,7 @@ public class TotemServiceTest {
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
         codigo.setStatus(StatusCodigoAcesso.ATIVO);
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
+        codigo.setDataExpiracao(Instant.now().plus(Duration.ofHours(2)));
         codigo.setUsuario(usuario);
 
         when(codigoAcessoRepository.findByCodigoAndStatus("123456", StatusCodigoAcesso.ATIVO))
@@ -172,7 +173,7 @@ public class TotemServiceTest {
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
         codigo.setStatus(StatusCodigoAcesso.ATIVO);
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
+        codigo.setDataExpiracao(Instant.now().plus(Duration.ofHours(2)));
         codigo.setUsuario(usuarioSemFoto);
 
         when(codigoAcessoRepository.findByCodigoAndStatus("123456", StatusCodigoAcesso.ATIVO))
@@ -190,7 +191,7 @@ public class TotemServiceTest {
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
         codigo.setStatus(StatusCodigoAcesso.ATIVO);
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
+        codigo.setDataExpiracao(Instant.now().plus(Duration.ofHours(2)));
         codigo.setUsuario(usuario);
 
         when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
@@ -215,7 +216,7 @@ public class TotemServiceTest {
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
         codigo.setStatus(StatusCodigoAcesso.ATIVO);
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
+        codigo.setDataExpiracao(Instant.now().plus(Duration.ofHours(2)));
         codigo.setUsuario(usuario);
 
         when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
@@ -231,7 +232,7 @@ public class TotemServiceTest {
 
     // ---- 2FA do Totem: etapa 1 (codigo) e etapa 2 (biometria) ----
 
-    private CodigoAcessoApenado codigoAtivo(LocalDateTime expiracao) {
+    private CodigoAcessoApenado codigoAtivo(Instant expiracao) {
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setUsuario(usuario);
         codigo.setAdministrador(admin);
@@ -276,7 +277,7 @@ public class TotemServiceTest {
     @DisplayName("Etapa 1: codigo expirado e recusado e auditado")
     void etapa1RecusaCodigoExpirado() {
         when(codigoAcessoRepository.findByCodigoAndStatus("123456", StatusCodigoAcesso.ATIVO))
-                .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().minusMinutes(1))));
+                .thenReturn(Optional.of(codigoAtivo(Instant.now().minus(Duration.ofMinutes(1)))));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarCodigoEtapa1(pedidoEtapa1()));
 
@@ -288,7 +289,7 @@ public class TotemServiceTest {
     @DisplayName("Etapa 2: codigo expirado e recusado antes de consultar a biometria")
     void etapa2RecusaCodigoExpirado() {
         when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
-                .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().minusMinutes(1))));
+                .thenReturn(Optional.of(codigoAtivo(Instant.now().minus(Duration.ofMinutes(1)))));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(pedidoEtapa2()));
 
@@ -302,7 +303,7 @@ public class TotemServiceTest {
     void etapa2RecusaApenadoSemFoto() {
         usuario.setFoto(null);
         when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
-                .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().plusMinutes(10))));
+                .thenReturn(Optional.of(codigoAtivo(Instant.now().plus(Duration.ofMinutes(10)))));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(pedidoEtapa2()));
 

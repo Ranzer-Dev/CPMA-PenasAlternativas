@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.StreamSupport;
 
@@ -42,11 +42,11 @@ public class DtoJsonContratoTest {
                 "adminId", "nome", "cpf", "nivelPermissao", "token");
         assertCampos(new EstatisticasAuditoriaDTO(3, 1, 2, 1, 1),
                 "totalLogs", "totalSucessos", "totalFalhas", "falhasBiometricas", "falhasCodigo");
-        assertCampos(new CodigoAcessoResponse("123456", 7L, "Carlos", LocalDateTime.now(), LocalDateTime.now(), "ATIVO"),
+        assertCampos(new CodigoAcessoResponse("123456", 7L, "Carlos", Instant.now(), Instant.now(), "ATIVO"),
                 "codigo", "usuarioId", "usuarioNome", "dataGeracao", "dataExpiracao", "status");
         assertCampos(new EstimativaPenaResponse(5.0, LocalDate.of(2026, 1, 1)),
                 "tempoEstimadoMeses", "dataTerminoEstimada");
-        assertCampos(new TipoInstituicaoResponse(1L, "Filantropica", LocalDateTime.now()),
+        assertCampos(new TipoInstituicaoResponse(1L, "Filantropica", Instant.now()),
                 "idTipo", "tipo", "criadoEm");
     }
 

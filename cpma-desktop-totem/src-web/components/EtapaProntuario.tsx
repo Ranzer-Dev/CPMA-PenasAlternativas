@@ -1,7 +1,7 @@
 import React from 'react';
 import { CheckCircle2, Clock, Building2, Calendar, FileText, Printer, LogOut, Award } from 'lucide-react';
 import { ProntuarioApenado } from '../types';
-import { fimDoDia, formatarDataBr, horasDaPena, inicioDoDia, mascararCpf, nomeDaInstituicao } from '../utils/prontuario';
+import { fimDoDia, formatarDataBr, formatarMinutos, horasDaPena, inicioDoDia, mascararCpf, nomeDaInstituicao } from '../utils/prontuario';
 
 export interface EtapaProntuarioProps {
   prontuario: ProntuarioApenado;
@@ -160,16 +160,14 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
                 <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/25 p-4">
                   <span className="text-xs text-emerald-300">Horas Cumpridas</span>
                   <p className="text-2xl font-extrabold text-emerald-400 mt-1">
-                    {horasDaPena(prontuario, prontuario.penaPrincipal).cumpridas}
-                    h
+                    {formatarMinutos(horasDaPena(prontuario, prontuario.penaPrincipal).minutosCumpridos)}
                   </p>
                 </div>
 
                 <div className="rounded-2xl border border-amber-500/30 bg-amber-950/25 p-4">
                   <span className="text-xs text-amber-300">Horas Restantes</span>
                   <p className="text-2xl font-extrabold text-amber-400 mt-1">
-                    {horasDaPena(prontuario, prontuario.penaPrincipal).restantes}
-                    h
+                    {formatarMinutos(horasDaPena(prontuario, prontuario.penaPrincipal).minutosRestantes)}
                   </p>
                 </div>
               </div>
@@ -252,7 +250,7 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
                       {fimDoDia(reg)}
                     </td>
                     <td className="px-4 py-2.5 text-right font-mono font-bold text-emerald-400">
-                      +{reg.horasCumpridas ?? 0}h
+                      +{formatarMinutos(reg.minutosCumpridos)}
                     </td>
                   </tr>
                 ))}

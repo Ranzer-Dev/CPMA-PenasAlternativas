@@ -1,8 +1,10 @@
 package br.gov.sp.cpma.domain.entity;
 
+import br.gov.sp.cpma.domain.util.Jornada;
 import jakarta.persistence.*;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 @Entity
 @Table(name = "RegistroDeTrabalho")
@@ -16,23 +18,23 @@ public class RegistroDeTrabalho {
     @Column(name = "data_trabalho", nullable = false)
     private LocalDate dataTrabalho;
 
-    @Column(name = "horas_cumpridas", nullable = false)
-    private Double horasCumpridas;
+    @Column(name = "minutos_cumpridos", nullable = false)
+    private Integer minutosCumpridos;
 
     @Column(name = "atividades")
     private String atividades;
 
     @Column(name = "horario_inicio")
-    private String horarioInicio;
+    private LocalTime horarioInicio;
 
     @Column(name = "horario_almoco")
-    private String horarioAlmoco;
+    private LocalTime horarioAlmoco;
 
     @Column(name = "horario_volta")
-    private String horarioVolta;
+    private LocalTime horarioVolta;
 
     @Column(name = "horario_saida")
-    private String horarioSaida;
+    private LocalTime horarioSaida;
 
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "fk_pena_id_pena", nullable = false)
@@ -43,13 +45,17 @@ public class RegistroDeTrabalho {
     private Instituicao instituicao;
 
     @Column(name = "criado_em", nullable = false)
-    private LocalDateTime criadoEm;
+    private Instant criadoEm;
 
     @PrePersist
     public void prePersist() {
         if (this.criadoEm == null) {
-            this.criadoEm = LocalDateTime.now();
+            this.criadoEm = Instant.now();
         }
+    }
+
+    public Jornada jornada() {
+        return new Jornada(horarioInicio, horarioAlmoco, horarioVolta, horarioSaida);
     }
 
     public Long getIdRegistro() {
@@ -68,12 +74,12 @@ public class RegistroDeTrabalho {
         this.dataTrabalho = dataTrabalho;
     }
 
-    public Double getHorasCumpridas() {
-        return horasCumpridas;
+    public Integer getMinutosCumpridos() {
+        return minutosCumpridos;
     }
 
-    public void setHorasCumpridas(Double horasCumpridas) {
-        this.horasCumpridas = horasCumpridas;
+    public void setMinutosCumpridos(Integer minutosCumpridos) {
+        this.minutosCumpridos = minutosCumpridos;
     }
 
     public String getAtividades() {
@@ -84,35 +90,35 @@ public class RegistroDeTrabalho {
         this.atividades = atividades;
     }
 
-    public String getHorarioInicio() {
+    public LocalTime getHorarioInicio() {
         return horarioInicio;
     }
 
-    public void setHorarioInicio(String horarioInicio) {
+    public void setHorarioInicio(LocalTime horarioInicio) {
         this.horarioInicio = horarioInicio;
     }
 
-    public String getHorarioAlmoco() {
+    public LocalTime getHorarioAlmoco() {
         return horarioAlmoco;
     }
 
-    public void setHorarioAlmoco(String horarioAlmoco) {
+    public void setHorarioAlmoco(LocalTime horarioAlmoco) {
         this.horarioAlmoco = horarioAlmoco;
     }
 
-    public String getHorarioVolta() {
+    public LocalTime getHorarioVolta() {
         return horarioVolta;
     }
 
-    public void setHorarioVolta(String horarioVolta) {
+    public void setHorarioVolta(LocalTime horarioVolta) {
         this.horarioVolta = horarioVolta;
     }
 
-    public String getHorarioSaida() {
+    public LocalTime getHorarioSaida() {
         return horarioSaida;
     }
 
-    public void setHorarioSaida(String horarioSaida) {
+    public void setHorarioSaida(LocalTime horarioSaida) {
         this.horarioSaida = horarioSaida;
     }
 
@@ -132,11 +138,11 @@ public class RegistroDeTrabalho {
         this.instituicao = instituicao;
     }
 
-    public LocalDateTime getCriadoEm() {
+    public Instant getCriadoEm() {
         return criadoEm;
     }
 
-    public void setCriadoEm(LocalDateTime criadoEm) {
+    public void setCriadoEm(Instant criadoEm) {
         this.criadoEm = criadoEm;
     }
 }

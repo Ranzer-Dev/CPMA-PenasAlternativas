@@ -22,7 +22,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.time.Instant;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -51,15 +52,15 @@ public class RegistroTrabalhoControllerTest {
         CadastroRegistroTrabalhoRequest request = new CadastroRegistroTrabalhoRequest();
         request.setPenaId(1L);
         request.setDataTrabalho(LocalDate.of(2026, 3, 1));
-        request.setHorasCumpridas(4.0);
         request.setAtividades("Manutencao de jardim");
 
         RegistroDeTrabalho entity = new RegistroDeTrabalho();
         entity.setIdRegistro(50L);
         entity.setDataTrabalho(request.getDataTrabalho());
-        entity.setHorasCumpridas(4.0);
+        entity.setMinutosCumpridos(240);
+        entity.setHorarioInicio(LocalTime.of(8, 0));
         entity.setAtividades(request.getAtividades());
-        entity.setCriadoEm(LocalDateTime.now());
+        entity.setCriadoEm(Instant.now());
 
         Pena pena = new Pena();
         pena.setIdPena(1L);
@@ -79,13 +80,15 @@ public class RegistroTrabalhoControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.idRegistro").value(50))
                 .andExpect(jsonPath("$.horasCumpridas").value(4.0))
+                .andExpect(jsonPath("$.minutosCumpridos").value(240))
+                .andExpect(jsonPath("$.horarioInicio").value("08:00"))
                 .andExpect(jsonPath("$.instituicaoNome").value("Parque Municipal"));
     }
 
     @Test
     @DisplayName("Deve retornar resumo de cumprimento com percentual e status")
     void deveRetornarResumoCumprimento() throws Exception {
-        ResumoCumprimentoResponse resumo = new ResumoCumprimentoResponse(1L, 10L, "Carlos", 100, 40.0);
+        ResumoCumprimentoResponse resumo = new ResumoCumprimentoResponse(1L, 10L, "Carlos", 100, 2400);
         when(registroService.obterResumo(1L)).thenReturn(resumo);
 
         mockMvc.perform(get("/registros-trabalho/pena/1/resumo"))
@@ -103,14 +106,24 @@ public class RegistroTrabalhoControllerTest {
         RegistroDeTrabalho r = new RegistroDeTrabalho();
         r.setIdRegistro(1L);
         r.setDataTrabalho(LocalDate.now());
-        r.setHorasCumpridas(2.5);
-        r.setCriadoEm(LocalDateTime.now());
+        r.setMinutosCumpridos(150);
+        r.setCriadoEm(Instant.now());
 
         when(registroService.listarPorPena(1L)).thenReturn(List.of(new RegistroTrabalhoResponse(r)));
 
         mockMvc.perform(get("/registros-trabalho/pena/1"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].horasCumpridas").value(2.5));
+    }
+
+    @Test
+    @DisplayName("Data impossivel e recusada com 400, e nao com erro interno")
+    void deveRecusarDataImpossivel() throws Exception {
+        mockMvc.perform(post("/registros-trabalho")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"penaId\":1,\"dataTrabalho\":\"2026-02-30\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("MALFORMED_REQUEST"));
     }
 
     @ParameterizedTest(name = "horario \"{0}\" e recusado")

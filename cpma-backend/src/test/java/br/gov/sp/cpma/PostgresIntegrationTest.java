@@ -14,7 +14,8 @@ import org.springframework.transaction.annotation.Transactional;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
@@ -148,15 +149,13 @@ public class PostgresIntegrationTest {
         reg.setPena(penaSalva);
         reg.setInstituicao(instSalva);
         reg.setDataTrabalho(LocalDate.of(2026, 1, 15));
-        reg.setHorasCumpridas(4.0);
+        reg.setMinutosCumpridos(240);
         reg.setAtividades("Manutencao e pintura");
 
         RegistroDeTrabalho regSalvo = registroRepository.save(reg);
         assertNotNull(regSalvo.getIdRegistro());
 
-        Double horasTotal = registroRepository.somarHorasCumpridasPorPena(penaSalva.getIdPena());
-        assertNotNull(horasTotal);
-        assertEquals(4.0, horasTotal, 0.001);
+        assertEquals(240, registroRepository.somarMinutosCumpridosPorPena(penaSalva.getIdPena()));
     }
 
     @Test
@@ -180,7 +179,7 @@ public class PostgresIntegrationTest {
         codigo.setUsuario(userSalvo);
         codigo.setAdministrador(adminSalvo);
         codigo.setCodigo("882194");
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(1));
+        codigo.setDataExpiracao(Instant.now().plus(Duration.ofHours(1)));
         codigo.setStatus(StatusCodigoAcesso.ATIVO);
 
         CodigoAcessoApenado codigoSalvo = codigoAcessoRepository.save(codigo);
@@ -224,7 +223,7 @@ public class PostgresIntegrationTest {
         codigo.setUsuario(userSalvo);
         codigo.setAdministrador(adminSalvo);
         codigo.setCodigo("700700");
-        codigo.setDataExpiracao(LocalDateTime.now().minusDays(1));
+        codigo.setDataExpiracao(Instant.now().minus(Duration.ofDays(1)));
         Long idCodigo = codigoAcessoRepository.saveAndFlush(codigo).getIdCodigoAcesso();
 
         jdbcTemplate.update("UPDATE codigo_acesso_apenado SET status = 'EXPIRADO' WHERE id_codigo_acesso = ?", idCodigo);

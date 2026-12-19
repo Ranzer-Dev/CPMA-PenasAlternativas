@@ -17,7 +17,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 
 @Service
@@ -61,8 +62,8 @@ public class TotemService {
                 });
 
         String codigo = String.format("%06d", random.nextInt(1000000));
-        LocalDateTime now = LocalDateTime.now();
-        LocalDateTime expiracao = now.plusMinutes(request.minutosValidade());
+        Instant now = Instant.now();
+        Instant expiracao = now.plus(Duration.ofMinutes(request.minutosValidade()));
 
         CodigoAcessoApenado novoCodigo = new CodigoAcessoApenado();
         novoCodigo.setUsuario(usuario);
@@ -90,7 +91,7 @@ public class TotemService {
                 .findByCodigoAndStatus(request.codigo(), StatusCodigoAcesso.ATIVO)
                 .orElse(null);
 
-        if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(LocalDateTime.now())) {
+        if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(Instant.now())) {
             LogAcessoApenado logFalha = new LogAcessoApenado();
             logFalha.setMetodo(MetodoAcesso.ETAPA1_CODIGO);
             logFalha.setSucesso(false);
@@ -131,7 +132,7 @@ public class TotemService {
                 .findByCodigoAndStatusWithLock(request.codigo(), StatusCodigoAcesso.ATIVO)
                 .orElse(null);
 
-        if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(LocalDateTime.now())) {
+        if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(Instant.now())) {
             LogAcessoApenado logFalha = new LogAcessoApenado();
             logFalha.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
             logFalha.setSucesso(false);
@@ -179,7 +180,7 @@ public class TotemService {
         }
 
         codigoAcesso.setStatus(StatusCodigoAcesso.USADO);
-        codigoAcesso.setDataUso(LocalDateTime.now());
+        codigoAcesso.setDataUso(Instant.now());
         codigoAcessoRepository.save(codigoAcesso);
 
         LogAcessoApenado logSucesso = new LogAcessoApenado();

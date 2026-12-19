@@ -1,8 +1,11 @@
 package br.gov.sp.cpma.api.dto;
 
 import br.gov.sp.cpma.domain.entity.RegistroDeTrabalho;
+import br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal;
+import com.fasterxml.jackson.annotation.JsonFormat;
+import java.time.Instant;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.LocalTime;
 
 public class RegistroTrabalhoResponse {
 
@@ -11,13 +14,19 @@ public class RegistroTrabalhoResponse {
     private Long instituicaoId;
     private String instituicaoNome;
     private LocalDate dataTrabalho;
+    private Integer minutosCumpridos;
+    /** Horas decimais, so para leitura: o valor exato e minutosCumpridos. */
     private Double horasCumpridas;
     private String atividades;
-    private String horarioInicio;
-    private String horarioAlmoco;
-    private String horarioVolta;
-    private String horarioSaida;
-    private LocalDateTime criadoEm;
+    @JsonFormat(pattern = "HH:mm")
+    private LocalTime horarioInicio;
+    @JsonFormat(pattern = "HH:mm")
+    private LocalTime horarioAlmoco;
+    @JsonFormat(pattern = "HH:mm")
+    private LocalTime horarioVolta;
+    @JsonFormat(pattern = "HH:mm")
+    private LocalTime horarioSaida;
+    private Instant criadoEm;
 
     public RegistroTrabalhoResponse() {}
 
@@ -31,7 +40,8 @@ public class RegistroTrabalhoResponse {
             this.instituicaoNome = r.getInstituicao().getNome();
         }
         this.dataTrabalho = r.getDataTrabalho();
-        this.horasCumpridas = r.getHorasCumpridas();
+        this.minutosCumpridos = r.getMinutosCumpridos();
+        this.horasCumpridas = CalculadoraExecucaoPenal.converterMinutosParaHoras(r.getMinutosCumpridos());
         this.atividades = r.getAtividades();
         this.horarioInicio = r.getHorarioInicio();
         this.horarioAlmoco = r.getHorarioAlmoco();
@@ -50,18 +60,20 @@ public class RegistroTrabalhoResponse {
     public void setInstituicaoNome(String instituicaoNome) { this.instituicaoNome = instituicaoNome; }
     public LocalDate getDataTrabalho() { return dataTrabalho; }
     public void setDataTrabalho(LocalDate dataTrabalho) { this.dataTrabalho = dataTrabalho; }
+    public Integer getMinutosCumpridos() { return minutosCumpridos; }
+    public void setMinutosCumpridos(Integer minutosCumpridos) { this.minutosCumpridos = minutosCumpridos; }
     public Double getHorasCumpridas() { return horasCumpridas; }
     public void setHorasCumpridas(Double horasCumpridas) { this.horasCumpridas = horasCumpridas; }
     public String getAtividades() { return atividades; }
     public void setAtividades(String atividades) { this.atividades = atividades; }
-    public String getHorarioInicio() { return horarioInicio; }
-    public void setHorarioInicio(String horarioInicio) { this.horarioInicio = horarioInicio; }
-    public String getHorarioAlmoco() { return horarioAlmoco; }
-    public void setHorarioAlmoco(String horarioAlmoco) { this.horarioAlmoco = horarioAlmoco; }
-    public String getHorarioVolta() { return horarioVolta; }
-    public void setHorarioVolta(String horarioVolta) { this.horarioVolta = horarioVolta; }
-    public String getHorarioSaida() { return horarioSaida; }
-    public void setHorarioSaida(String horarioSaida) { this.horarioSaida = horarioSaida; }
-    public LocalDateTime getCriadoEm() { return criadoEm; }
-    public void setCriadoEm(LocalDateTime criadoEm) { this.criadoEm = criadoEm; }
+    public LocalTime getHorarioInicio() { return horarioInicio; }
+    public void setHorarioInicio(LocalTime horarioInicio) { this.horarioInicio = horarioInicio; }
+    public LocalTime getHorarioAlmoco() { return horarioAlmoco; }
+    public void setHorarioAlmoco(LocalTime horarioAlmoco) { this.horarioAlmoco = horarioAlmoco; }
+    public LocalTime getHorarioVolta() { return horarioVolta; }
+    public void setHorarioVolta(LocalTime horarioVolta) { this.horarioVolta = horarioVolta; }
+    public LocalTime getHorarioSaida() { return horarioSaida; }
+    public void setHorarioSaida(LocalTime horarioSaida) { this.horarioSaida = horarioSaida; }
+    public Instant getCriadoEm() { return criadoEm; }
+    public void setCriadoEm(Instant criadoEm) { this.criadoEm = criadoEm; }
 }

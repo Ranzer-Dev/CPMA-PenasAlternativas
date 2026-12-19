@@ -4,6 +4,7 @@ import br.gov.sp.cpma.api.dto.validation.CpfValido;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 
 public class CadastroUsuarioRequest {
 
@@ -19,7 +20,7 @@ public class CadastroUsuarioRequest {
     @NotBlank(message = "O codigo do apenado e obrigatorio.")
     private String codigo;
 
-    private String dataNascimento;
+    private LocalDate dataNascimento;
     private String endereco;
     private String bairro;
     private String cidade;
@@ -57,11 +58,11 @@ public class CadastroUsuarioRequest {
         this.codigo = codigo;
     }
 
-    public String getDataNascimento() {
+    public LocalDate getDataNascimento() {
         return dataNascimento;
     }
 
-    public void setDataNascimento(String dataNascimento) {
+    public void setDataNascimento(LocalDate dataNascimento) {
         this.dataNascimento = dataNascimento;
     }
 
