@@ -16,6 +16,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -26,6 +28,9 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -202,7 +207,7 @@ public class PenaServiceTest {
     @Test
     @DisplayName("cadastrar: apenado inexistente responde USUARIO_NOT_FOUND antes de olhar a instituicao")
     void cadastrarApenadoInexistente() {
-        when(usuarioRepository.findById(7L)).thenReturn(Optional.empty());
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.empty());
 
         DomainException ex = assertThrows(DomainException.class, () -> penaService.cadastrar(pedidoCadastro()));
 
@@ -213,7 +218,7 @@ public class PenaServiceTest {
     @Test
     @DisplayName("cadastrar: instituicao inexistente responde INSTITUICAO_NOT_FOUND")
     void cadastrarInstituicaoInexistente() {
-        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario()));
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.of(usuario()));
         when(instituicaoRepository.findById(1L)).thenReturn(Optional.empty());
 
         DomainException ex = assertThrows(DomainException.class, () -> penaService.cadastrar(pedidoCadastro()));
@@ -226,7 +231,7 @@ public class PenaServiceTest {
     @DisplayName("cadastrar: grava a pena, calcula tempo e termino e da ao apenado o proximo codigo")
     void cadastrarGravaPenaECodigo() {
         Usuario usuario = usuario();
-        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.of(usuario));
         when(instituicaoRepository.findById(1L)).thenReturn(Optional.of(principal));
         when(penaRepository.countByUsuario_IdUsuario(7L)).thenReturn(1);
         when(penaRepository.save(any(Pena.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -240,6 +245,55 @@ public class PenaServiceTest {
         InOrder ordem = inOrder(penaRepository, usuarioRepository);
         ordem.verify(penaRepository).save(any(Pena.class));
         ordem.verify(usuarioRepository).save(usuario);
+    }
+
+    private static final UUID CHAVE = UUID.fromString("6f1c2a52-0f7e-4a51-9a55-3f0f4a6b7c10");
+
+    /** A pena que o primeiro envio de pedidoCadastro() gravou. */
+    private void stubJaCadastrada() {
+        pena.setUsuario(usuario());
+        pena.setDescricao(null);
+        pena.setDiasSemanaEHorariosDisponivel(null);
+        pena.setAtividadesAcordadas(null);
+        pena.setInstituicoesVinculadas(new ArrayList<>());
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.of(usuario()));
+        when(penaRepository.findByChaveIdempotencia(CHAVE)).thenReturn(Optional.of(pena));
+    }
+
+    @Test
+    @DisplayName("cadastrar: reenvio com a mesma chave devolve a pena ja criada, sem gravar nem avancar o codigo")
+    void cadastrarReenvioDevolveAMesmaPena() {
+        stubJaCadastrada();
+        CadastroPenaRequest req = pedidoCadastro();
+        req.setChaveIdempotencia(CHAVE);
+
+        assertEquals(50L, penaService.cadastrar(req).getIdPena());
+        req.setDataTermino(pena.getDataTermino()); // a estimativa pode ter chegado entre um envio e outro
+        assertEquals(50L, penaService.cadastrar(req).getIdPena());
+
+        verify(penaRepository, never()).save(any());
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    static Stream<Consumer<CadastroPenaRequest>> alteracoes() {
+        return Stream.of(
+                r -> r.setInstituicaoId(2L), r -> r.setTipoPena("PRD"), r -> r.setDataInicio(INICIO.plusDays(1)),
+                r -> r.setDataTermino(INICIO), r -> r.setDescricao("x"), r -> r.setDiasSemanaEHorariosDisponivel("x"),
+                r -> r.setAtividadesAcordadas("x"), r -> r.setHorasSemanais(9), r -> r.setHorasTotais(201),
+                r -> r.setOutrasInstituicoesIds(List.of(2L)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("alteracoes")
+    @DisplayName("cadastrar: mesma chave com qualquer dado diferente e recusada")
+    void cadastrarMesmaChaveComOutrosDados(Consumer<CadastroPenaRequest> alteracao) {
+        stubJaCadastrada();
+        CadastroPenaRequest req = pedidoCadastro();
+        req.setChaveIdempotencia(CHAVE);
+        alteracao.accept(req);
+
+        assertEquals("PENA_JA_CADASTRADA", assertThrows(DomainException.class, () -> penaService.cadastrar(req)).getCode());
+        verify(penaRepository, never()).save(any());
     }
 
     // ---------- excluir ----------

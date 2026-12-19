@@ -26,6 +26,7 @@ Termos usados no código, na API e nas telas, com o nome técnico correspondente
 | **Turno** | `horarioInicio`, `horarioAlmoco`, `horarioVolta`, `horarioSaida` | O dia tem até dois turnos: início → almoço e volta → saída. Os minutos do dia saem desses horários (`Jornada`), sem arredondamento. Não há turno noturno. |
 | **LEP** | `CalculadoraExecucaoPenal` | Lei de Execução Penal. O código aplica: no máximo **8 h por dia** e no mínimo **7 h por semana**. |
 | **Término estimado** | `CalculadoraExecucaoPenal.calcularDataTerminoEstimada` | Data de início + `ceil(horasTotais / horasSemanais × 7)` dias. Faltas empurram o término na mesma proporção. |
+| **Chave de idempotência** | `Pena.chaveIdempotencia` | Identifica um envio do cadastro de pena. Reenviar a mesma chave devolve a pena já criada, sem duplicar nem avançar o código do apenado. |
 
 ## Instituições
 

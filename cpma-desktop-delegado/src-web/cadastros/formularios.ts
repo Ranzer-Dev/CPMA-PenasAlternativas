@@ -172,7 +172,7 @@ export function payloadDaPena(f: FormPena): CadastroPenaPayload {
   };
 }
 
-/** Estimativa local (sem o backend): mesma formula de meses do backend, horas / (horas por semana x 4). */
+/** Semanas e meses para exibir; a data de termino e sempre calculada pelo backend. Mesma formula de meses do backend, horas / (horas por semana x 4). */
 export function estimativaLocal(horasTotais: number, horasSemanais: number): { semanas: number; meses: number } {
   return {
     semanas: Math.ceil(horasTotais / horasSemanais),
@@ -181,9 +181,3 @@ export function estimativaLocal(horasTotais: number, horasSemanais: number): { s
 }
 
 export const umaCasa = (n: number): number => Math.round(n * 10) / 10;
-
-/** Termino estimado sem o backend: inicio + semanas x 7 dias (ISO yyyy-mm-dd). */
-export function terminoLocal(dataInicio: string, semanas: number): string {
-  const inicio = new Date(dataInicio);
-  return new Date(inicio.getTime() + semanas * 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-}

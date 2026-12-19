@@ -3,6 +3,7 @@ import {
   api,
   ApiError,
   carregarSessaoAdmin,
+  comNovasTentativas,
   extrairBase64Puro,
   normalizarFotoBase64,
   obterTokenJwt,
@@ -218,5 +219,31 @@ describe('URL do backend', () => {
     window.electronAPI = { getApiBaseUrl: async () => '  ' };
     expect(await (await import('./api')).initApiBaseUrl()).toBe(BASE);
     delete window.electronAPI;
+  });
+});
+
+describe('comNovasTentativas', () => {
+  const falha = (status: number) => new ApiError('x', status);
+
+  it.each([0, 500, 503])('repete quando a falha e passageira (status %s)', async (status) => {
+    const pedido = vi.fn().mockRejectedValueOnce(falha(status)).mockRejectedValueOnce(falha(status)).mockResolvedValue('ok');
+    expect(await comNovasTentativas(pedido, undefined, [0, 0])).toBe('ok');
+    expect(pedido).toHaveBeenCalledTimes(3);
+  });
+
+  it('desiste depois da ultima tentativa', async () => {
+    const pedido = vi.fn().mockRejectedValue(falha(0));
+    await expect(comNovasTentativas(pedido, undefined, [0, 0])).rejects.toThrow('x');
+    expect(pedido).toHaveBeenCalledTimes(3);
+  });
+
+  it('nao repete recusa do servidor nem pedido cancelado', async () => {
+    const recusado = vi.fn().mockRejectedValue(falha(422));
+    await expect(comNovasTentativas(recusado, undefined, [0])).rejects.toThrow('x');
+    expect(recusado).toHaveBeenCalledTimes(1);
+
+    const cancelado = vi.fn().mockRejectedValue(falha(0));
+    await expect(comNovasTentativas(cancelado, () => true, [0])).rejects.toThrow('x');
+    expect(cancelado).toHaveBeenCalledTimes(1);
   });
 });

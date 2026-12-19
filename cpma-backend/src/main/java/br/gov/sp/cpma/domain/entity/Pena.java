@@ -5,6 +5,7 @@ import java.time.LocalDate;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 @Entity
 @Table(name = "Pena")
@@ -61,11 +62,23 @@ public class Pena {
     @Column(name = "criado_em", nullable = false)
     private Instant criadoEm;
 
+    /** Chave do envio que criou a pena; vazia se o pedido nao trouxe uma. */
+    @Column(name = "chave_idempotencia", unique = true, updatable = false)
+    private UUID chaveIdempotencia;
+
     @PrePersist
     public void prePersist() {
         if (this.criadoEm == null) {
             this.criadoEm = Instant.now();
         }
+    }
+
+    public UUID getChaveIdempotencia() {
+        return chaveIdempotencia;
+    }
+
+    public void setChaveIdempotencia(UUID chaveIdempotencia) {
+        this.chaveIdempotencia = chaveIdempotencia;
     }
 
     public Long getIdPena() {

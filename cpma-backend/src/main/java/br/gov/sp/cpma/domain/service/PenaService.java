@@ -22,7 +22,9 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 
 @Service
 public class PenaService {
@@ -51,8 +53,14 @@ public class PenaService {
 
     @Transactional
     public PenaResponse cadastrar(CadastroPenaRequest req) {
-        Usuario usuario = usuarioRepository.findById(req.getUsuarioId())
+        Usuario usuario = usuarioRepository.findByIdWithLock(req.getUsuarioId())
                 .orElseThrow(() -> new DomainException("USUARIO_NOT_FOUND", "Apenado nao encontrado", HttpStatus.NOT_FOUND));
+
+        // Depois da trava: um reenvio simultaneo so chega aqui quando o primeiro ja gravou.
+        Optional<Pena> jaCadastrada = Optional.ofNullable(req.getChaveIdempotencia()).flatMap(penaRepository::findByChaveIdempotencia);
+        if (jaCadastrada.isPresent()) {
+            return respostaDoReenvio(jaCadastrada.get(), req);
+        }
 
         Instituicao instPrincipal = instituicaoRepository.findById(req.getInstituicaoId())
                 .orElseThrow(() -> new DomainException("INSTITUICAO_NOT_FOUND", "Instituicao principal nao encontrada", HttpStatus.NOT_FOUND));
@@ -61,6 +69,7 @@ public class PenaService {
         String novoCodigo = CodigoPenaCalculator.calcularProximoCodigo(totalPenasAtuais);
 
         Pena pena = new Pena();
+        pena.setChaveIdempotencia(req.getChaveIdempotencia());
         pena.setUsuario(usuario);
         pena.setInstituicaoPrincipal(instPrincipal);
         pena.setTipoPena(req.getTipoPena());
@@ -79,6 +88,33 @@ public class PenaService {
         usuarioRepository.save(usuario);
 
         return new PenaResponse(salva);
+    }
+
+    /** O mesmo pedido recebe a pena ja criada; dados diferentes sao recusados, para nao parecer que foram salvos. */
+    private static PenaResponse respostaDoReenvio(Pena pena, CadastroPenaRequest req) {
+        if (!mesmosDados(pena, req)) {
+            throw new DomainException("PENA_JA_CADASTRADA",
+                    "Esta pena ja foi cadastrada em um envio anterior, com outros dados. Edite a pena existente na lista.",
+                    HttpStatus.CONFLICT);
+        }
+        return new PenaResponse(pena);
+    }
+
+    /** Termino e outras instituicoes sao opcionais: sem eles no pedido, vale o que o servidor gravou. */
+    private static boolean mesmosDados(Pena pena, CadastroPenaRequest req) {
+        PenaResponse gravada = new PenaResponse(pena);
+        return Objects.equals(gravada.getUsuarioId(), req.getUsuarioId())
+                && Objects.equals(gravada.getInstituicaoPrincipalId(), req.getInstituicaoId())
+                && Objects.equals(gravada.getTipoPena(), req.getTipoPena())
+                && Objects.equals(gravada.getDataInicio(), req.getDataInicio())
+                && (req.getDataTermino() == null || req.getDataTermino().equals(gravada.getDataTermino()))
+                && Objects.equals(gravada.getDescricao(), req.getDescricao())
+                && Objects.equals(gravada.getDiasSemanaEHorariosDisponivel(), req.getDiasSemanaEHorariosDisponivel())
+                && Objects.equals(gravada.getAtividadesAcordadas(), req.getAtividadesAcordadas())
+                && Objects.equals(gravada.getHorasSemanais(), req.getHorasSemanais())
+                && Objects.equals(gravada.getHorasTotais(), req.getHorasTotais())
+                && (req.getOutrasInstituicoesIds() == null
+                    || Set.copyOf(req.getOutrasInstituicoesIds()).equals(Set.copyOf(gravada.getInstituicoesVinculadasIds())));
     }
 
     @Transactional(readOnly = true)

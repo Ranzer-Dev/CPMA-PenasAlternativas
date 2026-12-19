@@ -5,7 +5,7 @@ import {
   Pena,
   EstimativaPenaResponse,
 } from '../types';
-import { api, ApiError } from '../services/api';
+import { api, ApiError, comNovasTentativas, novaChaveIdempotencia } from '../services/api';
 import { formatarData } from '../utils/formatters';
 import { hoje } from '../utils/datas';
 import {
@@ -15,7 +15,7 @@ import {
   Check,
   AlertCircle,
 } from 'lucide-react';
-import { estimativaLocal, payloadDaPena, recusaDaPena, terminoLocal, umaCasa } from '../cadastros/formularios';
+import { estimativaLocal, payloadDaPena, recusaDaPena, umaCasa } from '../cadastros/formularios';
 
 interface CadastroPenaViewProps {
   idUsuarioPreSelecionado?: number;
@@ -34,6 +34,8 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
 
   // Form State
   const [idPena, setIdPena] = useState<number | undefined>();
+  // Identifica este cadastro: so muda com o formulario limpo, para o reenvio apos uma falha nao criar outra pena.
+  const [chave, setChave] = useState(novaChaveIdempotencia);
   const [usuarioId, setUsuarioId] = useState<number>(idUsuarioPreSelecionado || 0);
   const [instituicaoId, setInstituicaoId] = useState<number>(0);
   const [tipoPena, setTipoPena] = useState('Prestação de Serviços à Comunidade (PSC)');
@@ -84,44 +86,34 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
     carregarDados();
   }, []);
 
-  // Recalcular estimativa via endpoint oficial ou fallback local
+  // O termino e calculado so pelo backend. Se ele nao responder, o campo fica vazio e a data sai ao salvar.
   useEffect(() => {
     if (horasTotais > 0 && horasSemanais > 0 && dataInicio) {
       const local = estimativaLocal(horasTotais, horasSemanais);
-      const { semanas } = local;
       setEstimativa(local);
+      if (!idPena) setDataTermino('');
 
       let cancelado = false;
-      api
-        .post<EstimativaPenaResponse>('/penas/estimativa', {
-          horasTotais,
-          horasSemanais,
-          dataInicio,
-        })
+      comNovasTentativas(
+        () => api.post<EstimativaPenaResponse>('/penas/estimativa', { horasTotais, horasSemanais, dataInicio }),
+        () => cancelado,
+      )
         .then((res) => {
           if (cancelado || !res) return;
-          setEstimativa({
-            semanas,
-            meses: umaCasa(res.tempoEstimadoMeses),
-          });
-          if (res.dataTerminoEstimada && !idPena) {
-            setDataTermino(res.dataTerminoEstimada);
-          }
+          setEstimativa({ semanas: local.semanas, meses: umaCasa(res.tempoEstimadoMeses) });
+          // nao troca uma data que o delegado digitou enquanto a resposta nao vinha
+          if (!idPena) setDataTermino((atual) => atual || res.dataTerminoEstimada || '');
         })
-        .catch(() => {
-          // fallback local
-          if (!cancelado && !idPena) {
-            setDataTermino(terminoLocal(dataInicio, semanas));
-          }
-        });
+        .catch(() => undefined);
 
       return () => {
         cancelado = true;
       };
     }
-  }, [horasTotais, horasSemanais, dataInicio, idPena]);
+  }, [horasTotais, horasSemanais, dataInicio, idPena, chave]);
 
   const limparFormulario = () => {
+    setChave(novaChaveIdempotencia());
     setIdPena(undefined);
     setTipoPena('Prestação de Serviços à Comunidade (PSC)');
     setDataInicio(hoje());
@@ -157,17 +149,18 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
       if (idPena) {
         await api.put<Pena>(`/penas/${idPena}`, payload);
       } else {
-        await api.post<Pena>('/penas', payload);
+        await api.post<Pena>('/penas', { ...payload, chaveIdempotencia: chave });
       }
 
-      setSucesso(idPena ? 'Pena atualizada com sucesso!' : 'Pena cadastrada com sucesso!');
       await carregarDados();
       if (!idPena) limparFormulario();
+      setSucesso(idPena ? 'Pena atualizada com sucesso!' : 'Pena cadastrada com sucesso!');
       if (onSalvo) onSalvo();
     } catch (err: any) {
       if (err instanceof ApiError && err.fieldErrors) {
         setFieldErrors(err.fieldErrors);
       }
+      if (err?.code === 'PENA_JA_CADASTRADA') await carregarDados();
       setErro(err?.message || 'Falha ao salvar pena.');
     } finally {
       setSalvando(false);
@@ -380,6 +373,9 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                   onChange={(e) => setDataTermino(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-slate-50 text-slate-700 focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
                 />
+                {!dataTermino && (
+                  <p className="text-xs text-slate-500 mt-1">Será calculado pelo servidor ao salvar.</p>
+                )}
               </div>
             </div>
 

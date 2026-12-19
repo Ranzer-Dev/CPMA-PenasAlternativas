@@ -5,6 +5,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.UUID;
 
 public class CadastroPenaRequest {
 
@@ -35,6 +36,11 @@ public class CadastroPenaRequest {
 
     private List<Long> outrasInstituicoesIds;
 
+    /** Opcional e so usada no cadastro: repetir a mesma chave devolve a pena ja criada. */
+    private UUID chaveIdempotencia;
+
+    public UUID getChaveIdempotencia() { return chaveIdempotencia; }
+    public void setChaveIdempotencia(UUID chaveIdempotencia) { this.chaveIdempotencia = chaveIdempotencia; }
     public Long getUsuarioId() { return usuarioId; }
     public void setUsuarioId(Long usuarioId) { this.usuarioId = usuarioId; }
     public Long getInstituicaoId() { return instituicaoId; }

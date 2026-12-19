@@ -239,6 +239,37 @@ function erroDeConexao(err: any): ApiError {
   );
 }
 
+/**
+ * Repete um pedido idempotente quando a conexao ou o servidor falham (erros 4xx nao adianta repetir).
+ * `cancelado` interrompe as tentativas, por exemplo quando a tela ja mudou.
+ */
+export async function comNovasTentativas<T>(
+  pedido: () => Promise<T>,
+  cancelado: () => boolean = () => false,
+  esperasMs: number[] = [500, 2000],
+): Promise<T> {
+  for (const espera of esperasMs) {
+    try {
+      return await pedido();
+    } catch (err) {
+      const passageiro = err instanceof ApiError && (err.status === 0 || err.status >= 500);
+      if (!passageiro || cancelado()) throw err;
+      await new Promise((ok) => setTimeout(ok, espera));
+      if (cancelado()) throw err;
+    }
+  }
+  return pedido();
+}
+
+/** UUID v4 para identificar um envio. crypto.randomUUID nao existe em http fora de localhost. */
+export function novaChaveIdempotencia(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
 export const api = {
   get: <T>(path: string, options?: RequestOptions) =>
     apiRequest<T>(path, { ...options, method: 'GET' }),

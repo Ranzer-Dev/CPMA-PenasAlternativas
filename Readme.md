@@ -252,6 +252,7 @@ erDiagram
         text atividades_acordadas
         int horas_semanais
         float8 tempo_pena
+        uuid chave_idempotencia UK
         int horas_totais
         bigint fk_usuario_id_usuario FK
         bigint fk_instituicao_id_instituicao FK
@@ -341,6 +342,12 @@ erDiagram
 | Eventos (criação, código do Totem, auditoria) | `TIMESTAMPTZ` / `Instant` | A API devolve em UTC (`Z`) e a tela converte para a hora local. |
 
 A migração V2 converte os dados antigos. O que não pôde ser convertido, ou cujas horas não batem com os horários, fica listado em `migracao_datas_revisao` com o total anterior mantido. Faça um backup (`pg_dump`) antes de subir esta versão sobre um banco com dados.
+
+#### Reenvio do cadastro de pena
+
+O painel envia `chaveIdempotencia` (UUID) em `POST /penas`. Se a resposta se perder e o delegado salvar de novo, o servidor reconhece a chave e devolve a pena já criada. A mesma chave com dados diferentes é recusada com `409 PENA_JA_CADASTRADA`. Sem a chave, cada pedido cria uma pena.
+
+A data de término é calculada só pelo servidor: se a estimativa não responder, o painel deixa o campo vazio e a data é calculada ao salvar.
 
 ## 🛠️ Tecnologias Utilizadas
 

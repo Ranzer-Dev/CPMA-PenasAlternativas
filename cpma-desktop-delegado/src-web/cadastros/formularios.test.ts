@@ -13,7 +13,6 @@ import {
   recusaDaPena,
   recusaDoUsuario,
   semDisponibilidade,
-  terminoLocal,
 } from './formularios';
 
 const USUARIO: FormUsuario = {
@@ -113,10 +112,5 @@ describe('pena', () => {
   it('estimativa local: semanas arredondadas para cima, meses com 1 casa', () => {
     expect(estimativaLocal(120, 8)).toEqual({ semanas: 15, meses: 3.8 });
     expect(estimativaLocal(100, 8)).toEqual({ semanas: 13, meses: 3.1 });
-  });
-
-  it('termino local soma semanas x 7 dias', () => {
-    expect(terminoLocal('2024-03-01', 15)).toBe('2024-06-14');
-    expect(terminoLocal('2024-02-22', 1)).toBe('2024-02-29');
   });
 });
