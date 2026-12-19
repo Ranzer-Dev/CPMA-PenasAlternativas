@@ -9,8 +9,6 @@ import java.util.Optional;
 @Repository
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
-    Optional<Usuario> findByCpf(String cpf);
-
     Optional<Usuario> findByCodigo(String codigo);
 
     boolean existsByCpf(String cpf);

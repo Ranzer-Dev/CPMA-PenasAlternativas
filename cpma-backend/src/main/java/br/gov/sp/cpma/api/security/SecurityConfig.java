@@ -1,5 +1,7 @@
 package br.gov.sp.cpma.api.security;
 
+import br.gov.sp.cpma.domain.entity.Pena;
+import br.gov.sp.cpma.domain.entity.Usuario;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.service.TokenService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,6 +14,8 @@ import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 import org.springframework.web.filter.CorsFilter;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.function.Function;
 
 @Configuration
 public class SecurityConfig {
@@ -46,7 +50,7 @@ public class SecurityConfig {
             TokenService tokenService,
             @Autowired(required = false) PenaRepository penaRepository) {
         FilterRegistrationBean<AdminAuthFilter> registration = new FilterRegistrationBean<>(
-                new AdminAuthFilter(tokenService, penaRepository)
+                new AdminAuthFilter(tokenService, new PoliticaAcessoApenado(donoDaPena(penaRepository)))
         );
         registration.addUrlPatterns(
                 "/usuarios",
@@ -70,9 +74,21 @@ public class SecurityConfig {
                 "/api/v1/auditoria",
                 "/api/v1/auditoria/*",
                 "/totem/codigo-temporario",
-                "/api/v1/totem/codigo-temporario"
+                "/api/v1/totem/codigo-temporario",
+                "/totem/reconhecer",
+                "/api/v1/totem/reconhecer"
         );
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 60);
         return registration;
+    }
+
+    /** Id do dono de cada pena. Sem repositorio (fatias de teste), nenhuma pena tem dono: nada e liberado. */
+    private static Function<Long, Optional<Long>> donoDaPena(PenaRepository penaRepository) {
+        if (penaRepository == null) {
+            return penaId -> Optional.empty();
+        }
+        return penaId -> penaRepository.findById(penaId)
+                .map(Pena::getUsuario)
+                .map(Usuario::getIdUsuario);
     }
 }

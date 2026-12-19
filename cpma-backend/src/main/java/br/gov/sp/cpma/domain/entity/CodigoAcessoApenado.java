@@ -32,8 +32,9 @@ public class CodigoAcessoApenado {
     @Column(name = "data_uso")
     private LocalDateTime dataUso;
 
+    @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
-    private String status;
+    private StatusCodigoAcesso status;
 
     @PrePersist
     public void prePersist() {
@@ -41,7 +42,7 @@ public class CodigoAcessoApenado {
             this.dataGeracao = LocalDateTime.now();
         }
         if (this.status == null) {
-            this.status = "ATIVO";
+            this.status = StatusCodigoAcesso.ATIVO;
         }
     }
 
@@ -101,11 +102,11 @@ public class CodigoAcessoApenado {
         this.dataUso = dataUso;
     }
 
-    public String getStatus() {
+    public StatusCodigoAcesso getStatus() {
         return status;
     }
 
-    public void setStatus(String status) {
+    public void setStatus(StatusCodigoAcesso status) {
         this.status = status;
     }
 }

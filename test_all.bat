@@ -29,7 +29,12 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo.
-echo [3/4] Validando build de cpma-desktop-delegado (React + TypeScript + Vite)...
+echo [3/4] Testando e validando build de cpma-desktop-delegado (Vitest + React + TypeScript + Vite)...
+call npm --prefix cpma-desktop-delegado test
+if %ERRORLEVEL% NEQ 0 (
+    echo [ERRO] Falha nos testes do cpma-desktop-delegado!
+    exit /b %ERRORLEVEL%
+)
 call npm --prefix cpma-desktop-delegado run build
 if %ERRORLEVEL% NEQ 0 (
     echo [ERRO] Falha no build do cpma-desktop-delegado!
@@ -37,7 +42,12 @@ if %ERRORLEVEL% NEQ 0 (
 )
 
 echo.
-echo [4/4] Validando build de cpma-desktop-totem (React + TypeScript + Vite)...
+echo [4/4] Testando e validando build de cpma-desktop-totem (Vitest + React + TypeScript + Vite)...
+call npm --prefix cpma-desktop-totem test
+if %ERRORLEVEL% NEQ 0 (
+    echo [ERRO] Falha nos testes do cpma-desktop-totem!
+    exit /b %ERRORLEVEL%
+)
 call npm --prefix cpma-desktop-totem run build
 if %ERRORLEVEL% NEQ 0 (
     echo [ERRO] Falha no build do cpma-desktop-totem!

@@ -1,5 +1,7 @@
 package br.gov.sp.cpma.domain.entity;
 
+import br.gov.sp.cpma.domain.entity.converter.MetodoAcessoConverter;
+import br.gov.sp.cpma.domain.entity.converter.BooleanoInteiroConverter;
 import jakarta.persistence.*;
 import java.time.LocalDateTime;
 
@@ -20,11 +22,13 @@ public class LogAcessoApenado {
     @JoinColumn(name = "fk_codigo_acesso_id")
     private CodigoAcessoApenado codigoAcesso;
 
+    @Convert(converter = MetodoAcessoConverter.class)
     @Column(name = "metodo", nullable = false)
-    private String metodo;
+    private MetodoAcesso metodo;
 
+    @Convert(converter = BooleanoInteiroConverter.class)
     @Column(name = "sucesso", nullable = false)
-    private Integer sucesso;
+    private Boolean sucesso;
 
     @Column(name = "codigo_tentado")
     private String codigoTentado;
@@ -66,19 +70,19 @@ public class LogAcessoApenado {
         this.codigoAcesso = codigoAcesso;
     }
 
-    public String getMetodo() {
+    public MetodoAcesso getMetodo() {
         return metodo;
     }
 
-    public void setMetodo(String metodo) {
+    public void setMetodo(MetodoAcesso metodo) {
         this.metodo = metodo;
     }
 
-    public Integer getSucesso() {
-        return sucesso;
+    public boolean isSucesso() {
+        return Boolean.TRUE.equals(sucesso);
     }
 
-    public void setSucesso(Integer sucesso) {
+    public void setSucesso(boolean sucesso) {
         this.sucesso = sucesso;
     }
 

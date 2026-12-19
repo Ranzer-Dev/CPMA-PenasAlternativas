@@ -30,40 +30,35 @@ function normalizeTerminalKey(key?: string): string {
 
 let currentConfig: TotemConfig = loadFromLocalStorage();
 
+/** Config valida a partir de uma base e de valores parciais: IP e terminal sem espacos, porta numerica, chave oficial. */
+export function normalizarConfig(base: TotemConfig, parcial: Partial<TotemConfig>): TotemConfig {
+  return {
+    ...base,
+    ...parcial,
+    serverIp: String(parcial.serverIp ?? base.serverIp).trim() || DEFAULT_TOTEM_CONFIG.serverIp,
+    serverPort: Number(parcial.serverPort ?? base.serverPort) || DEFAULT_TOTEM_CONFIG.serverPort,
+    terminalId: String(parcial.terminalId ?? base.terminalId).trim() || DEFAULT_TOTEM_CONFIG.terminalId,
+    terminalKey: normalizeTerminalKey(parcial.terminalKey ?? base.terminalKey),
+  };
+}
+
 function loadFromLocalStorage(): TotemConfig {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      return {
-        ...DEFAULT_TOTEM_CONFIG,
-        ...parsed,
-        serverPort: Number(parsed.serverPort || 8080),
-        terminalKey: normalizeTerminalKey(parsed.terminalKey),
-      };
-    }
+    const salvo = JSON.parse(localStorage.getItem(STORAGE_KEY) || 'null');
+    if (salvo) return normalizarConfig(DEFAULT_TOTEM_CONFIG, salvo);
   } catch {
-    // fallback silencioso
+    // config corrompida: usa o padrao
   }
   return { ...DEFAULT_TOTEM_CONFIG };
 }
 
+/** No Electron, a config do arquivo do app prevalece sobre a do navegador (e e copiada para ele). */
 export async function initTotemConfig(): Promise<TotemConfig> {
-  if (window.electronAPI?.getConfig) {
-    try {
-      const electronCfg = await window.electronAPI.getConfig();
-      if (electronCfg && electronCfg.serverIp) {
-        currentConfig = {
-          ...currentConfig,
-          ...electronCfg,
-          serverPort: Number(electronCfg.serverPort || 8080),
-          terminalKey: normalizeTerminalKey(electronCfg.terminalKey),
-        };
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(currentConfig));
-      }
-    } catch {
-      // mantém config local
-    }
+  const doElectron = await window.electronAPI?.getConfig?.().catch(() => null);
+  if (doElectron?.serverIp) {
+    // sem chave no arquivo vale a chave oficial, nao a do navegador
+    currentConfig = normalizarConfig(currentConfig, { ...doElectron, terminalKey: doElectron.terminalKey ?? '' });
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(currentConfig));
   }
   return currentConfig;
 }
@@ -73,30 +68,17 @@ export function getTotemConfig(): TotemConfig {
 }
 
 export async function saveTotemConfig(partial: Partial<TotemConfig>): Promise<TotemConfig> {
-  currentConfig = {
-    ...currentConfig,
-    ...partial,
-    serverIp: String(partial.serverIp ?? currentConfig.serverIp).trim() || '127.0.0.1',
-    serverPort: Number(partial.serverPort ?? currentConfig.serverPort) || 8080,
-    terminalId: String(partial.terminalId ?? currentConfig.terminalId).trim() || 'TOTEM-DELEGACIA-01',
-    terminalKey: normalizeTerminalKey(partial.terminalKey ?? currentConfig.terminalKey),
-  };
-
+  currentConfig = normalizarConfig(currentConfig, partial);
   localStorage.setItem(STORAGE_KEY, JSON.stringify(currentConfig));
-
-  if (window.electronAPI?.saveConfig) {
-    try {
-      await window.electronAPI.saveConfig(currentConfig);
-    } catch {
-      // ignora erro IPC
-    }
-  }
-
+  await window.electronAPI?.saveConfig?.(currentConfig).catch(() => {
+    // falha de IPC: a config do navegador ja foi salva
+  });
   return { ...currentConfig };
 }
 
 export function getTotemApiBaseUrl(overrideConfig?: Partial<TotemConfig>): string {
-  const ip = (overrideConfig?.serverIp ?? currentConfig.serverIp).trim();
+  // IP em branco no formulario de teste usa o IP configurado (antes virava http://:porta)
+  const ip = (overrideConfig?.serverIp || currentConfig.serverIp).trim();
   const port = overrideConfig?.serverPort ?? currentConfig.serverPort ?? 8080;
   return `http://${ip}:${port}/api/v1`;
 }
@@ -125,67 +107,70 @@ async function totemFetch<T>(
   optionsExtra: { timeoutMs?: number; overrideConfig?: Partial<TotemConfig>; bearerToken?: string } = {},
 ): Promise<T> {
   const baseUrl = getTotemApiBaseUrl(optionsExtra.overrideConfig);
-  const terminalKey = normalizeTerminalKey(
-    optionsExtra.overrideConfig?.terminalKey ?? currentConfig.terminalKey,
-  );
-  const timeoutMs = optionsExtra.timeoutMs ?? 12000;
-
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    'X-Totem-Terminal-Key': terminalKey,
-    ...(options.headers as Record<string, string> | undefined),
-  };
-
-  if (optionsExtra.bearerToken) {
-    headers['Authorization'] = `Bearer ${optionsExtra.bearerToken}`;
-  }
-
+  const timer = setTimeout(() => controller.abort(), optionsExtra.timeoutMs || 12000);
   try {
     const response = await fetch(`${baseUrl}${endpoint}`, {
       ...options,
-      headers,
+      headers: montarCabecalhos(options, optionsExtra),
       signal: controller.signal,
     });
-
     if (response.status === 204) {
       return undefined as unknown as T;
     }
-
-    const contentType = response.headers.get('content-type') || '';
-    const isJson = contentType.includes('application/json');
-    const body = isJson ? await response.json().catch(() => null) : await response.text().catch(() => '');
-
+    const body = await lerCorpo(response);
     if (!response.ok) {
-      const msg =
-        (body && typeof body === 'object' && (body.message || body.motivo || body.mensagem || body.error)) ||
-        `Erro HTTP ${response.status} ao comunicar com o servidor da Delegacia.`;
-      const code = body && typeof body === 'object' ? body.errorCode || body.code : undefined;
-      throw new TotemApiError(msg, response.status, code);
+      throw erroDaResposta(response.status, body);
     }
-
     return body as T;
   } catch (err: any) {
-    if (err instanceof TotemApiError) {
-      throw err;
-    }
-    if (err?.name === 'AbortError') {
-      throw new TotemApiError(
-        `Tempo limite esgotado ao conectar ao PC do Delegado (${baseUrl}). Verifique o cabo de rede.`,
-        0,
-        'NETWORK_TIMEOUT',
-      );
-    }
-    throw new TotemApiError(
-      `Sem conexão com o PC do Delegado (${baseUrl}). Verifique o cabo de rede ou o IP configurado.`,
-      0,
-      'NETWORK_OFFLINE',
-    );
+    throw err instanceof TotemApiError ? err : erroDeConexao(err, baseUrl);
   } finally {
     clearTimeout(timer);
   }
+}
+
+function montarCabecalhos(
+  options: RequestInit,
+  extra: { overrideConfig?: Partial<TotemConfig>; bearerToken?: string },
+): Record<string, string> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    'X-Totem-Terminal-Key': normalizeTerminalKey(extra.overrideConfig?.terminalKey ?? currentConfig.terminalKey),
+    ...(options.headers as Record<string, string> | undefined),
+  };
+  if (extra.bearerToken) {
+    headers['Authorization'] = `Bearer ${extra.bearerToken}`;
+  }
+  return headers;
+}
+
+async function lerCorpo(response: Response): Promise<unknown> {
+  const isJson = (response.headers.get('content-type') || '').includes('application/json');
+  return isJson ? response.json().catch(() => null) : response.text().catch(() => '');
+}
+
+function erroDaResposta(status: number, body: unknown): TotemApiError {
+  const corpo: any = body && typeof body === 'object' ? body : {};
+  const msg =
+    corpo.message || corpo.motivo || corpo.mensagem || corpo.error ||
+    `Erro HTTP ${status} ao comunicar com o servidor da Delegacia.`;
+  return new TotemApiError(msg, status, corpo.errorCode || corpo.code);
+}
+
+function erroDeConexao(err: any, baseUrl: string): TotemApiError {
+  if (err?.name === 'AbortError') {
+    return new TotemApiError(
+      `Tempo limite esgotado ao conectar ao PC do Delegado (${baseUrl}). Verifique o cabo de rede.`,
+      0,
+      'NETWORK_TIMEOUT',
+    );
+  }
+  return new TotemApiError(
+    `Sem conexão com o PC do Delegado (${baseUrl}). Verifique o cabo de rede ou o IP configurado.`,
+    0,
+    'NETWORK_OFFLINE',
+  );
 }
 
 export const totemApi = {
@@ -250,11 +235,9 @@ export const totemApi = {
       ),
     ]);
 
-    const penasOrdenadas = [...(penas || [])].sort((a, b) => b.id - a.id);
-    const penaPrincipal =
-      penasOrdenadas.find((p) => (p.horasCumpridas || 0) < (p.horasCumprir || 0)) ||
-      penasOrdenadas[0] ||
-      null;
+    // O backend ja devolve as penas da mais recente para a mais antiga (data de inicio).
+    const penasOrdenadas = penas || [];
+    const penaPrincipal = penasOrdenadas[0] || null;
 
     let resumo: ResumoCumprimentoResponse | null = null;
     let registros: RegistroTrabalhoResponse[] = [];
@@ -262,12 +245,12 @@ export const totemApi = {
     if (penaPrincipal) {
       const [resumoResp, registrosResp] = await Promise.all([
         totemFetch<ResumoCumprimentoResponse>(
-          `/penas/${penaPrincipal.id}/resumo`,
+          `/penas/${penaPrincipal.idPena}/resumo`,
           { method: 'GET' },
           { bearerToken: tokenSessao },
         ).catch(() => null),
         totemFetch<RegistroTrabalhoResponse[]>(
-          `/registros-trabalho/pena/${penaPrincipal.id}`,
+          `/registros-trabalho/pena/${penaPrincipal.idPena}`,
           { method: 'GET' },
           { bearerToken: tokenSessao },
         ).catch(() => []),

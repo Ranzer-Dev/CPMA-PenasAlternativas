@@ -1,0 +1,38 @@
+import { describe, expect, it, vi } from 'vitest';
+import { facialService } from './facialService';
+
+const SIDECAR = 'http://127.0.0.1:8001';
+
+describe('facialService (cpma-facial-service na porta 8001)', () => {
+  it('health ok e falha', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 200 })));
+    expect(await facialService.checkLocalSidecarHealth()).toBe(true);
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
+    expect(await facialService.checkLocalSidecarHealth()).toBe(false);
+  });
+
+  it('URL do video MJPEG evita cache', () => {
+    vi.spyOn(Date, 'now').mockReturnValue(1234);
+    expect(facialService.getLocalMjpegStreamUrl()).toBe(`${SIDECAR}/camera/stream?camera_index=0&t=1234`);
+  });
+
+  it('captura com GET /camera/capture e devolve o base64 puro (como a captura WebRTC)', async () => {
+    const fetchFalso = vi.fn(async () =>
+      new Response(JSON.stringify({ success: true, base64: 'data:image/jpeg;base64,QUJD', rawBase64: 'QUJD', faceDetected: true }), { status: 200 }));
+    vi.stubGlobal('fetch', fetchFalso);
+
+    expect(await facialService.captureFromLocalSidecar()).toBe('QUJD');
+    expect(fetchFalso).toHaveBeenCalledWith(`${SIDECAR}/camera/capture`, { method: 'GET' });
+  });
+
+  it('erro do servico usa o detail', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () =>
+      new Response(JSON.stringify({ detail: 'Nao foi possivel acessar a webcam local.' }), { status: 500 })));
+    await expect(facialService.captureFromLocalSidecar()).rejects.toThrow('Nao foi possivel acessar a webcam local.');
+  });
+
+  it('resposta sem imagem e erro', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true }), { status: 200 })));
+    await expect(facialService.captureFromLocalSidecar()).rejects.toThrow('Imagem vazia retornada pela câmera.');
+  });
+});

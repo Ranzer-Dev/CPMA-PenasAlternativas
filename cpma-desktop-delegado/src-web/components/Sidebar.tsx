@@ -1,5 +1,5 @@
 import React from 'react';
-import { Administrador } from '../types';
+import { Administrador, ViewDelegado } from '../types';
 import {
   LayoutDashboard,
   Users,
@@ -15,8 +15,8 @@ import {
 
 interface SidebarProps {
   admin: Administrador | null;
-  currentView: string;
-  onNavigate: (view: string) => void;
+  currentView: ViewDelegado;
+  onNavigate: (view: ViewDelegado) => void;
   onLogout: () => void;
   collapsed: boolean;
   onToggleCollapse: () => void;
@@ -30,7 +30,7 @@ export const Sidebar: React.FC<SidebarProps> = ({
   collapsed,
   onToggleCollapse,
 }) => {
-  const navSections = [
+  const navSections: { title: string; items: { id: ViewDelegado; label: string; icon: React.ElementType }[] }[] = [
     {
       title: 'VISÃO GERAL',
       items: [

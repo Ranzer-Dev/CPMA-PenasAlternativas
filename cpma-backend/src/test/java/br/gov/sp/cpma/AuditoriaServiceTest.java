@@ -1,5 +1,8 @@
 package br.gov.sp.cpma;
 
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.ParameterizedTest;
+import br.gov.sp.cpma.domain.entity.MetodoAcesso;
 import br.gov.sp.cpma.api.dto.EstatisticasAuditoriaDTO;
 import br.gov.sp.cpma.api.dto.LogAuditoriaDTO;
 import br.gov.sp.cpma.domain.entity.LogAcessoApenado;
@@ -45,8 +48,8 @@ class AuditoriaServiceTest {
         logSucesso = new LogAcessoApenado();
         logSucesso.setIdLog(1L);
         logSucesso.setUsuario(usuario);
-        logSucesso.setMetodo("2FA_ETAPA2_BIOMETRIA");
-        logSucesso.setSucesso(1);
+        logSucesso.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
+        logSucesso.setSucesso(true);
         logSucesso.setCodigoTentado("123456");
         logSucesso.setMensagem("Acesso 2FA validado com sucesso");
         logSucesso.setDataHora(LocalDateTime.now().minusMinutes(10));
@@ -54,16 +57,16 @@ class AuditoriaServiceTest {
         logFalhaBiometrica = new LogAcessoApenado();
         logFalhaBiometrica.setIdLog(2L);
         logFalhaBiometrica.setUsuario(usuario);
-        logFalhaBiometrica.setMetodo("2FA_ETAPA2_BIOMETRIA");
-        logFalhaBiometrica.setSucesso(0);
+        logFalhaBiometrica.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
+        logFalhaBiometrica.setSucesso(false);
         logFalhaBiometrica.setCodigoTentado("123456");
         logFalhaBiometrica.setMensagem("Falha biometrica: rosto nao confere com titular");
         logFalhaBiometrica.setDataHora(LocalDateTime.now().minusMinutes(5));
 
         logFalhaCodigo = new LogAcessoApenado();
         logFalhaCodigo.setIdLog(3L);
-        logFalhaCodigo.setMetodo("CODIGO_ACESSO");
-        logFalhaCodigo.setSucesso(0);
+        logFalhaCodigo.setMetodo(MetodoAcesso.CODIGO_ACESSO);
+        logFalhaCodigo.setSucesso(false);
         logFalhaCodigo.setCodigoTentado("999999");
         logFalhaCodigo.setMensagem("Codigo nao encontrado ou inativo");
         logFalhaCodigo.setDataHora(LocalDateTime.now().minusMinutes(1));
@@ -105,10 +108,98 @@ class AuditoriaServiceTest {
 
         EstatisticasAuditoriaDTO stats = auditoriaService.obterEstatisticas();
 
-        assertEquals(3, stats.getTotalLogs());
-        assertEquals(1, stats.getTotalSucessos());
-        assertEquals(2, stats.getTotalFalhas());
-        assertEquals(1, stats.getFalhasBiometricas());
-        assertEquals(1, stats.getFalhasCodigo());
+        assertEquals(3, stats.totalLogs());
+        assertEquals(1, stats.totalSucessos());
+        assertEquals(2, stats.totalFalhas());
+        assertEquals(1, stats.falhasBiometricas());
+        assertEquals(1, stats.falhasCodigo());
+    }
+
+    @ParameterizedTest(name = "falha com {0} -> {1}")
+    @CsvSource({
+            "ETAPA2_BIOMETRIA,        CRITICO",
+            "RECONHECIMENTO_FACIAL,   CRITICO",
+            "FACIAL,                  CRITICO",
+            "ETAPA1_CODIGO,           ALERTA",
+            "CODIGO_ACESSO,           ALERTA",
+            "TERMINAL_NAO_AUTORIZADO, ALERTA"
+    })
+    void todaFalhaBiometricaECritica(MetodoAcesso metodo, String risco) {
+        LogAcessoApenado falha = new LogAcessoApenado();
+        falha.setMetodo(metodo);
+        falha.setSucesso(false);
+        falha.setMensagem("Tentativa recusada");
+        when(logAcessoRepository.findAllByOrderByDataHoraDesc()).thenReturn(List.of(falha));
+
+        List<LogAuditoriaDTO> dtos = auditoriaService.listarLogs(null, null, false);
+
+        assertEquals(risco, dtos.get(0).getNivelRisco());
+    }
+
+    @ParameterizedTest(name = "falha por codigo com mensagem \"{0}\" -> {1}")
+    @CsvSource(delimiter = ';', nullValues = "NULO", value = {
+            "Rosto nao confere;          CRITICO",
+            "Falha BIOMETRICA no totem;  CRITICO",
+            "Codigo expirado;            ALERTA",
+            "NULO;                       ALERTA"
+    })
+    void mensagemQueCitaORostoTambemECritica(String mensagem, String risco) {
+        LogAcessoApenado falha = new LogAcessoApenado();
+        falha.setMetodo(MetodoAcesso.ETAPA1_CODIGO);
+        falha.setSucesso(false);
+        falha.setMensagem(mensagem);
+        when(logAcessoRepository.findAllByOrderByDataHoraDesc()).thenReturn(List.of(falha));
+
+        assertEquals(risco, auditoriaService.listarLogs(null, null, false).get(0).getNivelRisco());
+    }
+
+    @Test
+    void falhaSemMetodoNemMensagemEAlerta() {
+        LogAcessoApenado falha = new LogAcessoApenado();
+        falha.setSucesso(false);
+        when(logAcessoRepository.findAllByOrderByDataHoraDesc()).thenReturn(List.of(falha));
+
+        assertEquals("ALERTA", auditoriaService.listarLogs(null, null, false).get(0).getNivelRisco());
+    }
+
+    @ParameterizedTest(name = "termo \"{0}\" encontra os logs {1}")
+    @CsvSource(delimiter = ';', value = {
+            "'  JOAO ';       1,2",
+            "345678;          1,2",
+            "999999;          3",
+            "INATIVO;         3",
+            "codigo_acesso;   3",
+            "2fa_etapa2;      1,2",
+            "PEN-100;         ''",
+            "'';              1,2,3"
+    })
+    void buscaPorTermoOlhaNomeCpfCodigoMensagemEMetodo(String termo, String idsEsperados) {
+        when(logAcessoRepository.findAllByOrderByDataHoraDesc())
+                .thenReturn(List.of(logSucesso, logFalhaBiometrica, logFalhaCodigo));
+
+        String ids = auditoriaService.listarLogs(null, termo, false).stream()
+                .map(dto -> String.valueOf(dto.getIdLog()))
+                .collect(java.util.stream.Collectors.joining(","));
+
+        assertEquals(idsEsperados == null ? "" : idsEsperados, ids);
+    }
+
+    @ParameterizedTest(name = "limite {0} devolve {1} logs")
+    @CsvSource({"2, 2", "0, 3", ", 3"})
+    void limiteSoValeQuandoPositivo(Integer limite, int quantidade) {
+        when(logAcessoRepository.findAllByOrderByDataHoraDesc())
+                .thenReturn(List.of(logSucesso, logFalhaBiometrica, logFalhaCodigo));
+
+        assertEquals(quantidade, auditoriaService.listarLogs(limite, null, null).size());
+    }
+
+    @Test
+    @DisplayName("Somente falhas busca direto as falhas no repositorio")
+    void somenteFalhasConsultaOsMalsucedidos() {
+        when(logAcessoRepository.findBySucessoOrderByDataHoraDesc(false)).thenReturn(List.of(logFalhaCodigo));
+
+        List<LogAuditoriaDTO> dtos = auditoriaService.listarLogs(null, null, true);
+
+        assertEquals(List.of(3L), dtos.stream().map(LogAuditoriaDTO::getIdLog).toList());
     }
 }

@@ -3,7 +3,6 @@ import {
   Instituicao,
   TipoInstituicao,
   DisponibilidadeDTO,
-  CadastroInstituicaoPayload,
 } from '../types';
 import { api, ApiError } from '../services/api';
 import { formatarTelefone, formatarCEP } from '../utils/formatters';
@@ -16,6 +15,7 @@ import {
   AlertCircle,
   Search,
 } from 'lucide-react';
+import { comDisponibilidade, payloadDaInstituicao, recusaDaInstituicao, semDisponibilidade } from '../cadastros/formularios';
 
 interface CadastroInstituicaoViewProps {
   onVoltar: () => void;
@@ -96,21 +96,13 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
 
   const handleAdicionarDisponibilidade = () => {
     if (!diaSemana) return;
-    const nova: DisponibilidadeDTO = {
-      diaSemana,
-      horaInicio1: horaInicio1 || undefined,
-      horaFim1: horaFim1 || undefined,
-      horaInicio2: horaInicio2 || undefined,
-      horaFim2: horaFim2 || undefined,
-    };
-    setDisponibilidades((prev) => [
-      ...prev.filter((d) => d.diaSemana !== diaSemana),
-      nova,
-    ]);
+    setDisponibilidades((prev) =>
+      comDisponibilidade(prev, { diaSemana, horaInicio1, horaFim1, horaInicio2, horaFim2 }),
+    );
   };
 
   const handleRemoverDisponibilidade = (dia: string) => {
-    setDisponibilidades((prev) => prev.filter((d) => d.diaSemana !== dia));
+    setDisponibilidades((prev) => semDisponibilidade(prev, dia));
   };
 
   const handleSalvarTipo = async (e: React.FormEvent) => {
@@ -136,31 +128,19 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
     setFieldErrors({});
     setSucesso(null);
 
-    if (!nome.trim()) {
-      setErro('O nome da instituição é obrigatório.');
-      setFieldErrors({ nome: 'O nome da instituição é obrigatório.' });
-      return;
-    }
-
-    if (!tipoId) {
-      setErro('Selecione ou crie um tipo de instituição.');
+    const recusa = recusaDaInstituicao({ nome, tipoId });
+    if (recusa) {
+      setErro(recusa.erro);
+      setFieldErrors(recusa.campos);
       return;
     }
 
     setSalvando(true);
     try {
-      const payload: CadastroInstituicaoPayload = {
-        nome: nome.trim(),
-        endereco: endereco.trim() || undefined,
-        bairro: bairro.trim() || undefined,
-        cidade: cidade.trim() || 'Votorantim',
-        uf: (uf.trim() || 'SP').toUpperCase(),
-        cep: cep.replace(/\D/g, '') || undefined,
-        responsavel: responsavel.trim() || undefined,
-        telefone: telefone.replace(/\D/g, '') || undefined,
-        tipoId,
+      const payload = payloadDaInstituicao(
+        { nome, endereco, bairro, cidade, uf, cep, responsavel, telefone, tipoId },
         disponibilidades,
-      };
+      );
 
       if (idInst) {
         await api.put<Instituicao>(`/instituicoes/${idInst}`, payload);

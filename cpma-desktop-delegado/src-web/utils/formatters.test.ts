@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest';
+import { calcularHorasTrabalhadas as horas } from './formatters';
+import horasTurnos from '@contracts/horas-turnos.json';
+import cpfCasos from '@contracts/cpf-casos.json';
+import {
+  calcularHorasTrabalhadas,
+  formatarCEP,
+  formatarCPF,
+  formatarData,
+  formatarHora,
+  formatarTelefone,
+  limparCPF,
+  validarCPF,
+} from './formatters';
+
+type CasoHoras = { nome: string; inicio: string | null; almoco: string | null; volta: string | null; saida: string | null; horas: number };
+
+describe('calcularHorasTrabalhadas segue contracts/horas-turnos.json (mesma regra do backend)', () => {
+  it.each((horasTurnos.casos as CasoHoras[]).map((c) => [c.nome, c]))('%s', (_nome, c) => {
+    const caso = c as CasoHoras;
+    expect(
+      calcularHorasTrabalhadas(caso.inicio ?? undefined, caso.almoco ?? undefined, caso.volta ?? undefined, caso.saida ?? undefined),
+    ).toBe(caso.horas);
+  });
+});
+
+describe('validarCPF segue contracts/cpf-casos.json (mesma regra do backend)', () => {
+  it.each(cpfCasos.validos)('aceita %s', (cpf) => expect(validarCPF(cpf)).toBe(true));
+  it.each(cpfCasos.invalidos)('recusa "%s"', (cpf) => expect(validarCPF(cpf)).toBe(false));
+});
+
+describe('mascaras', () => {
+  it.each([
+    ['', ''], ['529', '529'], ['5299', '529.9'], ['529982', '529.982'], ['5299822', '529.982.2'],
+    ['529982247', '529.982.247'], ['5299822472', '529.982.247-2'], ['529.982.247-25999', '529.982.247-25'],
+  ])('CPF %s -> %s', (entrada, saida) => expect(formatarCPF(entrada)).toBe(saida));
+
+  it('limparCPF tira tudo que nao e digito', () => {
+    expect(limparCPF('529.982.247-25')).toBe('52998224725');
+    expect(limparCPF(undefined as unknown as string)).toBe('');
+  });
+
+  it.each([
+    ['', ''], ['1', '(1'], ['15', '(15'], ['153', '(15) 3'], ['153222', '(15) 3222'],
+    ['1532221', '(15) 3222-1'], ['1532221234', '(15) 3222-1234'], ['15991234567', '(15) 99123-4567'],
+  ])('telefone %s -> %s', (entrada, saida) => expect(formatarTelefone(entrada)).toBe(saida));
+
+  it('telefone so com letras fica vazio (antes mostrava "(")', () => {
+    expect(formatarTelefone('abc')).toBe('');
+  });
+
+  it.each([['', ''], ['18110', '18110'], ['181100', '18110-0'], ['18110000999', '18110-000']])(
+    'CEP %s -> %s', (entrada, saida) => expect(formatarCEP(entrada)).toBe(saida));
+
+  it.each([[undefined, '-'], ['2024-02-29', '29/02/2024'], ['2024-02-29T10:00:00', '29/02/2024'], ['29/02/2024', '29/02/2024']])(
+    'data %s -> %s', (entrada, saida) => expect(formatarData(entrada)).toBe(saida));
+
+  it.each([[undefined, '--:--'], ['08:30:00', '08:30'], ['08:30', '08:30']])(
+    'hora %s -> %s', (entrada, saida) => expect(formatarHora(entrada)).toBe(saida));
+});
+
+describe('bordas das horas (fora do contrato)', () => {
+  it('um minuto de turno ainda conta', () => {
+    expect(horas('08:00', '08:01')).toBe(0.02);
+  });
+
+  it('meia-noite vale zero hora', () => {
+    expect(horas('00:30', '01:00')).toBe(0.5);
+  });
+});

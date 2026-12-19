@@ -10,14 +10,14 @@ import br.gov.sp.cpma.domain.entity.RegistroDeTrabalho;
 import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.repository.RegistroDeTrabalhoRepository;
+import br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.Duration;
 import java.time.LocalTime;
-import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class RegistroTrabalhoService {
@@ -39,13 +39,10 @@ public class RegistroTrabalhoService {
         Pena pena = penaRepository.findById(req.getPenaId())
                 .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
 
-        Instituicao instituicao = null;
-        if (req.getInstituicaoId() != null) {
-            instituicao = instituicaoRepository.findById(req.getInstituicaoId())
-                    .orElse(pena.getInstituicaoPrincipal());
-        } else {
-            instituicao = pena.getInstituicaoPrincipal();
-        }
+        // Instituicao informada e existente; senao, a principal da pena.
+        Instituicao instituicao = Optional.ofNullable(req.getInstituicaoId())
+                .flatMap(instituicaoRepository::findById)
+                .orElse(pena.getInstituicaoPrincipal());
 
         Double horas = req.getHorasCumpridas();
         if (horas == null || horas <= 0.0) {
@@ -65,48 +62,6 @@ public class RegistroTrabalhoService {
 
         RegistroDeTrabalho salvo = registroRepository.save(reg);
         return new RegistroTrabalhoResponse(salvo);
-    }
-
-    @Transactional
-    public List<RegistroTrabalhoResponse> registrarEmLote(List<CadastroRegistroTrabalhoRequest> requests) {
-        if (requests == null || requests.isEmpty()) {
-            return List.of();
-        }
-
-        List<RegistroDeTrabalho> registros = new ArrayList<>();
-        for (CadastroRegistroTrabalhoRequest req : requests) {
-            Pena pena = penaRepository.findById(req.getPenaId())
-                    .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
-
-            Instituicao instituicao = null;
-            if (req.getInstituicaoId() != null) {
-                instituicao = instituicaoRepository.findById(req.getInstituicaoId())
-                        .orElse(pena.getInstituicaoPrincipal());
-            } else {
-                instituicao = pena.getInstituicaoPrincipal();
-            }
-
-            Double horas = req.getHorasCumpridas();
-            if (horas == null || horas <= 0.0) {
-                horas = calcularHorasPelosHorarios(req.getHorarioInicio(), req.getHorarioAlmoco(), req.getHorarioVolta(), req.getHorarioSaida());
-            }
-
-            RegistroDeTrabalho reg = new RegistroDeTrabalho();
-            reg.setPena(pena);
-            reg.setInstituicao(instituicao);
-            reg.setDataTrabalho(req.getDataTrabalho());
-            reg.setHorasCumpridas(horas);
-            reg.setAtividades(req.getAtividades());
-            reg.setHorarioInicio(req.getHorarioInicio());
-            reg.setHorarioAlmoco(req.getHorarioAlmoco());
-            reg.setHorarioVolta(req.getHorarioVolta());
-            reg.setHorarioSaida(req.getHorarioSaida());
-
-            registros.add(reg);
-        }
-
-        List<RegistroDeTrabalho> salvos = registroRepository.saveAll(registros);
-        return salvos.stream().map(RegistroTrabalhoResponse::new).toList();
     }
 
     @Transactional(readOnly = true)
@@ -134,16 +89,6 @@ public class RegistroTrabalhoService {
     }
 
     @Transactional(readOnly = true)
-    public RegistroTrabalhoResponse buscarUltimoRegistro(Long penaId) {
-        if (!penaRepository.existsById(penaId)) {
-            throw new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND);
-        }
-        return registroRepository.findFirstByPena_IdPenaOrderByDataTrabalhoDesc(penaId)
-                .map(RegistroTrabalhoResponse::new)
-                .orElse(null);
-    }
-
-    @Transactional(readOnly = true)
     public ResumoCumprimentoResponse obterResumo(Long penaId) {
         Pena pena = penaRepository.findById(penaId)
                 .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
@@ -155,15 +100,12 @@ public class RegistroTrabalhoService {
         return new ResumoCumprimentoResponse(pena.getIdPena(), usuarioId, usuarioNome, pena.getHorasTotais(), horasCumpridas);
     }
 
+    // Os horarios ja chegam validados pelo CadastroRegistroTrabalhoRequest (formato HH:mm).
     private Double calcularHorasPelosHorarios(String inicio, String almoco, String volta, String saida) {
-        try {
-            LocalTime tInicio = (inicio != null && !inicio.isBlank()) ? LocalTime.parse(inicio.trim()) : null;
-            LocalTime tAlmoco = (almoco != null && !almoco.isBlank()) ? LocalTime.parse(almoco.trim()) : null;
-            LocalTime tVolta = (volta != null && !volta.isBlank()) ? LocalTime.parse(volta.trim()) : null;
-            LocalTime tSaida = (saida != null && !saida.isBlank()) ? LocalTime.parse(saida.trim()) : null;
-            return br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal.calcularHorasPorTurnos(tInicio, tAlmoco, tVolta, tSaida);
-        } catch (Exception ex) {
-            return 0.0;
-        }
+        return CalculadoraExecucaoPenal.calcularHorasPorTurnos(horario(inicio), horario(almoco), horario(volta), horario(saida));
+    }
+
+    private static LocalTime horario(String valor) {
+        return valor == null || valor.isBlank() ? null : LocalTime.parse(valor.trim());
     }
 }

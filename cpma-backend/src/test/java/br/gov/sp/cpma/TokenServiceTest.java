@@ -14,70 +14,6 @@ public class TokenServiceTest {
     private static final String SECRET_LONGO = "chave-secreta-para-testes-unitarios-jwt-cpma-backend-2026";
 
     @Test
-    @DisplayName("Deve gerar e validar token de terminal totem com claims corretos")
-    void deveGerarEValidarTokenTotem() {
-        TokenService tokenService = new TokenService(SECRET_LONGO, 24);
-
-        String token = tokenService.gerarTokenTotem("TOTEM_EXTERNO_01", 1L);
-        assertNotNull(token);
-        assertFalse(token.isBlank());
-
-        Claims claims = tokenService.validarTokenTotem(token);
-        assertEquals("TOTEM_EXTERNO_01", claims.getSubject());
-        assertEquals("TOTEM", claims.get("type"));
-        assertEquals(1, ((Number) claims.get("adminId")).longValue());
-    }
-
-    @Test
-    @DisplayName("Deve validar token totem com prefixo Bearer")
-    void deveValidarTokenTotemComPrefixoBearer() {
-        TokenService tokenService = new TokenService(SECRET_LONGO, 24);
-
-        String token = tokenService.gerarTokenTotem("TOTEM_HALL", 2L);
-        Claims claims = tokenService.validarTokenTotem("Bearer " + token);
-
-        assertEquals("TOTEM_HALL", claims.getSubject());
-    }
-
-    @Test
-    @DisplayName("Deve lancar excecao quando token totem for nulo ou vazio")
-    void deveLancarExcecaoQuandoTokenForNuloOuVazio() {
-        TokenService tokenService = new TokenService(SECRET_LONGO, 24);
-
-        DomainException exNull = assertThrows(DomainException.class, () -> tokenService.validarTokenTotem(null));
-        assertEquals("TOKEN_REQUIRED", exNull.getCode());
-        assertEquals(HttpStatus.UNAUTHORIZED, exNull.getStatus());
-
-        DomainException exBlank = assertThrows(DomainException.class, () -> tokenService.validarTokenTotem("   "));
-        assertEquals("TOKEN_REQUIRED", exBlank.getCode());
-    }
-
-    @Test
-    @DisplayName("Deve rejeitar token quando tipo claim for incompativel com TOTEM")
-    void deveRejeitarTokenComTipoInvalido() {
-        TokenService tokenService = new TokenService(SECRET_LONGO, 24);
-
-        String tokenAdmin = tokenService.gerarTokenAdmin(1L, "12345678900", "Admin Teste", 1);
-        DomainException ex = assertThrows(DomainException.class, () -> tokenService.validarTokenTotem(tokenAdmin));
-
-        assertEquals("INVALID_TOKEN_TYPE", ex.getCode());
-        assertEquals(HttpStatus.FORBIDDEN, ex.getStatus());
-    }
-
-    @Test
-    @DisplayName("Deve rejeitar token com assinatura corrompida")
-    void deveRejeitarTokenCorrompido() {
-        TokenService tokenService = new TokenService(SECRET_LONGO, 24);
-
-        String token = tokenService.gerarTokenTotem("TOTEM_01", 1L);
-        String tokenAdulterado = token.substring(0, token.length() - 5) + "abcde";
-
-        DomainException ex = assertThrows(DomainException.class, () -> tokenService.validarTokenTotem(tokenAdulterado));
-        assertEquals("INVALID_TOKEN", ex.getCode());
-        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
-    }
-
-    @Test
     @DisplayName("Deve gerar token admin com claims estruturados")
     void deveGerarTokenAdmin() {
         TokenService tokenService = new TokenService(SECRET_LONGO, 12);
@@ -88,12 +24,63 @@ public class TokenServiceTest {
     }
 
     @Test
+    @DisplayName("Deve gerar e validar token de sessao do apenado com claims corretos")
+    void deveGerarEValidarTokenSessaoApenado() {
+        TokenService tokenService = new TokenService(SECRET_LONGO, 24);
+
+        String token = tokenService.gerarTokenSessaoApenado(7L, "Carlos Silva", "APN-001");
+        Claims claims = tokenService.validarToken(token);
+
+        assertEquals("7", claims.getSubject());
+        assertEquals("APENADO_SESSION", claims.get("type"));
+        assertEquals(7, ((Number) claims.get("usuarioId")).longValue());
+        assertEquals("APN-001", claims.get("codigo"));
+    }
+
+    @Test
+    @DisplayName("Deve validar token com prefixo Bearer")
+    void deveValidarTokenComPrefixoBearer() {
+        TokenService tokenService = new TokenService(SECRET_LONGO, 24);
+        String token = tokenService.gerarTokenAdmin(2L, "12345678900", "Admin Teste", 1);
+
+        Claims claims = tokenService.validarToken("Bearer " + token);
+
+        assertEquals("ADMIN", claims.get("type"));
+    }
+
+    @Test
+    @DisplayName("Deve lancar excecao quando token for nulo ou vazio")
+    void deveLancarExcecaoQuandoTokenForNuloOuVazio() {
+        TokenService tokenService = new TokenService(SECRET_LONGO, 24);
+
+        DomainException exNull = assertThrows(DomainException.class, () -> tokenService.validarToken(null));
+        assertEquals("TOKEN_REQUIRED", exNull.getCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, exNull.getStatus());
+
+        DomainException exBlank = assertThrows(DomainException.class, () -> tokenService.validarToken("   "));
+        assertEquals("TOKEN_REQUIRED", exBlank.getCode());
+    }
+
+    @Test
+    @DisplayName("Deve rejeitar token com assinatura corrompida")
+    void deveRejeitarTokenCorrompido() {
+        TokenService tokenService = new TokenService(SECRET_LONGO, 24);
+        String token = tokenService.gerarTokenAdmin(1L, "12345678900", "Admin Teste", 1);
+        String tokenAdulterado = token.substring(0, token.length() - 5) + "abcde";
+
+        DomainException ex = assertThrows(DomainException.class, () -> tokenService.validarToken(tokenAdulterado));
+        assertEquals("INVALID_TOKEN", ex.getCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
+    }
+
+    @Test
     @DisplayName("Deve inicializar com chave curta aplicando padding de seguranca de 32 bytes")
     void deveInicializarComChaveCurta() {
         TokenService tokenService = new TokenService("chave-curta", 24);
-        String token = tokenService.gerarTokenTotem("TOTEM_TESTE", 1L);
+        String token = tokenService.gerarTokenAdmin(1L, "12345678900", "Admin Teste", 1);
 
-        Claims claims = tokenService.validarTokenTotem(token);
-        assertEquals("TOTEM_TESTE", claims.getSubject());
+        Claims claims = tokenService.validarToken(token);
+
+        assertEquals("ADMIN", claims.get("type"));
     }
 }

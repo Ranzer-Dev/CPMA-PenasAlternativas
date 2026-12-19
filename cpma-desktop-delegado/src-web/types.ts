@@ -1,3 +1,14 @@
+/** Telas do painel: o App so navega entre estas. */
+export type ViewDelegado =
+  | 'dashboard'
+  | 'detalhe'
+  | 'usuarios'
+  | 'instituicoes'
+  | 'penas'
+  | 'pontos'
+  | 'facial'
+  | 'auditoria';
+
 export interface Administrador {
   adminId: number;
   id_admin?: number;
@@ -89,7 +100,7 @@ export interface Pena {
   idPena: number;
   usuarioId: number;
   usuarioNome: string;
-  usuarioCodigo: string;
+  codigoAtualUsuario?: string;
   instituicaoPrincipalId: number;
   instituicaoPrincipalNome: string;
   tipoPena: string;
@@ -101,7 +112,7 @@ export interface Pena {
   horasSemanais: number;
   tempoPena: number;
   horasTotais: number;
-  outrasInstituicoesIds?: number[];
+  instituicoesVinculadasIds?: number[];
   criadoEm?: string;
 }
 

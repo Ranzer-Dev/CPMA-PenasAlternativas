@@ -10,6 +10,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
+import java.util.stream.Stream;
 
 @Service
 public class AuditoriaService {
@@ -20,50 +22,46 @@ public class AuditoriaService {
         this.logAcessoRepository = logAcessoRepository;
     }
 
+    private static final int LIMITE_PADRAO = 150;
+
     @Transactional(readOnly = true)
     public List<LogAuditoriaDTO> listarLogs(Integer limite, String termo, Boolean apenasFalhas) {
-        List<LogAcessoApenado> logs;
-        if (Boolean.TRUE.equals(apenasFalhas)) {
-            logs = logAcessoRepository.findBySucessoOrderByDataHoraDesc(0);
-        } else {
-            logs = logAcessoRepository.findAllByOrderByDataHoraDesc();
-        }
-
-        String termoLower = termo != null ? termo.trim().toLowerCase(Locale.ROOT) : "";
+        List<LogAcessoApenado> logs = Boolean.TRUE.equals(apenasFalhas)
+                ? logAcessoRepository.findBySucessoOrderByDataHoraDesc(false)
+                : logAcessoRepository.findAllByOrderByDataHoraDesc();
+        String termoNormalizado = termo != null ? termo.trim().toLowerCase(Locale.ROOT) : "";
 
         return logs.stream()
-                .filter(log -> {
-                    if (termoLower.isEmpty()) {
-                        return true;
-                    }
-                    String nome = log.getUsuario() != null && log.getUsuario().getNome() != null ? log.getUsuario().getNome().toLowerCase(Locale.ROOT) : "";
-                    String cpf = log.getUsuario() != null && log.getUsuario().getCpf() != null ? log.getUsuario().getCpf().toLowerCase(Locale.ROOT) : "";
-                    String codigoTentado = log.getCodigoTentado() != null ? log.getCodigoTentado().toLowerCase(Locale.ROOT) : "";
-                    String mensagem = log.getMensagem() != null ? log.getMensagem().toLowerCase(Locale.ROOT) : "";
-                    String metodo = log.getMetodo() != null ? log.getMetodo().toLowerCase(Locale.ROOT) : "";
-
-                    return nome.contains(termoLower) || cpf.contains(termoLower) || codigoTentado.contains(termoLower) || mensagem.contains(termoLower) || metodo.contains(termoLower);
-                })
-                .limit(limite != null && limite > 0 ? limite : 150)
+                .filter(log -> contemTermo(log, termoNormalizado))
+                .limit(limite != null && limite > 0 ? limite : LIMITE_PADRAO)
                 .map(this::converterParaDto)
                 .toList();
+    }
+
+    /** O termo (ja em minusculas) aparece no nome ou CPF do apenado, no codigo tentado, na mensagem ou no metodo. */
+    private static boolean contemTermo(LogAcessoApenado log, String termo) {
+        if (termo.isEmpty()) {
+            return true;
+        }
+        Usuario u = log.getUsuario();
+        return Stream.of(
+                        u != null ? u.getNome() : null,
+                        u != null ? u.getCpf() : null,
+                        log.getCodigoTentado(),
+                        log.getMensagem(),
+                        log.getMetodo() != null ? log.getMetodo().getCodigo() : null)
+                .filter(Objects::nonNull)
+                .anyMatch(campo -> campo.toLowerCase(Locale.ROOT).contains(termo));
     }
 
     @Transactional(readOnly = true)
     public EstatisticasAuditoriaDTO obterEstatisticas() {
         List<LogAcessoApenado> todos = logAcessoRepository.findAll();
         long total = todos.size();
-        long sucessos = todos.stream().filter(l -> Integer.valueOf(1).equals(l.getSucesso())).count();
-        long falhas = todos.stream().filter(l -> Integer.valueOf(0).equals(l.getSucesso())).count();
+        long sucessos = todos.stream().filter(LogAcessoApenado::isSucesso).count();
+        long falhas = total - sucessos;
 
-        long falhasBiometricas = todos.stream()
-                .filter(l -> Integer.valueOf(0).equals(l.getSucesso()))
-                .filter(l -> {
-                    String metodo = l.getMetodo() != null ? l.getMetodo() : "";
-                    String msg = l.getMensagem() != null ? l.getMensagem().toLowerCase(Locale.ROOT) : "";
-                    return metodo.contains("BIOMETRIA") || metodo.contains("FACIAL") || msg.contains("biometric") || msg.contains("rosto");
-                })
-                .count();
+        long falhasBiometricas = todos.stream().filter(AuditoriaService::ehFalhaBiometrica).count();
 
         long falhasCodigo = Math.max(0, falhas - falhasBiometricas);
 
@@ -74,8 +72,8 @@ public class AuditoriaService {
         LogAuditoriaDTO dto = new LogAuditoriaDTO();
         dto.setIdLog(log.getIdLog());
         dto.setDataHora(log.getDataHora());
-        dto.setSucesso(Integer.valueOf(1).equals(log.getSucesso()));
-        dto.setMetodo(log.getMetodo());
+        dto.setSucesso(log.isSucesso());
+        dto.setMetodo(log.getMetodo() != null ? log.getMetodo().getCodigo() : null);
         dto.setCodigoTentado(log.getCodigoTentado());
         dto.setMensagem(log.getMensagem());
 
@@ -87,18 +85,26 @@ public class AuditoriaService {
             dto.setUsuarioMatricula(u.getCodigo());
         }
 
-        if (Boolean.TRUE.equals(dto.isSucesso())) {
-            dto.setNivelRisco("NORMAL");
-        } else {
-            String msg = log.getMensagem() != null ? log.getMensagem().toLowerCase(Locale.ROOT) : "";
-            String metodo = log.getMetodo() != null ? log.getMetodo() : "";
-            if (msg.contains("rosto") || msg.contains("biometric") || metodo.contains("BIOMETRIA")) {
-                dto.setNivelRisco("CRITICO");
-            } else {
-                dto.setNivelRisco("ALERTA");
-            }
-        }
+        dto.setNivelRisco(nivelRisco(log));
 
         return dto;
+    }
+
+    /** NORMAL para sucesso; CRITICO para falha biometrica; ALERTA para as demais falhas. */
+    private static String nivelRisco(LogAcessoApenado log) {
+        if (log.isSucesso()) {
+            return "NORMAL";
+        }
+        return ehFalhaBiometrica(log) ? "CRITICO" : "ALERTA";
+    }
+
+    /** Falha em que o rosto nao foi aceito: metodo biometrico ou mensagem que cita o rosto. */
+    private static boolean ehFalhaBiometrica(LogAcessoApenado log) {
+        if (log.isSucesso()) {
+            return false;
+        }
+        String msg = log.getMensagem() != null ? log.getMensagem().toLowerCase(Locale.ROOT) : "";
+        return (log.getMetodo() != null && log.getMetodo().isBiometrico())
+                || msg.contains("biometric") || msg.contains("rosto");
     }
 }

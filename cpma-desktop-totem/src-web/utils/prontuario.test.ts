@@ -1,0 +1,76 @@
+import { describe, expect, it } from 'vitest';
+import contrato from '@contracts/prontuario-apenado.json';
+import { PenaResponse, RegistroTrabalhoResponse, ResumoCumprimentoResponse } from '../types';
+import { fimDoDia, formatarDataBr, horasDaPena, inicioDoDia, mascararCpf, nomeDaInstituicao } from './prontuario';
+
+const pena = contrato.penas.corpo[0] as PenaResponse;
+const resumo = contrato.resumo.corpo as ResumoCumprimentoResponse;
+const [manha, diaCheio] = contrato.registros.corpo as RegistroTrabalhoResponse[];
+
+describe('horasDaPena', () => {
+  it('usa o resumo do backend', () => {
+    expect(horasDaPena({ resumo }, pena)).toEqual({ total: 200, cumpridas: 52.5, restantes: 147.5, percentual: 26.25, concluida: false });
+  });
+
+  it('resumo concluido', () => {
+    expect(horasDaPena({ resumo: { ...resumo, status: 'CONCLUIDA' } }, pena).concluida).toBe(true);
+  });
+
+  it('resumo com campos nulos completa com a pena e calcula o restante', () => {
+    const vazio = { ...resumo, horasTotais: null, horasCumpridas: null, horasRestantes: null, percentualConcluido: null } as any;
+    expect(horasDaPena({ resumo: vazio }, pena)).toEqual({ total: 200, cumpridas: 0, restantes: 200, percentual: 0, concluida: false });
+    const semTotal = { ...vazio, horasCumpridas: 250 };
+    expect(horasDaPena({ resumo: semTotal }, { ...pena, horasTotais: null } as any)).toMatchObject({ total: 0, restantes: 0 });
+  });
+
+  it('zeros do resumo valem mais que a conta local', () => {
+    expect(horasDaPena({ resumo: { ...resumo, horasTotais: 0 } }, pena).total).toBe(0);
+    const semRestante = { ...resumo, horasTotais: 200, horasCumpridas: 100, horasRestantes: 0 };
+    expect(horasDaPena({ resumo: semRestante }, pena).restantes).toBe(0);
+  });
+
+  it('sem resumo mostra o total da pena como restante', () => {
+    expect(horasDaPena({ resumo: null }, pena)).toEqual({ total: 200, cumpridas: 0, restantes: 200, percentual: 0, concluida: false });
+    expect(horasDaPena({ resumo: null }, { ...pena, horasTotais: null } as any).total).toBe(0);
+  });
+});
+
+describe('nomeDaInstituicao', () => {
+  it('nome, numero ou o texto de falta', () => {
+    expect(nomeDaInstituicao(pena, 'A definir')).toBe('Escola Estadual Votorantim');
+    expect(nomeDaInstituicao({ ...pena, instituicaoPrincipalNome: undefined }, 'A definir')).toBe('Instituição #3');
+    expect(nomeDaInstituicao({ ...pena, instituicaoPrincipalNome: undefined, instituicaoPrincipalId: undefined }, 'A definir')).toBe('A definir');
+    expect(nomeDaInstituicao(null, 'A definir')).toBe('A definir');
+  });
+});
+
+describe('horarios do registro', () => {
+  it('dia cheio vai da entrada a saida', () => {
+    expect([inicioDoDia(diaCheio), fimDoDia(diaCheio)]).toEqual(['08:00', '17:00']);
+  });
+
+  it('so a manha termina no almoco', () => {
+    expect(fimDoDia(manha)).toBe('12:00');
+  });
+
+  it('sem horarios fica vazio e segundos sao cortados', () => {
+    expect(fimDoDia({ ...manha, horarioAlmoco: undefined })).toBe('');
+    expect(inicioDoDia({ ...manha, horarioInicio: '08:00:00' })).toBe('08:00');
+  });
+});
+
+describe('privacidade e datas', () => {
+  it.each([
+    [undefined, '***.***.***-**'],
+    ['52998224725', '***.982.247-**'],
+    ['529.982.247-25', '***.982.247-**'],
+    ['123', '123'],
+  ])('CPF %s -> %s', (cpf, esperado) => expect(mascararCpf(cpf)).toBe(esperado));
+
+  it.each([
+    [undefined, '—'],
+    ['2024-03-09', '09/03/2024'],
+    ['2024-03-09T13:00:00', '09/03/2024'],
+    ['ontem', 'ontem'],
+  ])('data %s -> %s', (iso, esperado) => expect(formatarDataBr(iso)).toBe(esperado));
+});

@@ -5,9 +5,16 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.time.LocalDate;
 import java.time.LocalTime;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.stream.Stream;
+import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -47,53 +54,6 @@ public class CalculadoraExecucaoPenalTest {
     void deveConverterHorasParaMinutos(double horas, long minutosEsperados) {
         long resultado = CalculadoraExecucaoPenal.converterHorasParaMinutos(horas);
         assertEquals(minutosEsperados, resultado);
-    }
-
-    @Test
-    @DisplayName("Deve calcular horas de trabalho em dois turnos com intervalo de almoco")
-    void deveCalcularHorasDoisTurnosComAlmoco() {
-        LocalTime inicio = LocalTime.of(8, 0);
-        LocalTime almoco = LocalTime.of(12, 0);
-        LocalTime volta = LocalTime.of(13, 0);
-        LocalTime saida = LocalTime.of(17, 0);
-
-        double horas = CalculadoraExecucaoPenal.calcularHorasPorTurnos(inicio, almoco, volta, saida);
-        assertEquals(8.0, horas, 0.001);
-    }
-
-    @Test
-    @DisplayName("Deve calcular horas com turnos fracionados de 30 e 45 minutos")
-    void deveCalcularHorasTurnosFracionados() {
-        LocalTime inicio = LocalTime.of(8, 30);
-        LocalTime almoco = LocalTime.of(12, 0);
-        LocalTime volta = LocalTime.of(13, 0);
-        LocalTime saida = LocalTime.of(16, 45);
-
-        double horas = CalculadoraExecucaoPenal.calcularHorasPorTurnos(inicio, almoco, volta, saida);
-        assertEquals(7.25, horas, 0.001);
-    }
-
-    @Test
-    @DisplayName("Deve calcular horas em turno continuo unico sem almoco")
-    void deveCalcularHorasTurnoContinuo() {
-        LocalTime inicio = LocalTime.of(8, 0);
-        LocalTime saida = LocalTime.of(14, 0);
-
-        double horas = CalculadoraExecucaoPenal.calcularHorasPorTurnos(inicio, null, null, saida);
-        assertEquals(6.0, horas, 0.001);
-    }
-
-    @Test
-    @DisplayName("Deve retornar zero para turnos com horarios invertidos ou nulos")
-    void deveRetornarZeroParaTurnosInvalidos() {
-        LocalTime inicio = LocalTime.of(17, 0);
-        LocalTime saida = LocalTime.of(8, 0);
-
-        double horas = CalculadoraExecucaoPenal.calcularHorasPorTurnos(inicio, null, null, saida);
-        assertEquals(0.0, horas, 0.001);
-
-        double horasNulas = CalculadoraExecucaoPenal.calcularHorasPorTurnos(null, null, null, null);
-        assertEquals(0.0, horasNulas, 0.001);
     }
 
     @ParameterizedTest
@@ -199,5 +159,45 @@ public class CalculadoraExecucaoPenalTest {
     void deveLancarExcecaoAoRecalcularTerminoComDataNula() {
         assertThrows(IllegalArgumentException.class, () ->
                 CalculadoraExecucaoPenal.recalcularTerminoComFaltas(null, 10, 7));
+    }
+
+    // ---- Contrato compartilhado com o painel do Delegado: contracts/horas-turnos.json ----
+
+    private static final Path CONTRATO_HORAS = Path.of("..", "contracts", "horas-turnos.json");
+
+    static Stream<JsonNode> casosDoContratoDeHoras() throws IOException {
+        JsonNode casos = new ObjectMapper().readTree(CONTRATO_HORAS.toFile()).get("casos");
+        return StreamSupport.stream(casos.spliterator(), false);
+    }
+
+    private static LocalTime horario(JsonNode caso, String campo) {
+        JsonNode valor = caso.get(campo);
+        return valor == null || valor.isNull() ? null : LocalTime.parse(valor.asText());
+    }
+
+    @ParameterizedTest(name = "{index}: {0}")
+    @MethodSource("casosDoContratoDeHoras")
+    @DisplayName("Horas do dia seguem o contrato da soma dos turnos")
+    void horasDoDiaSeguemOContrato(JsonNode caso) {
+        double horas = CalculadoraExecucaoPenal.calcularHorasPorTurnos(
+                horario(caso, "inicio"), horario(caso, "almoco"), horario(caso, "volta"), horario(caso, "saida"));
+
+        assertEquals(caso.get("horas").asDouble(), horas, 0.0001, caso.get("nome").asText());
+    }
+
+    @Test
+    @DisplayName("Dias necessarios: qualquer hora positiva conta; zero ou negativo da zero dias")
+    void diasNecessariosNosLimites() {
+        assertEquals(1, CalculadoraExecucaoPenal.calcularDiasNecessarios(1, 7));
+        assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(0, 7));
+        assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(10, 0));
+        assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(-5, 7));
+    }
+
+    @Test
+    @DisplayName("Estimativa em meses considera 4 semanas por mes")
+    void estimativaEmMeses() {
+        assertEquals(5.0, CalculadoraExecucaoPenal.estimarMeses(200, 10), 0.0001);
+        assertEquals(100 / 32.0, CalculadoraExecucaoPenal.estimarMeses(100, 8), 0.0001);
     }
 }

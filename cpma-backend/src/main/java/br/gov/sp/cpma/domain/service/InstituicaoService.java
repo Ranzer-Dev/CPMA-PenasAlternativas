@@ -9,13 +9,13 @@ import br.gov.sp.cpma.domain.repository.DisponibilidadeInstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.repository.TipoInstituicaoRepository;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Collectors;
 
 @Service
 public class InstituicaoService {
@@ -25,13 +25,6 @@ public class InstituicaoService {
     private final DisponibilidadeInstituicaoRepository disponibilidadeRepository;
     private final PenaRepository penaRepository;
 
-    public InstituicaoService(InstituicaoRepository instituicaoRepository,
-                              TipoInstituicaoRepository tipoInstituicaoRepository,
-                              DisponibilidadeInstituicaoRepository disponibilidadeRepository) {
-        this(instituicaoRepository, tipoInstituicaoRepository, disponibilidadeRepository, null);
-    }
-
-    @Autowired
     public InstituicaoService(InstituicaoRepository instituicaoRepository,
                               TipoInstituicaoRepository tipoInstituicaoRepository,
                               DisponibilidadeInstituicaoRepository disponibilidadeRepository,
@@ -44,134 +37,107 @@ public class InstituicaoService {
 
     @Transactional
     public InstituicaoResponse cadastrar(CadastroInstituicaoRequest req) {
-        TipoInstituicao tipo = tipoInstituicaoRepository.findById(req.getTipoId())
-                .orElseThrow(() -> new DomainException("TIPO_INSTITUICAO_NOT_FOUND", "Tipo de instituicao nao encontrado", HttpStatus.NOT_FOUND));
-
+        TipoInstituicao tipo = buscarTipo(req.getTipoId());
         Instituicao inst = new Instituicao();
-        inst.setNome(req.getNome());
-        inst.setEndereco(req.getEndereco());
-        inst.setCidade(req.getCidade());
-        inst.setUf(req.getUf());
-        inst.setBairro(req.getBairro());
-        inst.setCep(req.getCep());
-        inst.setResponsavel(req.getResponsavel());
-        inst.setTelefone(req.getTelefone());
-        inst.setTipo(tipo);
-
+        aplicarDados(inst, req, tipo);
         Instituicao salva = instituicaoRepository.save(inst);
-
-        List<DisponibilidadeDTO> disponibilidadesRes = new ArrayList<>();
-        if (req.getDisponibilidades() != null && !req.getDisponibilidades().isEmpty()) {
-            for (DisponibilidadeDTO dDto : req.getDisponibilidades()) {
-                DisponibilidadeInstituicao disp = new DisponibilidadeInstituicao();
-                disp.setInstituicao(salva);
-                disp.setDiaSemana(dDto.getDiaSemana());
-                disp.setHoraInicio1(dDto.getHoraInicio1());
-                disp.setHoraFim1(dDto.getHoraFim1());
-                disp.setHoraInicio2(dDto.getHoraInicio2());
-                disp.setHoraFim2(dDto.getHoraFim2());
-                disponibilidadeRepository.save(disp);
-                disponibilidadesRes.add(dDto);
-            }
-        }
-
-        InstituicaoResponse res = new InstituicaoResponse(salva);
-        res.setDisponibilidades(disponibilidadesRes);
-        return res;
+        return resposta(salva, gravarDisponibilidades(salva, req.getDisponibilidades()));
     }
 
     @Transactional
     public InstituicaoResponse atualizar(Long id, CadastroInstituicaoRequest req) {
-        Instituicao inst = instituicaoRepository.findById(id)
-                .orElseThrow(() -> new DomainException("INSTITUICAO_NOT_FOUND", "Instituicao nao encontrada", HttpStatus.NOT_FOUND));
-
-        TipoInstituicao tipo = tipoInstituicaoRepository.findById(req.getTipoId())
-                .orElseThrow(() -> new DomainException("TIPO_INSTITUICAO_NOT_FOUND", "Tipo de instituicao nao encontrado", HttpStatus.NOT_FOUND));
-
-        inst.setNome(req.getNome());
-        inst.setEndereco(req.getEndereco());
-        inst.setCidade(req.getCidade());
-        inst.setUf(req.getUf());
-        inst.setBairro(req.getBairro());
-        inst.setCep(req.getCep());
-        inst.setResponsavel(req.getResponsavel());
-        inst.setTelefone(req.getTelefone());
-        inst.setTipo(tipo);
-
+        Instituicao inst = buscar(id);
+        TipoInstituicao tipo = buscarTipo(req.getTipoId());
+        aplicarDados(inst, req, tipo);
         Instituicao salva = instituicaoRepository.save(inst);
-
         disponibilidadeRepository.deleteByInstituicao_IdInstituicao(salva.getIdInstituicao());
-        List<DisponibilidadeDTO> disponibilidadesRes = new ArrayList<>();
-        if (req.getDisponibilidades() != null && !req.getDisponibilidades().isEmpty()) {
-            for (DisponibilidadeDTO dDto : req.getDisponibilidades()) {
-                DisponibilidadeInstituicao disp = new DisponibilidadeInstituicao();
-                disp.setInstituicao(salva);
-                disp.setDiaSemana(dDto.getDiaSemana());
-                disp.setHoraInicio1(dDto.getHoraInicio1());
-                disp.setHoraFim1(dDto.getHoraFim1());
-                disp.setHoraInicio2(dDto.getHoraInicio2());
-                disp.setHoraFim2(dDto.getHoraFim2());
-                disponibilidadeRepository.save(disp);
-                disponibilidadesRes.add(dDto);
-            }
-        }
-
-        InstituicaoResponse res = new InstituicaoResponse(salva);
-        res.setDisponibilidades(disponibilidadesRes);
-        return res;
+        return resposta(salva, gravarDisponibilidades(salva, req.getDisponibilidades()));
     }
 
     @Transactional
     public void excluir(Long id) {
-        Instituicao inst = instituicaoRepository.findById(id)
-                .orElseThrow(() -> new DomainException("INSTITUICAO_NOT_FOUND", "Instituicao nao encontrada", HttpStatus.NOT_FOUND));
-
-        if (penaRepository != null && (penaRepository.existsByInstituicaoPrincipal_IdInstituicao(id)
-                || penaRepository.existsByInstituicoesVinculadas_IdInstituicao(id))) {
+        Instituicao inst = buscar(id);
+        if (penaRepository.existsByInstituicaoPrincipal_IdInstituicao(id)
+                || penaRepository.existsByInstituicoesVinculadas_IdInstituicao(id)) {
             throw new DomainException("INSTITUICAO_IN_USE",
                     "Nao e possivel excluir instituicao vinculada a penas cadastradas.",
                     HttpStatus.CONFLICT);
         }
-
         disponibilidadeRepository.deleteByInstituicao_IdInstituicao(id);
         instituicaoRepository.delete(inst);
     }
 
     @Transactional(readOnly = true)
     public List<InstituicaoResponse> listarTodos() {
-        List<Instituicao> instituicoes = instituicaoRepository.findByOrderByNomeAsc();
-        List<InstituicaoResponse> res = new ArrayList<>();
-        for (Instituicao inst : instituicoes) {
-            InstituicaoResponse item = new InstituicaoResponse(inst);
-            List<DisponibilidadeInstituicao> disps = disponibilidadeRepository.findByInstituicao_IdInstituicao(inst.getIdInstituicao());
-            List<DisponibilidadeDTO> dDtos = new ArrayList<>();
-            for (DisponibilidadeInstituicao d : disps) {
-                dDtos.add(new DisponibilidadeDTO(d.getDiaSemana(), d.getHoraInicio1(), d.getHoraFim1(), d.getHoraInicio2(), d.getHoraFim2()));
-            }
-            item.setDisponibilidades(dDtos);
-            res.add(item);
-        }
-        return res;
+        return instituicaoRepository.findByOrderByNomeAsc().stream()
+                .map(this::comDisponibilidades)
+                .toList();
     }
 
     @Transactional(readOnly = true)
     public InstituicaoResponse buscarPorId(Long id) {
-        Instituicao inst = instituicaoRepository.findById(id)
-                .orElseThrow(() -> new DomainException("INSTITUICAO_NOT_FOUND", "Instituicao nao encontrada", HttpStatus.NOT_FOUND));
-        InstituicaoResponse res = new InstituicaoResponse(inst);
-        List<DisponibilidadeInstituicao> disps = disponibilidadeRepository.findByInstituicao_IdInstituicao(inst.getIdInstituicao());
-        List<DisponibilidadeDTO> dDtos = new ArrayList<>();
-        for (DisponibilidadeInstituicao d : disps) {
-            dDtos.add(new DisponibilidadeDTO(d.getDiaSemana(), d.getHoraInicio1(), d.getHoraFim1(), d.getHoraInicio2(), d.getHoraFim2()));
+        return comDisponibilidades(buscar(id));
+    }
+
+    /** Campos que cadastro e atualizacao copiam do pedido como vierem (inclusive nulos). */
+    private static void aplicarDados(Instituicao inst, CadastroInstituicaoRequest req, TipoInstituicao tipo) {
+        inst.setNome(req.getNome());
+        inst.setEndereco(req.getEndereco());
+        inst.setCidade(req.getCidade());
+        inst.setUf(req.getUf());
+        inst.setBairro(req.getBairro());
+        inst.setCep(req.getCep());
+        inst.setResponsavel(req.getResponsavel());
+        inst.setTelefone(req.getTelefone());
+        inst.setTipo(tipo);
+    }
+
+    /** Grava cada disponibilidade do pedido ligada a instituicao e devolve as do pedido (lista vazia se nenhuma). */
+    private List<DisponibilidadeDTO> gravarDisponibilidades(Instituicao dona, List<DisponibilidadeDTO> pedidas) {
+        if (pedidas == null) {
+            return new ArrayList<>();
         }
-        res.setDisponibilidades(dDtos);
+        for (DisponibilidadeDTO d : pedidas) {
+            DisponibilidadeInstituicao disp = new DisponibilidadeInstituicao();
+            disp.setInstituicao(dona);
+            disp.setDiaSemana(d.getDiaSemana());
+            disp.setHoraInicio1(d.getHoraInicio1());
+            disp.setHoraFim1(d.getHoraFim1());
+            disp.setHoraInicio2(d.getHoraInicio2());
+            disp.setHoraFim2(d.getHoraFim2());
+            disponibilidadeRepository.save(disp);
+        }
+        return new ArrayList<>(pedidas);
+    }
+
+    private InstituicaoResponse comDisponibilidades(Instituicao inst) {
+        List<DisponibilidadeDTO> disponibilidades = disponibilidadeRepository
+                .findByInstituicao_IdInstituicao(inst.getIdInstituicao()).stream()
+                .map(d -> new DisponibilidadeDTO(d.getDiaSemana(), d.getHoraInicio1(), d.getHoraFim1(), d.getHoraInicio2(), d.getHoraFim2()))
+                .collect(Collectors.toCollection(ArrayList::new));
+        return resposta(inst, disponibilidades);
+    }
+
+    private static InstituicaoResponse resposta(Instituicao inst, List<DisponibilidadeDTO> disponibilidades) {
+        InstituicaoResponse res = new InstituicaoResponse(inst);
+        res.setDisponibilidades(disponibilidades);
         return res;
+    }
+
+    private Instituicao buscar(Long id) {
+        return instituicaoRepository.findById(id)
+                .orElseThrow(() -> new DomainException("INSTITUICAO_NOT_FOUND", "Instituicao nao encontrada", HttpStatus.NOT_FOUND));
+    }
+
+    private TipoInstituicao buscarTipo(Long tipoId) {
+        return tipoInstituicaoRepository.findById(tipoId)
+                .orElseThrow(() -> new DomainException("TIPO_INSTITUICAO_NOT_FOUND", "Tipo de instituicao nao encontrado", HttpStatus.NOT_FOUND));
     }
 
     @Transactional
     public TipoInstituicaoResponse cadastrarTipo(CadastroTipoInstituicaoRequest req) {
         TipoInstituicao tipo = new TipoInstituicao();
-        tipo.setTipo(req.getTipo());
+        tipo.setTipo(req.tipo());
         TipoInstituicao salvo = tipoInstituicaoRepository.save(tipo);
         return new TipoInstituicaoResponse(salvo);
     }

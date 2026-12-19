@@ -36,20 +36,6 @@ public class TokenService {
         this.expirationHours = expirationHours;
     }
 
-    public String gerarTokenTotem(String terminalId, Long adminId) {
-        Instant now = Instant.now();
-        Instant expiry = now.plus(expirationHours, ChronoUnit.HOURS);
-
-        return Jwts.builder()
-                .subject(terminalId)
-                .claim("type", "TOTEM")
-                .claim("adminId", adminId)
-                .issuedAt(Date.from(now))
-                .expiration(Date.from(expiry))
-                .signWith(key)
-                .compact();
-    }
-
     public String gerarTokenAdmin(Long adminId, String cpf, String nome, int nivelPermissao) {
         Instant now = Instant.now();
         Instant expiry = now.plus(expirationHours, ChronoUnit.HOURS);
@@ -64,33 +50,6 @@ public class TokenService {
                 .expiration(Date.from(expiry))
                 .signWith(key)
                 .compact();
-    }
-
-    public Claims validarTokenTotem(String token) {
-        if (token == null || token.isBlank()) {
-            throw new DomainException("TOKEN_REQUIRED", "O token de autorizacao do totem e obrigatorio.", HttpStatus.UNAUTHORIZED);
-        }
-
-        String rawToken = token.startsWith("Bearer ") ? token.substring(7).trim() : token.trim();
-
-        try {
-            Claims claims = Jwts.parser()
-                    .verifyWith(key)
-                    .build()
-                    .parseSignedClaims(rawToken)
-                    .getPayload();
-
-            String type = claims.get("type", String.class);
-            if (!"TOTEM".equals(type)) {
-                throw new DomainException("INVALID_TOKEN_TYPE", "O token fornecido nao e valido para o terminal totem.", HttpStatus.FORBIDDEN);
-            }
-
-            return claims;
-        } catch (ExpiredJwtException ex) {
-            throw new DomainException("TOKEN_EXPIRED", "O token do totem expirou. Solicite um novo token ao administrador.", HttpStatus.UNAUTHORIZED);
-        } catch (JwtException ex) {
-            throw new DomainException("INVALID_TOKEN", "O token do totem e invalido ou foi corrompido.", HttpStatus.UNAUTHORIZED);
-        }
     }
 
     public String gerarTokenSessaoApenado(Long usuarioId, String usuarioNome, String codigo) {

@@ -1,7 +1,8 @@
 package br.gov.sp.cpma;
 
+import br.gov.sp.cpma.domain.entity.StatusCodigoAcesso;
 import br.gov.sp.cpma.api.dto.ValidarAcessoResponse;
-import br.gov.sp.cpma.api.dto.ValidarCodigoAcessoRequest;
+import br.gov.sp.cpma.api.dto.ValidarBiometriaEtapa2Request;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.entity.Administrador;
 import br.gov.sp.cpma.domain.entity.CodigoAcessoApenado;
@@ -9,8 +10,11 @@ import br.gov.sp.cpma.domain.entity.Usuario;
 import br.gov.sp.cpma.domain.repository.AdministradorRepository;
 import br.gov.sp.cpma.domain.repository.CodigoAcessoApenadoRepository;
 import br.gov.sp.cpma.domain.repository.UsuarioRepository;
+import br.gov.sp.cpma.domain.service.BiometriaClientService;
 import br.gov.sp.cpma.domain.service.TotemService;
+import org.springframework.boot.test.mock.mockito.MockBean;
 import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -30,9 +34,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.mockito.ArgumentMatchers.anyDouble;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
+@Tag("no-mutate")
 @EnabledIf("isPostgresAvailable")
 public class TotemConcurrencyTest {
 
@@ -62,6 +70,10 @@ public class TotemConcurrencyTest {
     @Autowired
     private CodigoAcessoApenadoRepository codigoAcessoRepository;
 
+    // O servico facial nao roda nos testes: todo rosto confere.
+    @MockBean
+    private BiometriaClientService biometriaClientService;
+
     @Test
     @DisplayName("Deve permitir que apenas 1 thread valide com sucesso o codigo concorrente de uso unico no PostgreSQL")
     void deveGarantirUsoUnicoDeCodigoSobConcorrencia() throws InterruptedException {
@@ -80,6 +92,7 @@ public class TotemConcurrencyTest {
         user.setNome("Apenado Concorrente " + sufixo);
         user.setCpf(cpfUser);
         user.setCodigo("APN-" + sufixo);
+        user.setFoto("foto_cadastrada_base64");
         user.setAdministrador(adminSalvo);
         Usuario userSalvo = usuarioRepository.save(user);
 
@@ -89,7 +102,7 @@ public class TotemConcurrencyTest {
         codigo.setAdministrador(adminSalvo);
         codigo.setCodigo(codigoUnico);
         codigo.setDataExpiracao(LocalDateTime.now().plusHours(1));
-        codigo.setStatus("ATIVO");
+        codigo.setStatus(StatusCodigoAcesso.ATIVO);
         CodigoAcessoApenado codigoSalvo = codigoAcessoRepository.save(codigo);
 
         int totalThreads = 8;
@@ -101,14 +114,19 @@ public class TotemConcurrencyTest {
         AtomicInteger falhas = new AtomicInteger(0);
         List<String> codigosErro = Collections.synchronizedList(new ArrayList<>());
 
+        when(biometriaClientService.compararFaces(
+                        anyString(),
+                        anyString(),
+                        anyDouble()))
+                .thenReturn(new BiometriaClientService.BiometriaCompareResult(true, 0.95));
+
         for (int i = 0; i < totalThreads; i++) {
             executor.submit(() -> {
                 try {
                     startLatch.await();
-                    ValidarCodigoAcessoRequest req = new ValidarCodigoAcessoRequest();
-                    req.setCodigo(codigoUnico);
+                    ValidarBiometriaEtapa2Request req = new ValidarBiometriaEtapa2Request(codigoUnico, "foto_capturada_base64", null, null);
 
-                    ValidarAcessoResponse resp = totemService.validarCodigoAcesso(req);
+                    ValidarAcessoResponse resp = totemService.validarBiometriaEtapa2(req);
                     if (resp.isSucesso()) {
                         sucessos.incrementAndGet();
                     }
@@ -132,7 +150,7 @@ public class TotemConcurrencyTest {
         assertTrue(codigosErro.contains("INVALID_OR_EXPIRED_CODE"));
 
         CodigoAcessoApenado atualizado = codigoAcessoRepository.findById(codigoSalvo.getIdCodigoAcesso()).orElseThrow();
-        assertEquals("USADO", atualizado.getStatus());
+        assertEquals(StatusCodigoAcesso.USADO, atualizado.getStatus());
         assertNotNull(atualizado.getDataUso());
     }
 }

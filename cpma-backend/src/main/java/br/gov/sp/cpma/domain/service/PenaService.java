@@ -12,6 +12,7 @@ import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.repository.RegistroDeTrabalhoRepository;
 import br.gov.sp.cpma.domain.repository.UsuarioRepository;
+import br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal;
 import br.gov.sp.cpma.domain.util.CodigoPenaCalculator;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
@@ -21,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Optional;
 
 @Service
 public class PenaService {
@@ -58,31 +60,18 @@ public class PenaService {
         int totalPenasAtuais = penaRepository.countByUsuario_IdUsuario(usuario.getIdUsuario());
         String novoCodigo = CodigoPenaCalculator.calcularProximoCodigo(totalPenasAtuais);
 
-        double tempoEstimado = req.getHorasTotais() / (req.getHorasSemanais() * 4.0);
-
-        LocalDate dataTerminoCalculada = req.getDataTermino();
-        if (dataTerminoCalculada == null && req.getDataInicio() != null) {
-            dataTerminoCalculada = br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal
-                    .calcularDataTerminoEstimada(req.getDataInicio(), req.getHorasTotais(), req.getHorasSemanais());
-        }
-
         Pena pena = new Pena();
         pena.setUsuario(usuario);
         pena.setInstituicaoPrincipal(instPrincipal);
         pena.setTipoPena(req.getTipoPena());
         pena.setDataInicio(req.getDataInicio());
-        pena.setDataTermino(dataTerminoCalculada);
         pena.setDescricao(req.getDescricao());
         pena.setDiasSemanaEHorariosDisponivel(req.getDiasSemanaEHorariosDisponivel());
         pena.setAtividadesAcordadas(req.getAtividadesAcordadas());
         pena.setHorasSemanais(req.getHorasSemanais());
         pena.setHorasTotais(req.getHorasTotais());
-        pena.setTempoPena(tempoEstimado);
-
-        if (req.getOutrasInstituicoesIds() != null && !req.getOutrasInstituicoesIds().isEmpty()) {
-            List<Instituicao> outras = instituicaoRepository.findAllById(req.getOutrasInstituicoesIds());
-            pena.setInstituicoesVinculadas(new ArrayList<>(outras));
-        }
+        recalcularPrazo(pena, req.getDataTermino());
+        vincularOutras(pena, req.getOutrasInstituicoesIds());
 
         Pena salva = penaRepository.save(pena);
 
@@ -114,58 +103,48 @@ public class PenaService {
     public PenaResponse atualizar(Long idPena, CadastroPenaRequest req) {
         Pena pena = penaRepository.findById(idPena)
                 .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
-
         if (req.getInstituicaoId() != null) {
-            Instituicao instPrincipal = instituicaoRepository.findById(req.getInstituicaoId())
-                    .orElseThrow(() -> new DomainException("INSTITUICAO_NOT_FOUND", "Instituicao principal nao encontrada", HttpStatus.NOT_FOUND));
-            pena.setInstituicaoPrincipal(instPrincipal);
+            pena.setInstituicaoPrincipal(instituicaoRepository.findById(req.getInstituicaoId())
+                    .orElseThrow(() -> new DomainException("INSTITUICAO_NOT_FOUND", "Instituicao principal nao encontrada", HttpStatus.NOT_FOUND)));
         }
+        mesclarDados(pena, req);
+        recalcularPrazo(pena, req.getDataTermino());
+        vincularOutras(pena, req.getOutrasInstituicoesIds());
+        return new PenaResponse(penaRepository.save(pena));
+    }
 
+    /** Aplica os campos informados no pedido; campo nulo (ou tipo em branco) mantem o valor atual. */
+    private static void mesclarDados(Pena pena, CadastroPenaRequest req) {
         if (req.getTipoPena() != null && !req.getTipoPena().isBlank()) {
             pena.setTipoPena(req.getTipoPena());
         }
+        Optional.ofNullable(req.getDataInicio()).ifPresent(pena::setDataInicio);
+        Optional.ofNullable(req.getHorasSemanais()).ifPresent(pena::setHorasSemanais);
+        Optional.ofNullable(req.getHorasTotais()).ifPresent(pena::setHorasTotais);
+        Optional.ofNullable(req.getDescricao()).ifPresent(pena::setDescricao);
+        Optional.ofNullable(req.getDiasSemanaEHorariosDisponivel()).ifPresent(pena::setDiasSemanaEHorariosDisponivel);
+        Optional.ofNullable(req.getAtividadesAcordadas()).ifPresent(pena::setAtividadesAcordadas);
+    }
 
-        if (req.getDataInicio() != null) {
-            pena.setDataInicio(req.getDataInicio());
+    /**
+     * Tempo estimado em meses e data de termino. O termino informado vale; sem ele, e estimado a partir
+     * do inicio e das horas; sem inicio, fica vazio.
+     */
+    private static void recalcularPrazo(Pena pena, LocalDate terminoInformado) {
+        pena.setTempoPena(CalculadoraExecucaoPenal.estimarMeses(pena.getHorasTotais(), pena.getHorasSemanais()));
+        LocalDate termino = terminoInformado;
+        if (termino == null && pena.getDataInicio() != null) {
+            termino = CalculadoraExecucaoPenal.calcularDataTerminoEstimada(
+                    pena.getDataInicio(), pena.getHorasTotais(), pena.getHorasSemanais());
         }
+        pena.setDataTermino(termino);
+    }
 
-        if (req.getHorasSemanais() != null) {
-            pena.setHorasSemanais(req.getHorasSemanais());
+    /** Lista nula mantem os vinculos; lista informada (mesmo vazia) os substitui. */
+    private void vincularOutras(Pena pena, List<Long> idsInstituicoes) {
+        if (idsInstituicoes != null) {
+            pena.setInstituicoesVinculadas(new ArrayList<>(instituicaoRepository.findAllById(idsInstituicoes)));
         }
-
-        if (req.getHorasTotais() != null) {
-            pena.setHorasTotais(req.getHorasTotais());
-        }
-
-        double tempoEstimado = pena.getHorasTotais() / (pena.getHorasSemanais() * 4.0);
-        pena.setTempoPena(tempoEstimado);
-
-        LocalDate dataTerminoCalculada = req.getDataTermino();
-        if (dataTerminoCalculada == null && pena.getDataInicio() != null) {
-            dataTerminoCalculada = br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal
-                    .calcularDataTerminoEstimada(pena.getDataInicio(), pena.getHorasTotais(), pena.getHorasSemanais());
-        }
-        pena.setDataTermino(dataTerminoCalculada);
-
-        if (req.getDescricao() != null) {
-            pena.setDescricao(req.getDescricao());
-        }
-
-        if (req.getDiasSemanaEHorariosDisponivel() != null) {
-            pena.setDiasSemanaEHorariosDisponivel(req.getDiasSemanaEHorariosDisponivel());
-        }
-
-        if (req.getAtividadesAcordadas() != null) {
-            pena.setAtividadesAcordadas(req.getAtividadesAcordadas());
-        }
-
-        if (req.getOutrasInstituicoesIds() != null) {
-            List<Instituicao> outras = instituicaoRepository.findAllById(req.getOutrasInstituicoesIds());
-            pena.setInstituicoesVinculadas(new ArrayList<>(outras));
-        }
-
-        Pena salva = penaRepository.save(pena);
-        return new PenaResponse(salva);
     }
 
     @Transactional
@@ -189,9 +168,9 @@ public class PenaService {
     }
 
     public EstimativaPenaResponse calcularEstimativa(EstimativaPenaRequest req) {
-        double meses = req.getHorasTotais() / (req.getHorasSemanais() * 4.0);
-        LocalDate termino = br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal
-                .calcularDataTerminoEstimada(req.getDataInicio(), req.getHorasTotais(), req.getHorasSemanais());
+        double meses = CalculadoraExecucaoPenal.estimarMeses(req.horasTotais(), req.horasSemanais());
+        LocalDate termino = CalculadoraExecucaoPenal
+                .calcularDataTerminoEstimada(req.dataInicio(), req.horasTotais(), req.horasSemanais());
         return new EstimativaPenaResponse(meses, termino);
     }
 }

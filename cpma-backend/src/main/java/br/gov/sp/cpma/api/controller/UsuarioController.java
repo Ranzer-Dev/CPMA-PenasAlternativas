@@ -38,12 +38,6 @@ public class UsuarioController {
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/cpf/{cpf}")
-    public ResponseEntity<UsuarioResponse> buscarPorCpf(@PathVariable String cpf) {
-        UsuarioResponse response = usuarioService.buscarPorCpf(cpf);
-        return ResponseEntity.ok(response);
-    }
-
     @PutMapping("/{id}")
     public ResponseEntity<UsuarioResponse> atualizar(
             @PathVariable Long id,

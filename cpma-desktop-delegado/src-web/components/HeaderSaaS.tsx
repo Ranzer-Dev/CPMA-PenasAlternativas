@@ -1,11 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { BackendStatusResponse } from '../types';
+import { BackendStatusResponse, ViewDelegado } from '../types';
 import { api } from '../services/api';
 import { Search, Database, WifiOff, ChevronRight } from 'lucide-react';
 
 interface HeaderSaaSProps {
-  currentView: string;
-  onNavigate: (view: string, idParam?: number) => void;
+  currentView: ViewDelegado;
+  onNavigate: (view: ViewDelegado, idParam?: number) => void;
   termoBusca: string;
   onTermoBuscaChange: (termo: string) => void;
   onBuscarSubmit: (e: React.FormEvent) => void;

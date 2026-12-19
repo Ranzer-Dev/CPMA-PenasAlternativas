@@ -55,18 +55,15 @@ def test_detect_faces_invalid_base64():
     assert response.status_code == 400
 
 def test_compare_faces_identical_images():
+    # Com OpenCV 4 o Haar cascade aceita o desenho como rosto; imagens identicas dao confianca 1.
+    # (Com OpenCV 5 o cascade nao existe e nada e detectado: por isso requirements fixa opencv < 5.)
     img_b64 = create_synthetic_face_image_base64()
-    payload = {
-        "imageA": img_b64,
-        "imageB": img_b64,
-        "threshold": 0.50
-    }
-    response = client.post("/compare", json=payload)
+    response = client.post("/compare", json={"imageA": img_b64, "imageB": img_b64, "threshold": 0.50})
     assert response.status_code == 200
     data = response.json()
-    assert "match" in data
-    assert "confidence" in data
-    assert data["confidence"] >= 0.50
+    assert data["match"] is True
+    assert data["confidence"] == 1.0
+
 
 def test_compare_faces_invalid_image():
     payload = {

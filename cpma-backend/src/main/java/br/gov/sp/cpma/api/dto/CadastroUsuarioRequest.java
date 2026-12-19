@@ -1,5 +1,6 @@
 package br.gov.sp.cpma.api.dto;
 
+import br.gov.sp.cpma.api.dto.validation.CpfValido;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
@@ -12,6 +13,7 @@ public class CadastroUsuarioRequest {
 
     @NotBlank(message = "O CPF e obrigatorio.")
     @Size(min = 11, max = 14, message = "O CPF deve conter entre 11 e 14 caracteres.")
+    @CpfValido
     private String cpf;
 
     @NotBlank(message = "O codigo do apenado e obrigatorio.")

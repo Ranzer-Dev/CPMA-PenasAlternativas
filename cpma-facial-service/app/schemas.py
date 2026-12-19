@@ -1,5 +1,5 @@
 from typing import List, Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 class BoundingBox(BaseModel):
     x: int
@@ -17,7 +17,8 @@ class DetectFacesResponse(BaseModel):
 class CompareFacesRequest(BaseModel):
     imageA: str
     imageB: str
-    threshold: float = 0.65
+    # Limiar de semelhanca para "mesma pessoa": 0 aceitaria qualquer rosto.
+    threshold: float = Field(default=0.65, gt=0.0, le=1.0)
 
 class CompareFacesResponse(BaseModel):
     match: bool

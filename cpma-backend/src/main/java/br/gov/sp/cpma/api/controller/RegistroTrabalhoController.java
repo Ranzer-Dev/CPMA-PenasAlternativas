@@ -27,12 +27,6 @@ public class RegistroTrabalhoController {
         return ResponseEntity.status(HttpStatus.CREATED).body(res);
     }
 
-    @PostMapping("/lote")
-    public ResponseEntity<List<RegistroTrabalhoResponse>> registrarEmLote(@RequestBody List<CadastroRegistroTrabalhoRequest> requests) {
-        List<RegistroTrabalhoResponse> res = registroService.registrarEmLote(requests);
-        return ResponseEntity.status(HttpStatus.CREATED).body(res);
-    }
-
     @GetMapping("/pena/{penaId}")
     public ResponseEntity<List<RegistroTrabalhoResponse>> listarPorPena(@PathVariable Long penaId) {
         return ResponseEntity.ok(registroService.listarPorPena(penaId));
@@ -44,12 +38,6 @@ public class RegistroTrabalhoController {
             @PathVariable int ano,
             @PathVariable int mes) {
         return ResponseEntity.ok(registroService.listarPorPenaEMes(penaId, ano, mes));
-    }
-
-    @GetMapping("/pena/{penaId}/ultimo")
-    public ResponseEntity<RegistroTrabalhoResponse> buscarUltimoRegistro(@PathVariable Long penaId) {
-        RegistroTrabalhoResponse res = registroService.buscarUltimoRegistro(penaId);
-        return res != null ? ResponseEntity.ok(res) : ResponseEntity.noContent().build();
     }
 
     @GetMapping("/pena/{penaId}/resumo")

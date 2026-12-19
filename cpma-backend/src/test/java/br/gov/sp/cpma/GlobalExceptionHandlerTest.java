@@ -6,11 +6,14 @@ import br.gov.sp.cpma.api.exception.StandardApiError;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.MethodParameter;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.validation.BeanPropertyBindingResult;
 import org.springframework.validation.FieldError;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -87,4 +90,25 @@ public class GlobalExceptionHandlerTest {
     }
 
     public void metodoParaParametro(String valor) {}
+
+    @Test
+    @DisplayName("Rota inexistente responde 404, nao 500")
+    void deveTratarRotaInexistenteComo404() {
+        ResponseEntity<StandardApiError> response =
+                handler.handleSpringErrorResponse(new NoResourceFoundException(HttpMethod.POST, "totem/validar-codigo"));
+
+        assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
+        assertEquals(404, response.getBody().getStatus());
+        assertEquals("NOT_FOUND", response.getBody().getCode());
+    }
+
+    @Test
+    @DisplayName("Metodo HTTP nao suportado responde 405, nao 500")
+    void deveTratarMetodoNaoSuportadoComo405() {
+        ResponseEntity<StandardApiError> response =
+                handler.handleSpringErrorResponse(new HttpRequestMethodNotSupportedException("DELETE"));
+
+        assertEquals(HttpStatus.METHOD_NOT_ALLOWED, response.getStatusCode());
+        assertEquals("METHOD_NOT_ALLOWED", response.getBody().getCode());
+    }
 }

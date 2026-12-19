@@ -2,6 +2,7 @@ package br.gov.sp.cpma;
 
 import br.gov.sp.cpma.api.controller.InstituicaoController;
 import br.gov.sp.cpma.api.dto.CadastroInstituicaoRequest;
+import br.gov.sp.cpma.api.dto.DisponibilidadeDTO;
 import br.gov.sp.cpma.api.dto.InstituicaoResponse;
 import br.gov.sp.cpma.api.exception.GlobalExceptionHandler;
 import br.gov.sp.cpma.domain.entity.Instituicao;
@@ -112,5 +113,23 @@ public class InstituicaoControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(instituicaoService).excluir(10L);
+    }
+
+    @Test
+    @DisplayName("Horario mal formatado na disponibilidade e recusado na entrada")
+    void deveRecusarHorarioDeDisponibilidadeMalFormatado() throws Exception {
+        CadastroInstituicaoRequest request = new CadastroInstituicaoRequest();
+        request.setNome("Lar dos Idosos Sao Vicente");
+        request.setTipoId(1L);
+        request.setCidade("Belem");
+        request.setUf("PA");
+        request.setDisponibilidades(List.of(
+                new DisponibilidadeDTO("SEGUNDA", "8h", "12:00", null, null)));
+
+        mockMvc.perform(post("/instituicoes")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errors[0].field").value("disponibilidades[0].horaInicio1"));
     }
 }

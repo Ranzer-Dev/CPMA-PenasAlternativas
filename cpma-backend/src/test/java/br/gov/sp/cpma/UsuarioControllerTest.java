@@ -46,7 +46,7 @@ public class UsuarioControllerTest {
     void deveCadastrarApenadoComSucesso() throws Exception {
         CadastroUsuarioRequest request = new CadastroUsuarioRequest();
         request.setNome("Carlos Alberto da Silva");
-        request.setCpf("12345678901");
+        request.setCpf("52998224725");
         request.setCodigo("APN-001");
         request.setAdminId(1L);
 
@@ -65,7 +65,7 @@ public class UsuarioControllerTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.idUsuario").value(1L))
                 .andExpect(jsonPath("$.nome").value("Carlos Alberto da Silva"))
-                .andExpect(jsonPath("$.cpf").value("12345678901"))
+                .andExpect(jsonPath("$.cpf").value("52998224725"))
                 .andExpect(jsonPath("$.codigo").value("APN-001"));
     }
 
@@ -88,7 +88,7 @@ public class UsuarioControllerTest {
     void deveRetornarConflitoCpfDuplicado() throws Exception {
         CadastroUsuarioRequest request = new CadastroUsuarioRequest();
         request.setNome("Carlos Alberto da Silva");
-        request.setCpf("12345678901");
+        request.setCpf("52998224725");
         request.setCodigo("APN-001");
         request.setAdminId(1L);
 
@@ -124,5 +124,21 @@ public class UsuarioControllerTest {
                 .andExpect(status().isNoContent());
 
         verify(usuarioService).excluir(1L);
+    }
+
+    @Test
+    @DisplayName("CPF com digito verificador errado e recusado na entrada")
+    void deveRecusarCpfComDigitoVerificadorErrado() throws Exception {
+        CadastroUsuarioRequest request = new CadastroUsuarioRequest();
+        request.setNome("Carlos Alberto da Silva");
+        request.setCpf("529.982.247-26");
+        request.setCodigo("APN-001");
+        request.setAdminId(1L);
+
+        mockMvc.perform(post("/usuarios")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isUnprocessableEntity())
+                .andExpect(jsonPath("$.errors[0].field").value("cpf"));
     }
 }

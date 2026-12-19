@@ -1,9 +1,12 @@
 package br.gov.sp.cpma.api.dto;
 
+import br.gov.sp.cpma.api.dto.validation.FormatoHorario;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
 
 public class CadastroRegistroTrabalhoRequest {
+
 
     @NotNull(message = "ID da pena e obrigatorio")
     private Long penaId;
@@ -15,9 +18,13 @@ public class CadastroRegistroTrabalhoRequest {
 
     private Double horasCumpridas;
     private String atividades;
+    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
     private String horarioInicio;
+    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
     private String horarioAlmoco;
+    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
     private String horarioVolta;
+    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
     private String horarioSaida;
 
     public Long getPenaId() { return penaId; }

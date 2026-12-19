@@ -49,8 +49,7 @@ public class TotemSecurityFilterTest {
     @Test
     @DisplayName("Deve permitir acesso quando Chave de Terminal Oficial e IP Local forem fornecidos")
     void devePermitirAcessoComChaveEIpValidos() throws Exception {
-        ValidarCodigoEtapa1Request req = new ValidarCodigoEtapa1Request();
-        req.setCodigo("123456");
+        ValidarCodigoEtapa1Request req = new ValidarCodigoEtapa1Request("123456", null);
 
         ValidarCodigoEtapa1Response resp = new ValidarCodigoEtapa1Response(
                 true, "Código validado com sucesso", 1L, "Carlos Silva", "APN-001", "123456", true
@@ -73,8 +72,7 @@ public class TotemSecurityFilterTest {
     @Test
     @DisplayName("Deve permitir acesso quando IP do Totem via cabo-rede pertence a sub-rede CIDR autorizada")
     void devePermitirAcessoComIpNaSubRedeCidr() throws Exception {
-        ValidarCodigoEtapa1Request req = new ValidarCodigoEtapa1Request();
-        req.setCodigo("123456");
+        ValidarCodigoEtapa1Request req = new ValidarCodigoEtapa1Request("123456", null);
 
         ValidarCodigoEtapa1Response resp = new ValidarCodigoEtapa1Response(
                 true, "Código validado com sucesso", 1L, "Carlos Silva", "APN-001", "123456", true
@@ -107,8 +105,7 @@ public class TotemSecurityFilterTest {
     @Test
     @DisplayName("Deve bloquear com 403 Forbidden quando Chave de Terminal estiver ausente ou incorreta")
     void deveBloquearQuandoChaveTerminalAusente() throws Exception {
-        ValidarCodigoEtapa1Request req = new ValidarCodigoEtapa1Request();
-        req.setCodigo("123456");
+        ValidarCodigoEtapa1Request req = new ValidarCodigoEtapa1Request("123456", null);
 
         mockMvc.perform(post("/totem/etapa1/validar-codigo")
                         .with(request -> {
@@ -124,8 +121,7 @@ public class TotemSecurityFilterTest {
     @Test
     @DisplayName("Deve bloquear com 403 Forbidden quando IP for de rede externa ou Wi-Fi nao homologado")
     void deveBloquearQuandoIpNaoAutorizado() throws Exception {
-        ValidarCodigoEtapa1Request req = new ValidarCodigoEtapa1Request();
-        req.setCodigo("123456");
+        ValidarCodigoEtapa1Request req = new ValidarCodigoEtapa1Request("123456", null);
 
         mockMvc.perform(post("/totem/etapa1/validar-codigo")
                         .header("X-Totem-Terminal-Key", CHAVE_OFICIAL)
