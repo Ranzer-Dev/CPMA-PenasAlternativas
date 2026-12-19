@@ -78,3 +78,7 @@ db.properties
 
 # Cobertura do Vitest
 **/coverage/
+
+# Claude Code: copias temporarias e ajustes locais
+.claude/worktrees/
+.claude/settings.local.json
