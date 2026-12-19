@@ -1,0 +1,70 @@
+---
+assunto: painel do Delegado (React + Electron): estrutura, navegacao, camada de API, formularios, datas e como testar uma tela
+leia-quando: vai criar ou alterar tela, chamada de API, formulario ou teste em cpma-desktop-delegado
+fontes:
+  - cpma-desktop-delegado/src-web/App.tsx
+  - cpma-desktop-delegado/src-web/services/api.ts
+  - cpma-desktop-delegado/src-web/cadastros/formularios.ts
+  - cpma-desktop-delegado/src-web/utils/datas.ts
+  - cpma-desktop-delegado/src-web/utils/formatters.ts
+  - cpma-desktop-delegado/src-web/types.ts
+  - cpma-desktop-delegado/src-web/components/CadastroPenaView.test.tsx
+  - cpma-desktop-delegado/electron/main.cjs
+  - cpma-desktop-delegado/vitest.config.ts
+---
+
+# Painel do Delegado
+
+Aplicativo Electron com interface React/Vite/Tailwind que fala com a API em `/api/v1`. O servidor decide e valida; o painel valida antes de enviar so para poupar uma ida ao servidor. Termos: [glossario](../glossario.md). Regras de pena e jornada: [penas](penas.md), [jornada-e-datas](jornada-e-datas.md).
+
+## Regras
+
+- Estrutura: `cpma-desktop-delegado/src-web/App.tsx` (casca); uma tela `*View.tsx` por arquivo em `cpma-desktop-delegado/src-web/components`; `cpma-desktop-delegado/src-web/services/api.ts` (unica porta para HTTP); `cpma-desktop-delegado/src-web/cadastros/formularios.ts` (regras de formulario sem React); `cpma-desktop-delegado/src-web/utils/datas.ts` e `cpma-desktop-delegado/src-web/utils/formatters.ts`; `cpma-desktop-delegado/src-web/types.ts` (espelho dos DTOs do backend). A pasta `cpma-desktop-delegado/electron` so abre a janela.
+- Sem roteador. A tela atual e o estado `viewAtual` (`ViewDelegado` em `types.ts`) em `App.tsx`: `dashboard`, `detalhe`, `usuarios`, `instituicoes`, `penas`, `pontos`, `facial`, `auditoria`. Tela nova: acrescente o valor em `ViewDelegado`, o item em `Sidebar.tsx` e o `viewAtual === '...'` em `App.tsx`.
+- Estado que cruza telas fica so em `App.tsx`: `adminLogado`, `apenadoSelecionado`, `usuarioParaEditar`, `idUsuarioPreSelecionado`. As telas recebem isso por props (`onNovoPonto`, `onNovaPena`, `onEditarApenado`) e nao se conhecem.
+- Tudo passa por `api.get/post/put/delete` (`apiRequest`). Nao use `fetch` direto em tela.
+- Contrato com o servidor: erro vem como `StandardApiError` e vira `ApiError` com `status`, `code` e `fieldErrors` (campo -> mensagem). Decida por `code`, nao pelo texto.
+- Valores padrao de tela (tipo de pena, cidade, UF, nacionalidade, horas) estao em `formularios.ts` e nas `useState` de cada tela. O servidor nao depende deles.
+
+## Fluxo
+
+Camada de API (`cpma-desktop-delegado/src-web/services/api.ts`):
+- Sessao: `salvarSessaoAdmin` guarda o administrador e o token no `localStorage`; `carregarSessaoAdmin` descarta sessao sem token ou sem `adminId`. `montarCabecalhos` poe `Authorization: Bearer` quando ha token. Rotas que comecam com `/totem` levam tambem `X-Totem-Terminal-Key`.
+- 401 fora de `/auth/` (e sem `skipAuthRedirect`) limpa a sessao e chama o aviso registrado por `setOnUnauthorizedHandler`; `App.tsx` volta ao login. O login usa `skipAuthRedirect`, entao 401 de senha errada nao derruba nada.
+- Tempo limite: 15 s por padrao; `timeoutMs` muda por chamada (o `HeaderSaaS` usa 3 s no `/totem/status`, a cada 10 s). Estouro vira `ApiError` com `TIMEOUT_ERROR`; sem rede, `NETWORK_ERROR`. Ambos com status 0.
+- URL base: Electron (`getApiBaseUrl`, vinda de `CPMA_API_URL`) > `localStorage` > `DEFAULT_LOCAL_API_URL`.
+- Novas tentativas: `comNovasTentativas` repete quando o status e 0 ou 5xx, esperando 500 ms e depois 2 s; recusa 4xx e pedido cancelado nao repetem. So passe a ele pedido seguro de repetir. Hoje e usado so na estimativa de pena (`POST /penas/estimativa`, calculo puro).
+- Seguro de repetir: todos os GET; `POST /penas/estimativa`; `POST /penas` com a mesma `chaveIdempotencia` (`novaChaveIdempotencia`). Nao repita sozinho: `POST /registros-trabalho`, `POST /totem/codigo-temporario` (cancela o codigo anterior), `POST /usuarios`, `POST /instituicoes`.
+
+Formularios (`cpma-desktop-delegado/src-web/cadastros/formularios.ts`): cada entidade tem `recusaDa*` (valida, devolve `Recusa` com `erro` e `campos`) e `payloadDa*` (limpa e monta o corpo). Texto vazio vira `undefined` (campo omitido), CPF e telefone viram so digitos, `dataTermino` vazio vira `null`. A tela apenas chama as duas funcoes. Para regra nova de formulario, mexa aqui e teste em `cpma-desktop-delegado/src-web/cadastros/formularios.test.ts`, sem renderizar.
+
+Datas e minutos no painel:
+- `dataLocalIso` e `hoje` (`cpma-desktop-delegado/src-web/utils/datas.ts`) dao o dia no fuso da maquina. Nao use `toISOString()` para dia.
+- `formatarData` aceita `yyyy-MM-dd` e instante com `Z` (vira o dia local). `formatarHora` corta para `HH:mm`.
+- `calcularMinutosTrabalhados` e `formatarMinutos` (`cpma-desktop-delegado/src-web/utils/formatters.ts`) sao previa; o contrato esta em `contracts/horas-turnos.json`.
+
+Electron (`cpma-desktop-delegado/electron/main.cjs`, `cpma-desktop-delegado/electron/preload.cjs`): janela 1280x850 com menu (recarregar, zoom, tela cheia, sair). A ponte `electronAPI` expoe versao, URL da API, controles de janela e imprimir. Nao e quiosque. Em dev, `VITE_DEV_SERVER_URL` carrega o Vite (porta 3000); sem ele carrega `dist`. Inicio normal pelo `start_admin.bat`, que verifica o banco, sobe servico facial e backend, e abre este painel.
+
+## Armadilhas
+
+- `listarPorUsuario` vem da pena mais recente para a mais antiga; `DetalheApenadoView` e a folha de ponto usam o primeiro item. Ver [penas](penas.md).
+- O painel manda `adminId` 1 quando nao ha sessao (`payloadDoUsuario`, geracao de codigo). Nao dependa disso em codigo novo.
+- `HeaderSaaS` e o `/totem/status` sao a unica chamada que roda sozinha em intervalo; nao adicione outras sem `cancelado`/limpeza no `useEffect`.
+- Os dados sao recarregados por GET depois de cada gravacao (`carregarDados`). Nao ha cache nem store global.
+- Subir o backend ou rodar `mvn test` aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes do painel nao tocam o banco.
+
+## Como provar
+
+Em `cpma-desktop-delegado`: `npx tsc --noEmit`, `npx vitest run`, `npx vite build`.
+
+- Camada de API (sessao, 401, tempo limite, tentativas, URL): `cpma-desktop-delegado/src-web/services/api.test.ts`.
+- Formularios: `cpma-desktop-delegado/src-web/cadastros/formularios.test.ts`. Mascaras, CPF, minutos: `cpma-desktop-delegado/src-web/utils/formatters.test.ts`. Datas: `cpma-desktop-delegado/src-web/utils/datas.test.ts`.
+- Navegacao em `App.tsx`, `Sidebar`, `DashboardView`, `DetalheApenadoView`, folha de ponto, apenados, instituicoes, auditoria, biometria e Electron: sem teste.
+
+Como testar uma tela (modelo: `cpma-desktop-delegado/src-web/components/CadastroPenaView.test.tsx`):
+1. Troque o servidor por `vi.stubGlobal('fetch', ...)` que responde pela URL e pelo metodo; guarde os corpos enviados numa lista (`pedidos`) para conferir.
+2. Cada falha e uma funcao reatribuivel (`estimar`, `salvar`), por exemplo `semConexao`, assim o mesmo teste muda o comportamento no meio.
+3. Renderize a tela solta (`render(<CadastroPenaView onVoltar={...} />)`), espere um elemento que prove que carregou (`findByRole`) e dispare `fireEvent.submit` no formulario.
+4. Afirme o que o usuario ve (mensagens, campos) e o corpo enviado (chave, `dataTermino: null`).
+5. Para resposta atrasada, devolva uma `Promise` que o teste resolve depois.
+O fuso de Sao Paulo e a limpeza de mocks (`restoreMocks`, `unstubGlobals`) vem de `cpma-desktop-delegado/vitest.config.ts`; nao repita no teste. `localStorage` e do jsdom e persiste entre testes do mesmo arquivo: limpe o que a tela grava.

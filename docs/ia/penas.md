@@ -1,0 +1,70 @@
+---
+assunto: cadastro, edicao e exclusao de pena, chave de idempotencia, termino estimado e codigos
+leia-quando: vai mexer em PenaService, no formulario de pena, no calculo de termino, no codigo da pena ou do apenado, ou em qual pena uma tela mostra
+fontes:
+  - cpma-backend/src/main/java/br/gov/sp/cpma/domain/service/PenaService.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/api/controller/PenaController.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/api/dto/CadastroPenaRequest.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/domain/util/CalculadoraExecucaoPenal.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/domain/util/CodigoPenaCalculator.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/domain/repository/UsuarioRepository.java
+  - cpma-backend/src/main/resources/db/migration/V3__pena_chave_idempotencia.sql
+  - cpma-desktop-delegado/src-web/components/CadastroPenaView.tsx
+  - cpma-desktop-delegado/src-web/cadastros/formularios.ts
+---
+
+# Penas
+
+A pena liga um apenado a uma instituicao principal, com carga total e semanal. O cadastro e idempotente por chave e trava o apenado; o termino e decidido no servidor. Termos gerais: [glossario](../glossario.md). Minutos e registros: [jornada-e-datas](jornada-e-datas.md).
+
+## Regras
+
+- Cadastro (`POST /penas`, `PenaService.cadastrar`) exige `usuarioId`, `instituicaoId`, `tipoPena`, `dataInicio`, `horasSemanais` e `horasTotais` (minimo 1 cada). Resposta sempre `201`, inclusive no reenvio.
+- Edicao (`PUT /penas/{id}`, `PenaService.atualizar`) nao tem `@Valid`: as validacoes de campo valem so no cadastro.
+- Chave de idempotencia: `chaveIdempotencia` (UUID, opcional) em `CadastroPenaRequest`, coluna `pena.chave_idempotencia` com restricao UNIQUE (`V3__pena_chave_idempotencia.sql`). So vale no cadastro; a edicao nao a altera.
+- Trava: `UsuarioRepository.findByIdWithLock` (`PESSIMISTIC_WRITE`) e a primeira coisa do cadastro. Dois envios do mesmo apenado correm um por vez; a busca pela chave acontece depois da trava. Nao mova a busca para antes.
+- Reenvio com a mesma chave: devolve a pena ja criada, sem nova pena e sem avancar o codigo do apenado. Se qualquer dado diferir, `PENA_JA_CADASTRADA` (409). `dataTermino` e `outrasInstituicoesIds` ausentes no reenvio nao contam na comparacao (`mesmosDados`).
+- Termino (`PenaService.recalcularPrazo`):
+  - informado em `dataTermino`: vale como veio;
+  - nao informado e com `dataInicio`: `dataInicio` + `ceil(horasTotais / horasSemanais * 7)` dias (`CalculadoraExecucaoPenal.calcularDataTerminoEstimada`);
+  - sem inicio: fica vazio.
+  `tempoPena` (meses) = `horasTotais / (horasSemanais * 4)`, recalculado a cada gravacao.
+- Edicao com campo nulo mantem o valor (`mesclarDados`): `tipoPena` nulo ou em branco, datas, horas, textos, `instituicaoId`. Para limpar `descricao`, `atividadesAcordadas` ou `diasSemanaEHorariosDisponivel`, o pedido manda `""`. `outrasInstituicoesIds` nulo mantem os vinculos; lista informada, mesmo vazia, substitui. Mas o termino e recalculado em toda edicao: sem `dataTermino` no pedido, o termino volta a ser o estimado (o informado antes se perde).
+- Codigo da pena: `CodigoPenaCalculator.calcularProximoCodigo(quantidade)` com a quantidade de penas do apenado antes de gravar: `1a`, `1b`, ... `1z`, `2a`. Exemplos no glossario.
+- Codigo do apenado e a mesma coluna: `Usuario.codigo`. O apenado nasce com o codigo informado no cadastro (o painel sugere `PENA-001`, `proximoCodigoApenado`); cada pena cadastrada o sobrescreve com o codigo dela. `PenaResponse.codigoAtualUsuario` le essa coluna. Excluir pena nao recalcula o codigo.
+- Exclusao (`DELETE /penas/{id}`): apaga primeiro os registros de trabalho da pena e limpa as instituicoes vinculadas; `PENA_NOT_FOUND` (404) se nao existe. Excluir o apenado (`UsuarioService.excluir`) apaga logs, codigos de acesso, penas e registros dele.
+
+## Fluxo
+
+Painel (`CadastroPenaView`):
+1. A tela gera `chave` com `novaChaveIdempotencia` ao abrir e so a troca quando o formulario e limpo (apos sucesso ou "Nova Pena"). Falha de rede mantem a chave, entao reenviar nao cria outra pena.
+2. A cada mudanca de horas ou inicio, chama `POST /penas/estimativa` (`calcularEstimativa`, sem gravar) dentro de `comNovasTentativas`. Calculo puro, seguro repetir. A data de termino vem so dessa resposta; se falhar, o campo fica vazio e segue como `null`, e o servidor calcula ao salvar. Resposta atrasada nao troca data que o delegado digitou.
+3. `estimativaLocal` calcula so semanas e meses para exibir; nunca a data.
+4. Salvar: `POST /penas` com a chave, ou `PUT /penas/{id}` ao editar. O POST nao e repetido sozinho.
+5. Em `PENA_JA_CADASTRADA` a tela recarrega a lista e mostra a mensagem.
+
+Qual pena cada tela mostra: `GET /penas/usuario/{id}` vem ordenado por `dataInicio` decrescente, e o primeiro item e "a pena" em:
+- `DetalheApenadoView.tsx` (progresso, registros, resumo);
+- `carregarProntuarioApenado` em `cpma-desktop-totem/src-web/services/totemApi.ts` (`penaPrincipal`);
+- `CadastroRegistroDeTrabalhoView.tsx` (pena pre-selecionada e sua instituicao).
+Com datas de inicio iguais a ordem entre elas nao e definida.
+
+## Armadilhas
+
+- Textos opcionais vazios saem do pedido como `undefined` (`textoOuNada`). Na edicao, apagar `descricao` ou `atividadesAcordadas` na tela nao limpa o valor gravado: ausente significa manter.
+- Reenvio com a mesma chave e dado alterado e recusado de proposito, para nao parecer que a edicao foi salva. Para alterar, use `PUT`.
+- Envios simultaneos com a mesma chave so dao uma pena por causa da ordem trava, busca, grava; o teste de concorrencia cobre isso.
+- O apenado fica com o codigo da ultima pena cadastrada; ele muda a cada pena, entao nao serve como identificador estavel (use `idUsuario`).
+- `GET /penas/{id}/resumo` aceita a sessao do apenado so se a pena e dele. Ver [seguranca](seguranca.md).
+- Subir o backend ou rodar `mvn test` aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Use banco descartavel.
+
+## Como provar
+
+- Regras de cadastro, edicao, exclusao e reenvio: `cpma-backend/src/test/java/br/gov/sp/cpma/PenaServiceTest.java` (unitario, sem banco).
+- Concorrencia e chave no Postgres real: `cpma-backend/src/test/java/br/gov/sp/cpma/PenaIdempotenciaTest.java`. Exige banco; use a porta 55432:
+  `docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`
+  `cd cpma-backend && CPMA_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`
+- Rotas e JSON: `cpma-backend/src/test/java/br/gov/sp/cpma/PenaControllerTest.java`.
+- Termino, meses, dias: `cpma-backend/src/test/java/br/gov/sp/cpma/CalculadoraExecucaoPenalTest.java`; codigos: `cpma-backend/src/test/java/br/gov/sp/cpma/CodigoPenaCalculatorTest.java`.
+- Tela (chave reenviada, termino do servidor, estimativa atrasada): `cpma-desktop-delegado/src-web/components/CadastroPenaView.test.tsx`; montagem do pedido: `cpma-desktop-delegado/src-web/cadastros/formularios.test.ts`. Rode `npx vitest run` em `cpma-desktop-delegado`.
+- Qual pena o prontuario usa: `cpma-desktop-totem/src-web/services/totemApi.test.ts`. A escolha da pena em `DetalheApenadoView` e na folha de ponto: sem teste.

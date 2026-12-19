@@ -1,0 +1,61 @@
+---
+assunto: decisoes tomadas no projeto, com o motivo e o que foi descartado
+leia-quando: for propor mudanca de arquitetura, de regra de jornada ou pena, ou estranhar uma escolha do codigo
+fontes:
+  - docs/refatoracao-ub-mode.md
+  - docs/glossario.md
+---
+
+# Decisoes
+
+Cada entrada diz o que vale hoje, por que, e o que nao refazer. Decisao nova entra no topo, no mesmo formato. Se uma decisao mudar, altere a entrada e diga o que a substituiu.
+
+## Formato
+
+```markdown
+## AAAA-MM-DD: titulo curto
+- **Contexto:** o problema concreto
+- **Escolha:** o que vale
+- **Descartado:** a alternativa e o motivo
+- **Quem decidiu:** a pessoa, ou tecnico e reversivel
+- **Prova:** teste ou arquivo
+```
+
+## 2026-12-19: documentacao por assunto, sem banco vetorial
+- **Contexto:** cada sessao do Claude Code redescobria o projeto.
+- **Escolha:** `CLAUDE.md` curto como indice, `.claude/rules/` por modulo e `docs/ia/` por assunto, lidos sob demanda.
+- **Descartado:** busca vetorial. O conjunto e pequeno, e um indice exigiria infraestrutura e sincronizacao.
+- **Quem decidiu:** a pessoa responsavel pelo projeto.
+- **Prova:** `scripts/verificar-docs-ia.mjs` falha quando um documento cita arquivo ou simbolo que nao existe.
+
+## 2026-12-19: cadastro de pena idempotente, sem calculo reserva na tela
+- **Contexto:** se a resposta se perdia, salvar de novo criava outra pena. O calculo reserva do termino na tela arredondava diferente do servidor (91 contra 88 dias em 100 h a 8 h por semana).
+- **Escolha:** a tela envia uma `chaveIdempotencia` por cadastro e pode repetir o pedido; a estimativa vem so do servidor.
+- **Descartado:** manter o plano B na tela. Duas contas do mesmo prazo acabam divergindo.
+- **Quem decidiu:** a pessoa responsavel pelo projeto.
+- **Prova:** `PenaIdempotenciaTest` e `cpma-desktop-delegado/src-web/components/CadastroPenaView.test.tsx`. Detalhes em [penas](penas.md).
+
+## 2026-12-19: datas, horarios e minutos com tipos nativos
+- **Contexto:** horarios em texto e horas decimais arredondadas. Doze dias de 8h20 somavam 99,96 h e a pena de 100 h nao concluia.
+- **Escolha:** `DATE` para dia, `TIME` para horario, `TIMESTAMPTZ` para evento e minutos inteiros para o total. O servidor calcula e ignora horas enviadas pela tela.
+- **Descartado:** guardar inicio e fim como instante. Jornada e horario de relogio, e o fuso so atrapalharia.
+- **Quem decidiu:** a pessoa responsavel pelo projeto.
+- **Prova:** `JornadaTest`, `RegistroTrabalhoServiceTest` e `MigracaoDatasTest`. Detalhes em [jornada-e-datas](jornada-e-datas.md).
+
+## 2026-12-19: nao existe jornada noturna
+- **Contexto:** aceitar saida no dia seguinte complicaria ordem, sobreposicao e soma.
+- **Escolha:** os horarios de um registro sao do mesmo dia e em ordem crescente.
+- **Descartado:** turno que passa da meia-noite. Nao ocorre no cumprimento das penas.
+- **Quem decidiu:** a pessoa responsavel pelo projeto.
+- **Prova:** `RegistroTrabalhoServiceTest`.
+
+## 2026-12-19: esquema do banco pelo Flyway
+- **Contexto:** o Hibernate criava e alterava tabelas sozinho (`ddl-auto=update`) e nao converte dados existentes.
+- **Escolha:** migracoes versionadas e `ddl-auto=none`. Bancos antigos entram por baseline.
+- **Descartado:** script manual por ambiente, que nao deixa registro do que ja rodou.
+- **Quem decidiu:** tecnico, parte da mudanca de datas.
+- **Prova:** `MigracaoDatasTest`. Detalhes em [banco-e-migracoes](banco-e-migracoes.md).
+
+## Decisoes anteriores e pontos em aberto
+
+As escolhas da refatoracao, e o que ficou fora do escopo dela, estao em [refatoracao-ub-mode](../refatoracao-ub-mode.md). A decisao registrada la de manter horarios como texto foi substituida pela de tipos nativos, acima.

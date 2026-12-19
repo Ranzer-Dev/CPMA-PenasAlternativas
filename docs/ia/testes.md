@@ -1,0 +1,86 @@
+---
+assunto: como rodar cada suite, o que os testes importantes provam, testes pulados e contratos compartilhados
+leia-quando: for rodar, escrever ou interpretar testes de qualquer modulo
+fontes:
+  - cpma-backend/pom.xml
+  - cpma-backend/src/test/java/br/gov/sp/cpma/PostgresIntegrationTest.java
+  - cpma-backend/src/test/java/br/gov/sp/cpma/ProntuarioContratoTest.java
+  - cpma-desktop-delegado/vitest.config.ts
+  - cpma-desktop-totem/vitest.config.ts
+  - cpma-facial-service/pytest.ini
+  - cpma-facial-service/tests/test_api.py
+  - contracts/facial-compare.json
+  - test_all.bat
+---
+
+# Testes
+
+Quatro suites independentes: backend (JUnit), painel do delegado e totem (Vitest) e servico facial (pytest). Os contratos em `contracts/` ligam as pontas: o mesmo JSON e lido por testes de mais de um modulo. A suite do backend toca o PostgreSQL; leia o aviso antes de roda-la.
+
+## Regras
+
+- **Backend so contra Postgres descartavel.** Subir o backend ou rodar `mvn test` aplica as migracoes no banco de `CPMA_DB_URL`, cujo padrao e o banco local na porta 5432. `test_all.bat` roda `mvn test` sem essa variavel: nao o use em maquina com banco real.
+- Cada suite se prova sozinha, sem as outras no ar. Nenhuma sobe o servico facial: os testes do backend usam `@MockBean` ou um servidor local.
+- Teste novo prova a regra, nao a implementacao. Escreva o cenario que quebra se a regra for removida.
+- Mudou um JSON de `contracts/`? Rode todos os testes que o leem (tabela abaixo) antes de concluir.
+- Teste lento ou de integracao leva `@Tag("no-mutate")`; o `pom.xml` mapeia `-DexcludeTags=no-mutate` para o `excludedGroups` do Surefire.
+
+## Como rodar
+
+| Modulo | Comando | Banco |
+|---|---|---|
+| `cpma-backend` | `docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine` e depois `cd cpma-backend && CPMA_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test` | sim |
+| Um teste do backend | o mesmo com `-Dtest=NomeDaClasse` | apenas se a classe for de integracao (ver "Testes pulados") |
+| `cpma-desktop-delegado` | `npx tsc --noEmit`, `npx vitest run`, `npx vite build` | nao |
+| `cpma-desktop-totem` | os mesmos tres comandos | nao |
+| `cpma-facial-service` | `.venv/bin/python -m pytest -q` | nao |
+
+Ao terminar, `docker stop cpma-test` remove o banco descartavel e os dados dele.
+
+Vitest fixa `TZ=America/Sao_Paulo` em `vitest.config.ts` e resolve `@contracts` para a pasta `contracts/`. O pytest usa `pythonpath = .` de `pytest.ini`, entao rode a partir de `cpma-facial-service`.
+
+## Testes pulados sem banco
+
+`PostgresIntegrationTest.isPostgresAvailable` tenta conectar (2 s) com `CPMA_DB_URL`, `CPMA_DB_USER` e `CPMA_DB_PASS`. Sem conexao, `@EnabledIf` pula: `PostgresIntegrationTest`, `E2EWorkflowIntegrationTest`, `TotemConcurrencyTest`, `PenaIdempotenciaTest` e `MigracaoDatasTest`. Suite verde com esses pulados nao prova nada sobre banco, migracao ou concorrencia: confira a contagem de pulados na saida do Maven. Os demais testes (`@WebMvcTest`, unitarios) nao usam banco.
+
+## O que os testes importantes provam
+
+| Teste | Prova |
+|---|---|
+| `SessaoApenadoSecurityTest`, `PoliticaAcessoApenadoTest` | apenado so le o proprio dado, com GET, rota inteira casada, com e sem `/api/v1` |
+| `TotemSecurityFilterTest`, `IpWhitelistTest` | IP, CIDR, chave do terminal e preflight |
+| `ReconhecimentoFacialSecurityTest` | `/totem/reconhecer` recusa sem token (401) e com token de apenado (403) |
+| `TotemServiceTest`, `TotemConcurrencyTest` | etapas 1 e 2; codigo de uso unico sob concorrencia |
+| `RegistroTrabalhoServiceTest`, `JornadaTest` | minutos exatos, dia futuro ou anterior a pena, sobreposicao |
+| `PenaServiceTest`, `PenaIdempotenciaTest` | edicao com nulo mantendo; mesma chave cria uma pena so |
+| `CalculadoraExecucaoPenalTest`, `CodigoPenaCalculatorTest` | limites da LEP, termino estimado, codigo `1a`, `1z`, `2a` |
+| `MigracaoDatasTest` | `V2` converte dados antigos e manda o ilegivel para revisao |
+| `DtoJsonContratoTest`, `RotasRemovidasTest`, `GlobalExceptionHandlerTest` | nomes de campo, rotas removidas em 404, formato de erro |
+| `CadastroPenaView.test.tsx` (painel) | reenvio com a mesma chave; termino vem do backend; estimativa atrasada nao troca a data digitada |
+| `fluxoTotem.test.ts`, `TotemKioskView.test.tsx` (totem) | estados das etapas do totem |
+| `test_motor.py`, `test_regras.py` (facial) | comparacao, vivacidade, limiar |
+| `test_api.py` (facial) | `/compare`: limiar padrao e invalido, imagem ruim, contrato |
+
+## Contratos compartilhados
+
+Ficam em `contracts/`; o conteudo nao se repete aqui.
+
+| Arquivo | Lido por |
+|---|---|
+| `contracts/cpf-casos.json` | `CpfTest`, `formatters.test.ts` do painel |
+| `contracts/horas-turnos.json` | `JornadaTest`, `formatters.test.ts` do painel |
+| `contracts/prontuario-apenado.json` | `ProntuarioContratoTest`, `totemApi.test.ts`, `prontuario.test.ts`, `TotemKioskView.test.tsx` |
+| `contracts/facial-compare.json` | `BiometriaClientContratoTest`, `test_api.py` |
+
+## Armadilhas
+
+- Sem `src/test/resources` nem perfil de teste: os testes de integracao usam a configuracao do app e as mesmas variaveis `CPMA_DB_*`.
+- `@WebMvcTest` sem `@Import(SecurityConfig.class)` nao aplica o `AdminAuthFilter`; veja [seguranca.md](seguranca.md).
+- Teste de data no front depende do `TZ` do `vitest.config.ts`; nao o remova.
+- Cobertura de mutacao e metricas: `docs/refatoracao-ub-mode.md`.
+
+## Como provar
+
+- Antes de concluir uma tarefa, rode a suite do modulo mexido mais as que leem o mesmo contrato.
+- Backend: confira "Tests run" e "Skipped"; pulado em integracao significa que o banco nao foi alcancado.
+- Ver tambem [banco-e-migracoes.md](banco-e-migracoes.md) e [api.md](api.md).

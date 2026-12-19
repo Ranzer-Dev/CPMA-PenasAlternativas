@@ -1,0 +1,101 @@
+---
+assunto: rotas REST do backend, formato de erro e regras de nulo e vazio nas edicoes
+leia-quando: for criar, mudar ou chamar uma rota, DTO, codigo de erro ou um PUT
+fontes:
+  - cpma-backend/src/main/java/br/gov/sp/cpma/api/controller/PenaController.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/api/controller/TotemController.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/api/exception/GlobalExceptionHandler.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/domain/service/PenaService.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/domain/service/UsuarioService.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/domain/service/InstituicaoService.java
+  - contracts/prontuario-apenado.json
+---
+
+# API REST
+
+Base: `http://host:8080/api/v1` (propriedade `server.servlet.context-path`). Sete controllers em `cpma-backend/src/main/java/br/gov/sp/cpma/api/controller/`. Quem pode chamar cada rota esta em [seguranca.md](seguranca.md); os nomes dos termos, em `docs/glossario.md`.
+
+Legenda de acesso: ANON sem credencial; ADMIN token `ADMIN`; APENADO token de sessao, so GET e so no proprio dado; TOTEM IP liberado mais `X-Totem-Terminal-Key`.
+
+## Regras
+
+- Rota nova sob `/usuarios`, `/penas`, `/instituicoes`, `/registros-trabalho` ou `/auditoria` ja nasce protegida (ADMIN). Rota nova sob `/totem` ou `/auth` so e protegida se entrar nos padroes de `SecurityConfig.adminAuthFilterRegistration` ou nas regras de `TotemSecurityFilter`.
+- Apenado so le com GET, e so as rotas listadas em `PoliticaAcessoApenado`. Rota nova que o totem precise chamar exige mudar essa classe e provar em `SessaoApenadoSecurityTest`.
+- Toda recusa de regra de negocio e `DomainException(codigo, mensagem, status)`. Codigos sao parte do contrato: as telas leem `code` (o painel trata `PENA_JA_CADASTRADA`).
+- Campos do JSON saem com os mesmos nomes dos DTOs; `DtoJsonContratoTest` fixa nomes, aliases e padroes.
+- Rotas removidas devem continuar 404: `RotasRemovidasTest` lista quais.
+
+## Rotas
+
+| Metodo e caminho | Acesso | Corpo e resposta |
+|---|---|---|
+| POST `/auth/login` | ANON | `LoginRequest` -> `LoginResponse` com token; 401 `INVALID_CREDENTIALS` |
+| POST `/auth/redefinir-senha` | ANON | `RedefinirSenhaRequest`; 404 `ADMIN_NOT_FOUND`, 401 `INVALID_SECRET_ANSWER` |
+| POST `/usuarios` | ADMIN | `CadastroUsuarioRequest` -> 201 `UsuarioResponse`; 409 `CPF_ALREADY_EXISTS`, `CODIGO_ALREADY_EXISTS`; 404 `ADMIN_NOT_FOUND` |
+| GET `/usuarios` | ADMIN | lista de `UsuarioResponse` (com `foto`) |
+| GET `/usuarios/{id}` | ADMIN; APENADO se for o proprio id | `UsuarioResponse`; 404 `USER_NOT_FOUND` |
+| PUT `/usuarios/{id}` | ADMIN | mesmo corpo do POST; 409 se CPF ou codigo for de outro apenado |
+| DELETE `/usuarios/{id}` | ADMIN | 204 |
+| POST `/instituicoes` | ADMIN | `CadastroInstituicaoRequest` (com `disponibilidades`) -> 201 `InstituicaoResponse`; 404 `TIPO_INSTITUICAO_NOT_FOUND` |
+| GET `/instituicoes` | ADMIN | lista ordenada por nome |
+| GET `/instituicoes/{id}` | ADMIN | `InstituicaoResponse`; 404 `INSTITUICAO_NOT_FOUND` |
+| PUT `/instituicoes/{id}` | ADMIN | mesmo corpo do POST |
+| DELETE `/instituicoes/{id}` | ADMIN | 204; 409 `INSTITUICAO_IN_USE` se houver pena ligada |
+| POST e GET `/instituicoes/tipos` | ADMIN | `CadastroTipoInstituicaoRequest` -> 201 `TipoInstituicaoResponse`; GET lista |
+| POST `/penas` | ADMIN | `CadastroPenaRequest` -> 201 `PenaResponse`; 404 `USUARIO_NOT_FOUND`, `INSTITUICAO_NOT_FOUND`; 409 `PENA_JA_CADASTRADA` |
+| GET `/penas` | ADMIN | todas as penas |
+| GET `/penas/{id}` | ADMIN | 404 `PENA_NOT_FOUND` |
+| PUT `/penas/{id}` | ADMIN | `CadastroPenaRequest` sem `@Valid`; ver "Edicoes" |
+| DELETE `/penas/{id}` | ADMIN | 204; apaga os registros de trabalho e os vinculos |
+| GET `/penas/usuario/{usuarioId}` | ADMIN; APENADO se for o proprio id | lista por `dataInicio` decrescente |
+| GET `/penas/{id}/resumo` | ADMIN; APENADO se for dono da pena | `ResumoCumprimentoResponse` |
+| POST `/penas/estimativa` | ADMIN | `EstimativaPenaRequest` -> `EstimativaPenaResponse` |
+| POST `/registros-trabalho` | ADMIN | `CadastroRegistroTrabalhoRequest` -> 201; erros abaixo |
+| GET `/registros-trabalho/pena/{penaId}` | ADMIN; APENADO se for dono | lista por data decrescente |
+| GET `/registros-trabalho/pena/{penaId}/resumo` | ADMIN; APENADO se for dono | mesmo resumo de `/penas/{id}/resumo` |
+| GET `/registros-trabalho/pena/{penaId}/mes/{ano}/{mes}` | ADMIN; APENADO se for dono | lista do mes |
+| GET `/auditoria/logs` | ADMIN | query opcional `limite`, `termo`, `apenasFalhas` -> `LogAuditoriaDTO` |
+| GET `/auditoria/estatisticas` | ADMIN | `EstatisticasAuditoriaDTO` |
+| GET `/totem/status` | ANON, sem filtro de IP | `status`, `service`, `database` |
+| POST `/totem/codigo-temporario` | ADMIN | `GerarCodigoAcessoRequest` (`minutosValidade` ausente ou <=0 vale 60) -> 201 `CodigoAcessoResponse` |
+| POST `/totem/etapa1/validar-codigo` | TOTEM | `ValidarCodigoEtapa1Request`; 400 `INVALID_OR_EXPIRED_CODE`, `USER_PHOTO_NOT_REGISTERED` |
+| POST `/totem/etapa2/validar-biometria` | TOTEM | `ValidarBiometriaEtapa2Request` (`threshold` padrao 0.65) -> `ValidarAcessoResponse` com `tokenSessao`; 403 `BIOMETRIA_MISMATCH` |
+| POST `/totem/reconhecer` | ADMIN e TOTEM | `ReconhecimentoFacialRequest` (`threshold` ausente ou <=0 vale 0.70); 200 tambem quando nao reconhece |
+
+Erros de `POST /registros-trabalho`: 404 `PENA_NOT_FOUND`; 422 `DATA_FUTURA`, `DATA_ANTERIOR_A_PENA`, `HORARIOS_FORA_DE_ORDEM`, `JORNADA_SEM_HORAS`; 409 `JORNADA_SOBREPOSTA`. Etapa 2 e reconhecimento: 502 `BIOMETRIC_SERVICE_ERROR` e 503 `BIOMETRIC_SERVICE_UNAVAILABLE` vem de `BiometriaClientService`. Regras de jornada: [jornada-e-datas.md](jornada-e-datas.md). Fluxo do totem: [totem-e-acesso.md](totem-e-acesso.md).
+
+Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/health`, GET `/camera/stream`, GET `/camera/capture`, POST `/camera/release`, POST `/detect`, POST `/compare`. O backend chama so `/compare`, contrato em `contracts/facial-compare.json`.
+
+## Formato de erro
+
+- `StandardApiError` (handler e `DomainException`): `status`, `code`, `message`, `timestamp`, `errors[{field,message}]` (so em validacao).
+- `GlobalExceptionHandler`: validacao 422 `VALIDATION_FAILED`; corpo ilegivel ou data impossivel 400 `MALFORMED_REQUEST`; rota inexistente, metodo e tipo de conteudo com o status do Spring; qualquer outra excecao 500 com `ex.getMessage()`.
+- Filtros (`AdminAuthFilter`, `TotemSecurityFilter`) respondem outro formato: `status`, `error`, `code`, `mensagem`. Os dois fronts leem `message`, `mensagem` e `error`.
+- Codigos dos filtros: `AUTH_REQUIRED`, `INVALID_TOKEN`, `ACCESS_DENIED`, `FORBIDDEN`, `UNAUTHORIZED_NETWORK_IP`, `UNAUTHORIZED_TERMINAL_DEVICE`.
+- Codigos em MAIUSCULAS_COM_SUBLINHADO, misturando portugues e ingles (`USER_NOT_FOUND` no apenado, `USUARIO_NOT_FOUND` na pena): copie o codigo existente, nao padronize. Mensagens dos services vao sem acento.
+
+## Edicoes: nulo e vazio
+
+| Recurso | Campo nulo ou ausente no PUT |
+|---|---|
+| Apenado (`UsuarioService.atualizar`) | Copia e apaga os textos, a data de nascimento incluida. Excecoes: `foto` nula ou em branco mantem; `nacionalidade` nula mantem. `adminId` e exigido mas nao e usado |
+| Instituicao (`InstituicaoService.atualizar`) | Copia os campos; `disponibilidades` ausente apaga todas as disponibilidades |
+| Pena (`PenaService.atualizar`) | Nulo mantem (`tipoPena` em branco tambem). `dataTermino` informada vale; nula recalcula a partir do inicio e das horas. `outrasInstituicoesIds` nula mantem, `[]` limpa. `usuarioId` e ignorado |
+| Registro de trabalho | Sem PUT. Horario vazio `""` equivale a ausente |
+
+## Armadilhas
+
+- A semantica de nulo muda por recurso. Antes de mexer num PUT ou num formulario, leia esta tabela e o teste do service.
+- `PUT /penas` nao passa por `@Valid`: limites de `horasSemanais` e `horasTotais` so valem no POST.
+- `terminalId` das etapas 1 e 2 e aceito e nao e gravado em lugar nenhum.
+- `GET /usuarios` devolve a `foto` de todos; o painel chama essa rota em varias telas.
+- O prontuario que o totem consome tem contrato em `contracts/prontuario-apenado.json`; mudar `UsuarioResponse` ou `PenaResponse` exige rodar `ProntuarioContratoTest` e os testes do totem.
+- Horario aceita `HH:mm`, `HH:mm:ss` ou vazio (`FormatoHorario.REGEX`); a resposta sai sempre `HH:mm`.
+- O painel le erros em `cpma-desktop-delegado/src-web/services/api.ts` (`erroDaResposta`); mudar o formato quebra as duas telas.
+
+## Como provar
+
+- Rotas e status: o `*ControllerTest` do recurso em `cpma-backend/src/test/java/br/gov/sp/cpma/` (sem banco).
+- Formato de erro: `GlobalExceptionHandlerTest`. Nomes de campo: `DtoJsonContratoTest`. Rotas removidas: `RotasRemovidasTest`.
+- Idempotencia e edicao de pena: `PenaServiceTest`, `PenaIdempotenciaTest` (precisa de banco). Prontuario: `ProntuarioContratoTest`.
+- Mais em [testes.md](testes.md).

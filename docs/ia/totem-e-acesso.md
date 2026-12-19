@@ -1,0 +1,75 @@
+---
+assunto: codigo de acesso do apenado, 2FA em duas etapas, sessao, telas do Totem, configuracao do terminal e Electron em quiosque
+leia-quando: vai mexer no fluxo do Totem (codigo, biometria, prontuario), na configuracao do terminal, no Electron do Totem ou nos estados do codigo de acesso
+fontes:
+  - cpma-backend/src/main/java/br/gov/sp/cpma/domain/service/TotemService.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/api/controller/TotemController.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/api/security/TotemSecurityFilter.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/api/security/PoliticaAcessoApenado.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/domain/entity/StatusCodigoAcesso.java
+  - cpma-desktop-totem/src-web/fluxo/fluxoTotem.ts
+  - cpma-desktop-totem/src-web/services/totemApi.ts
+  - cpma-desktop-totem/src-web/components/TotemKioskView.tsx
+  - cpma-desktop-totem/electron/main.cjs
+---
+
+# Totem e acesso do apenado
+
+O apenado consulta o proprio prontuario no Totem: codigo de 6 digitos (etapa 1), rosto (etapa 2) e prontuario (etapa 3). So a etapa 2 consome o codigo e emite o token de sessao. Termos: [glossario](../glossario.md). Biometria em detalhe: [biometria](biometria.md). Filtros e tokens: [seguranca](seguranca.md).
+
+## Regras
+
+- Codigo (`TotemService.gerarCodigoAcesso`, `POST /totem/codigo-temporario`, exige token de Delegado): 6 digitos de `SecureRandom`. `minutosValidade` ausente ou nao positivo vale 60 (`GerarCodigoAcessoRequest`); o painel pede 1440. Gerar outro cancela o `ATIVO` mais recente do mesmo apenado.
+- Estados (`StatusCodigoAcesso`): `ATIVO` (usavel), `USADO` (consumido pela etapa 2 com rosto conferido), `CANCELADO` (substituido). `EXPIRADO` e legado: o sistema nao o grava. Expirar e conferir `dataExpiracao` na hora de validar; o status segue `ATIVO`.
+- Etapa 1 (`validarCodigoEtapa1`, `POST /totem/etapa1/validar-codigo`): nao consome o codigo. Recusa com `INVALID_OR_EXPIRED_CODE` (400). Apenado sem foto: `USER_PHOTO_NOT_REGISTERED` (400). Sucesso nao grava log.
+- Etapa 2 (`validarBiometriaEtapa2`, `POST /totem/etapa2/validar-biometria`): busca o codigo com trava (`findByCodigoAndStatusWithLock`), compara a captura com `Usuario.foto` pelo servico facial, e so entao marca `USADO`, grava `dataUso` e log de sucesso. Rosto nao confere: `BIOMETRIA_MISMATCH` (403), codigo continua `ATIVO`. Servico facial fora: `BIOMETRIC_SERVICE_UNAVAILABLE` (503) ou `BIOMETRIC_SERVICE_ERROR` (502). Limiar ausente vale 0.65 no backend; o Totem envia 0.6 sempre.
+- Uso unico sob concorrencia depende da trava pessimista dessa busca. Nao troque por leitura sem trava.
+- Log de acesso (`LogAcessoApenado`): o sucesso da etapa 2 e as recusas de rede ou de chave ficam gravados. A recusa de codigo (etapas 1 e 2) ou de rosto (etapa 2) hoje nao persiste: veja Armadilhas. Nomes dos metodos: glossario.
+- Sessao do apenado: `TokenService.gerarTokenSessaoApenado`, tipo `APENADO_SESSION`, 30 minutos. So GET, so nas rotas de `PoliticaAcessoApenado` e so dos proprios dados. A tela de prontuario e outra conta: 45 s.
+- Rotas `/totem/etapa*` e `/totem/reconhecer` exigem IP permitido e o header `X-Totem-Terminal-Key`. `/totem/status` e `/totem/codigo-temporario` ficam fora desse filtro (o segundo exige token de Delegado).
+
+## Fluxo
+
+Maquina de estados pura em `cpma-desktop-totem/src-web/fluxo/fluxoTotem.ts` (`fluxoTotemReducer`). Efeitos (teclado, camera, API, relogio) ficam em `TotemKioskView.tsx` e so despacham acoes.
+
+1. `ETAPA_1_PIN`: so digitos, ate `TAMANHO_CODIGO` (6); Backspace apaga, Escape limpa. O sexto digito envia sozinho. Recusa limpa o codigo e mostra a mensagem do servidor.
+2. `ETAPA_2_BIOMETRIA`: a camera so liga nesta etapa (`useCamera`). Captura, `validarBiometriaEtapa2` (prazo 20 s), e com o token carrega o prontuario. Recusa mantem o codigo para nova tentativa. Resposta de sucesso sem token ou sem apenado e tratada como recusa (`sessaoDaBiometria`). Cancelar volta ao inicio.
+3. `ETAPA_3_PRONTUARIO`: carrega `/usuarios/{id}`, `/penas/usuario/{id}`, e da pena mais recente o resumo e os registros (ver [penas](penas.md) e [jornada-e-datas](jornada-e-datas.md)). Falha em resumo ou registros nao derruba a tela; falha no usuario, sim.
+4. Tempos: `TEMPO_SESSAO_SEGUNDOS` 45; "mais tempo" soma `TEMPO_EXTRA_SEGUNDOS` 30 ate `TEMPO_MAXIMO_SEGUNDOS` 90; em zero volta ao estado inicial e apaga o prontuario. O relogio so corre na etapa 3. Os outros prazos de rede: 12 s por padrao, 3,5 s no teste de status.
+
+Configuracao do terminal (`TotemConfig`: `serverIp`, `serverPort`, `terminalId`, `terminalKey`):
+- Ctrl+Shift+C abre `ConfigServidorModal` (testa a conexao e grava). `App.tsx` consulta `/totem/status` a cada 15 s.
+- Gravada no navegador (`cpma_totem_config_v1`) e, no Electron, em `totem-config.json` na pasta do app. Ao iniciar, o arquivo do Electron prevalece e e copiado para o navegador.
+- No Electron, `loadTotemConfig` aplica, do mais fraco ao mais forte: variaveis `CPMA_SERVER_IP`, `CPMA_SERVER_PORT`, `CPMA_TERMINAL_ID`, `CPMA_TERMINAL_KEY`; `CPMA_API_URL` (so host e porta); arquivo `cpma-server-ip.txt`; `totem-config.json`.
+- Chave vazia ou a antiga vira a chave oficial em `normalizeTerminalKey`. IP vazio, porta 0 e terminal vazio voltam ao padrao. Valores padrao: nao copie para documentos; leia `DEFAULT_TOTEM_CONFIG`.
+- Backend: propriedades `cpma.totem.terminal-key`, `cpma.totem.ip-filter-enabled`, `cpma.totem.allowed-ips`. Bloqueios: `UNAUTHORIZED_NETWORK_IP` e `UNAUTHORIZED_TERMINAL_DEVICE` (403), ambos registrados como falha no log.
+
+Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
+- Janela em tela cheia e kiosk, menu removido, salvo `CPMA_KIOSK=false`. `contextIsolation` ligado, `nodeIntegration` desligado; a ponte e `cpma-desktop-totem/electron/preload.cjs` (`electronAPI`: config, kiosk, sair, imprimir).
+- Ctrl/Cmd+Shift+Q sai; F11 alterna o quiosque. O modal de configuracao tem sair do quiosque, voltar e encerrar.
+- Inicio normal: `start_totem.bat` chama `scripts/start_totem.ps1`, que define as variaveis `CPMA_*`, compila se faltar `dist` e roda `npm run electron`. Portas de dev: 3001 (Vite).
+- Servico facial local: ao abrir, `startPythonFacialService` consulta `http://127.0.0.1:8001/health`; se ninguem responde e acha a pasta `cpma-facial-service`, sobe `python app/main.py` escondido e o encerra ao sair. Sem a pasta, o Totem usa a webcam do navegador (`getUserMedia`). `useCamera` prefere o servico local quando `/health` responde em 1,2 s.
+
+## Armadilhas
+
+- `DomainException` desfaz a transacao. O que um metodo `@Transactional` grava antes de lanca-la some, inclusive o log de falha das etapas 1 e 2. `TotemServiceTest` usa dubles e nao percebe: gravacao que precisa sobreviver a recusa pede teste com banco e sem `@Transactional`.
+- O comentario de `validarBiometriaEtapa2` em `totemApi.ts` fala em 10 minutos; o codigo do token usa 30. Vale o codigo.
+- A sessao de 45 s e do estado da tela; o token continua valido no servidor ate vencer. O Totem descarta o token ao resetar.
+- O `X-Totem-Terminal-Key` do Totem sai do `terminalKey` da configuracao; o do painel (rotas `/totem/*` chamadas por ele) e fixo em `cpma-desktop-delegado/src-web/services/api.ts`.
+- Mudar tempos ou mensagens: edite `fluxoTotem.ts` e rode seus testes; `TotemKioskView.test.tsx` usa relogio falso.
+- Subir o backend ou rodar `mvn test` aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Use banco descartavel.
+
+## Como provar
+
+- Frontend do Totem: em `cpma-desktop-totem` rode `npx tsc --noEmit`, `npx vitest run`, `npx vite build`.
+  - Estados e tempos: `cpma-desktop-totem/src-web/fluxo/fluxoTotem.test.ts`.
+  - Tela de ponta a ponta (6 digitos, recusas, 45 s e 90 s): `cpma-desktop-totem/src-web/components/TotemKioskView.test.tsx`.
+  - API, erros, prazos, origem da configuracao: `cpma-desktop-totem/src-web/services/totemApi.test.ts`.
+  - Camera e servico local: `cpma-desktop-totem/src-web/hooks/useCamera.test.tsx`, `cpma-desktop-totem/src-web/services/facialService.test.ts`.
+- Backend, com banco descartavel (`docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`, depois `cd cpma-backend && CPMA_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`):
+  - Etapas, estados e logs: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemServiceTest.java`.
+  - Uso unico em paralelo (Postgres real): `cpma-backend/src/test/java/br/gov/sp/cpma/TotemConcurrencyTest.java`. Esse teste nao limpa o que cria.
+  - Rotas: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemControllerTest.java`.
+  - Rede e chave: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemSecurityFilterTest.java`.
+  - Sessao so dos proprios dados: `cpma-backend/src/test/java/br/gov/sp/cpma/PoliticaAcessoApenadoTest.java`, `cpma-backend/src/test/java/br/gov/sp/cpma/SessaoApenadoSecurityTest.java`.
+- Duracao de 30 minutos do token: sem teste. Electron (`main.cjs`, kiosk, sidecar): sem teste.

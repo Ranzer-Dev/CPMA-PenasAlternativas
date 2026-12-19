@@ -1,0 +1,76 @@
+---
+assunto: caminho da foto do cadastro a comparacao facial, servico facial (rotas, modelos, limiar, vivacidade, modo reserva), contrato com o backend e reconhecimento um para muitos
+leia-quando: vai mexer em foto do apenado, na comparacao 1:1 do Totem, no reconhecimento 1:N do painel, no cpma-facial-service ou no contrato /compare
+fontes:
+  - cpma-facial-service/app/main.py
+  - cpma-facial-service/app/biometrics.py
+  - cpma-facial-service/app/regras.py
+  - cpma-facial-service/app/schemas.py
+  - cpma-facial-service/app/camera.py
+  - cpma-backend/src/main/java/br/gov/sp/cpma/domain/service/BiometriaClientService.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/domain/service/TotemService.java
+  - contracts/facial-compare.json
+  - cpma-desktop-delegado/src-web/components/IdentificacaoFacialView.tsx
+---
+
+# Biometria facial
+
+A foto e cadastrada no painel e guardada como texto em `Usuario.foto`. O Totem captura outra foto e o backend pede ao servico facial (Python, porta 8001) que compare as duas. O backend decide o acesso; o servico so devolve semelhanca. Fluxo de telas e codigo de acesso: [totem-e-acesso](totem-e-acesso.md).
+
+## Regras
+
+- Contrato de `POST /compare` entre `BiometriaClientService` e o servico: `contracts/facial-compare.json` (nao copie o conteudo). O backend envia `imageA` (captura ao vivo), `imageB` (foto cadastrada) e `threshold`; le so `match` e `confidence`. Os campos `isLive` e `spoofReason` chegam e sao ignorados.
+- `imageA` e sempre a captura; `imageB` e sempre a foto cadastrada. `BiometricEngine.comparar` so avalia vivacidade de A.
+- Vivacidade reprovada, sem rosto em A ou sem rosto em B: `match = false` e `confidence = 0`. Para o backend isso e um rosto que nao confere (`BIOMETRIA_MISMATCH`); o motivo do spoof nao aparece para o apenado.
+- Limiar: `CompareFacesRequest.threshold` aceita de 0 (exclusivo) a 1; fora disso o servico responde 422. Sem limiar vale 0.65. Quem decide o limiar de cada fluxo:
+  - etapa 2 do Totem: `ValidarBiometriaEtapa2Request` assume 0.65 se faltar, mas `totemApi.ts` sempre envia 0.6;
+  - reconhecimento 1:N: `ReconhecimentoFacialRequest` assume 0.70; o painel envia 0.7.
+- Pontuacao: cosseno entre embeddings FaceNet normalizados, preso a [0, 1], 4 casas. Confere quando `pontuacao >= threshold`.
+- Cada limite numerico da deteccao e da vivacidade mora em `cpma-facial-service/app/regras.py` (funcoes puras, sem camera nem modelos). Mudou um limite: mude ali e em `cpma-facial-service/tests/test_regras.py`.
+- Foto aceita como base64 puro ou data URI (`bytes_do_base64`). O servico nunca grava imagem.
+- O servico e local por desenho: escuta em `127.0.0.1`, sem autenticacao, e o backend o chama por `cpma.facial.service.url`. No Totem ele tambem roda no proprio terminal (ver [totem-e-acesso](totem-e-acesso.md)).
+
+## Fluxo
+
+Cadastro da foto (`cpma-desktop-delegado/src-web/components/CadastroUsuarioView.tsx`):
+1. Webcam (`getUserMedia`) ou arquivo; a captura vira JPEG 400x400 (qualidade 0,85) em data URI.
+2. `payloadDoUsuario` envia `foto` (omitida se vazia) em `POST/PUT /usuarios`.
+3. `UsuarioService.cadastrar` grava `foto`; `atualizar` so troca se vier nao vazia, entao a foto antiga fica quando o campo e omitido.
+4. O backend nao valida se ha rosto na foto: isso so aparece na etapa 2.
+
+Comparacao 1:1 (etapa 2 do Totem):
+1. `useCamera.capturar`: servico local (`GET /camera/capture`, `rawBase64`, ultimo quadro limpo) ou quadro do video em JPEG 0,9.
+2. `POST /totem/etapa2/validar-biometria` -> `TotemService.validarBiometriaEtapa2` -> `BiometriaClientService.compararFaces`.
+3. Prazos do backend: conexao 3 s, resposta 10 s. Status diferente de 200: `BIOMETRIC_SERVICE_ERROR` (502). Falha de rede ou JSON ilegivel: `BIOMETRIC_SERVICE_UNAVAILABLE` (503). Resposta sem `match`/`confidence` vale como nao confere.
+
+Servico facial (`cpma-facial-service/app/main.py`):
+- `GET /health`; `GET /camera/stream` (MJPEG com rostos marcados); `GET /camera/capture` (foto, `faceDetected`, `isLive`, `spoofReason`); `POST /camera/release`; `POST /detect` (arquivo ou `base64_image`); `POST /compare`.
+- Erros: imagem ilegivel 400; corpo incompleto 422; falha inesperada 500; sem webcam em `/camera/capture` 500.
+- Modelos em `cpma-facial-service/app/data/` (versionados): YuNet (deteccao), Haar cascade (reserva da deteccao) e `faceNet.onnx` (embedding). Um motor por processo (`obter_motor`), carregado na primeira requisicao.
+- Modo reserva: modelo ausente ou quebrado vira `None` e o motor cai no recurso seguinte. Sem YuNet ou sem rosto valido, usa o Haar cascade. Sem FaceNet em qualquer das fotos, compara por correlacao de histogramas (heuristica grosseira, pontuacoes nao comparaveis com as do FaceNet). Sem nenhum detector, nenhum rosto e achado e nada confere.
+- Vivacidade (`decidir_vivacidade`), nesta ordem: moldura de celular em volta do rosto, reflexo de tela, fracao de pele. E heuristica de imagem, nao prova de vivacidade.
+- Subir: `run_facial_service.bat` (libera a porta 8001 e roda `cpma-facial-service/app/main.py`).
+
+Reconhecimento 1:N (`TotemService.processarReconhecimentoFacial`, `POST /totem/reconhecer`):
+- So token de Delegado. Percorre todos os apenados com foto, um `compararFaces` por apenado, e devolve o primeiro que confere (nao o melhor). Grava log `RECONHECIMENTO_FACIAL`.
+- O custo cresce com o numero de apenados com foto, e cada comparacao e uma chamada HTTP. O painel (`IdentificacaoFacialView`) usa o prazo padrao de 15 s de `apiRequest`. Erro do servico facial no meio da lista interrompe a busca.
+
+## Armadilhas
+
+- Trocar o limiar muda a taxa de erro; nao ha teste que meca acerto com fotos reais.
+- Mudar nome ou tipo de campo do `/compare` exige mudar o JSON de contrato, o cliente Java e `cpma-facial-service/app/schemas.py` juntos.
+- Fotos grandes em base64 vao e voltam inteiras em cada comparacao, e o 1:N repete a foto capturada N vezes.
+- Os testes do servico trocam o motor por dubles (`MotorFalso`): eles provam regras e contrato, nao a qualidade dos modelos.
+- Rodar o backend ou `mvn test` aplica migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Use banco descartavel (`docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`, e `CPMA_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma`).
+
+## Como provar
+
+- Servico: em `cpma-facial-service` rode `.venv/bin/python -m pytest -q`.
+  - Rotas, limiar e contrato: `cpma-facial-service/tests/test_api.py` (inclui `test_segue_o_contrato_com_o_backend`, que le `contracts/facial-compare.json`).
+  - Motor, modo reserva e vivacidade: `cpma-facial-service/tests/test_motor.py`; limites numericos: `cpma-facial-service/tests/test_regras.py`; webcam: `cpma-facial-service/tests/test_camera.py`.
+- Cliente Java e contrato: `cpma-backend/src/test/java/br/gov/sp/cpma/BiometriaClientContratoTest.java`; servico fora do ar: `cpma-backend/src/test/java/br/gov/sp/cpma/BiometriaResilienceTest.java`.
+- 1:1 e 1:N no servico de dominio: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemServiceTest.java`.
+- Quem pode chamar `/totem/reconhecer`: `cpma-backend/src/test/java/br/gov/sp/cpma/ReconhecimentoFacialSecurityTest.java`.
+- Captura no Totem: `cpma-desktop-totem/src-web/hooks/useCamera.test.tsx`, `cpma-desktop-totem/src-web/services/facialService.test.ts`.
+- Cadastro da foto no painel (webcam, upload, `foto` no pedido): `payloadDoUsuario` tem teste em `cpma-desktop-delegado/src-web/cadastros/formularios.test.ts`; a captura em `CadastroUsuarioView` e o 1:N em `IdentificacaoFacialView`: sem teste.
+- Precisao dos modelos com rostos reais e desempenho do 1:N: sem teste.
