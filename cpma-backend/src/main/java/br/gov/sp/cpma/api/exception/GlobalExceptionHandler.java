@@ -1,22 +1,27 @@
 package br.gov.sp.cpma.api.exception;
 
+import org.hibernate.exception.ConstraintViolationException;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.web.ErrorResponse;
-import org.springframework.web.HttpMediaTypeNotSupportedException;
-import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
-import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<StandardApiError> handleValidationException(MethodArgumentNotValidException ex) {
@@ -56,34 +61,51 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(ex.getStatus()).body(apiError);
     }
 
-    /**
-     * Excecoes do Spring MVC que ja trazem o status HTTP correto (rota
-     * inexistente 404, metodo nao suportado 405, tipo de conteudo 415).
-     * Sem este handler elas cairiam no generico e virariam 500.
-     */
-    @ExceptionHandler({
-            NoResourceFoundException.class,
-            HttpRequestMethodNotSupportedException.class,
-            HttpMediaTypeNotSupportedException.class
-    })
-    public ResponseEntity<StandardApiError> handleSpringErrorResponse(Exception ex) {
-        ErrorResponse errorResponse = (ErrorResponse) ex;
-        HttpStatus status = HttpStatus.valueOf(errorResponse.getStatusCode().value());
-        StandardApiError apiError = new StandardApiError(
-                status.value(),
-                status.name(),
-                errorResponse.getBody().getDetail()
-        );
-        return ResponseEntity.status(status).body(apiError);
+    /** Parametro da rota que nao da para converter, como /penas/abc. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<StandardApiError> handleParametroInvalido(MethodArgumentTypeMismatchException ex) {
+        return responder(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Valor invalido para '" + ex.getName() + "'.");
     }
 
+    /** O banco recusou o dado. O motivo tecnico vai para o log; a resposta nunca mostra SQL. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<StandardApiError> handleIntegridade(DataIntegrityViolationException ex) {
+        String estado = null;
+        String restricao = null;
+        for (Throwable causa = ex; causa != null; causa = causa.getCause()) {
+            if (causa instanceof ConstraintViolationException violacao) {
+                restricao = violacao.getConstraintName();
+            }
+            if (causa instanceof SQLException sql) {
+                estado = sql.getSQLState();
+            }
+        }
+        log.warn("Banco recusou o dado: SQLState {}, restricao {}", estado, restricao, ex);
+
+        if ("23505".equals(estado)) {
+            return responder(HttpStatus.CONFLICT, "DUPLICATE_RECORD", "Ja existe um cadastro com esses dados. Atualize a tela e confira.");
+        }
+        if ("23503".equals(estado)) {
+            return responder(HttpStatus.CONFLICT, "RECORD_IN_USE", "Este item esta ligado a outros cadastros. Atualize a tela e confira.");
+        }
+        return responder(HttpStatus.UNPROCESSABLE_ENTITY, "INVALID_DATA", "Algum campo esta vazio, longo demais ou fora do permitido.");
+    }
+
+    /**
+     * Excecoes do Spring MVC ({@link ErrorResponse}) ja trazem o status certo: rota inexistente 404, metodo 405,
+     * tipo de conteudo 415, parametro ausente 400. As demais sao inesperadas: log completo e texto fixo na resposta.
+     */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<StandardApiError> handleGenericException(Exception ex) {
-        StandardApiError apiError = new StandardApiError(
-                HttpStatus.INTERNAL_SERVER_ERROR.value(),
-                "INTERNAL_SERVER_ERROR",
-                ex.getMessage() != null ? ex.getMessage() : "Ocorreu um erro interno inesperado no servidor."
-        );
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(apiError);
+        if (ex instanceof ErrorResponse resposta) {
+            HttpStatus status = HttpStatus.valueOf(resposta.getStatusCode().value());
+            return responder(status, status.name(), resposta.getBody().getDetail());
+        }
+        log.error("Erro inesperado", ex);
+        return responder(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_SERVER_ERROR", "Ocorreu um erro interno inesperado no servidor.");
+    }
+
+    private static ResponseEntity<StandardApiError> responder(HttpStatus status, String codigo, String mensagem) {
+        return ResponseEntity.status(status).body(new StandardApiError(status.value(), codigo, mensagem));
     }
 }

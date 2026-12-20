@@ -74,7 +74,10 @@ Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/h
 ## Formato de erro
 
 - `StandardApiError` (handler e `DomainException`): `status`, `code`, `message`, `timestamp`, `errors[{field,message}]` (so em validacao).
-- `GlobalExceptionHandler`: validacao 422 `VALIDATION_FAILED`; corpo ilegivel ou data impossivel 400 `MALFORMED_REQUEST`; rota inexistente, metodo e tipo de conteudo com o status do Spring; qualquer outra excecao 500 com `ex.getMessage()`.
+- `GlobalExceptionHandler`: validacao 422 `VALIDATION_FAILED`; corpo ilegivel ou data impossivel 400 `MALFORMED_REQUEST`; rota inexistente, metodo e tipo de conteudo com o status do Spring.
+- Parametro que nao converte (`/penas/abc`, mes 13): 400 `INVALID_PARAMETER`. Recusa do banco (`DataIntegrityViolationException`): 409 `DUPLICATE_RECORD` (valor repetido), 409 `RECORD_IN_USE` (item ligado a outro) ou 422 `INVALID_DATA`.
+- Qualquer outra excecao: 500 `INTERNAL_SERVER_ERROR` com texto fixo. Nunca devolva `ex.getMessage()`: traz SQL. A causa vai para o arquivo de log, `cpma-backend/logs/cpma-backend.log` (`CPMA_LOG_FILE` muda o lugar).
+- O detalhe do PostgreSQL, que traria o CPF repetido, fica desligado no driver (`logServerErrorDetail`).
 - Filtros (`AdminAuthFilter`, `TotemSecurityFilter`) respondem outro formato: `status`, `error`, `code`, `mensagem`. Os dois fronts leem `message`, `mensagem` e `error`.
 - Codigos dos filtros: `AUTH_REQUIRED`, `INVALID_TOKEN`, `ACCESS_DENIED`, `FORBIDDEN`, `UNAUTHORIZED_NETWORK_IP`, `UNAUTHORIZED_TERMINAL_DEVICE`.
 - Codigos em MAIUSCULAS_COM_SUBLINHADO, misturando portugues e ingles (`USER_NOT_FOUND` no apenado, `USUARIO_NOT_FOUND` na pena): copie o codigo existente, nao padronize. Mensagens dos services vao sem acento.
@@ -101,6 +104,6 @@ Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/h
 ## Como provar
 
 - Rotas e status: o `*ControllerTest` do recurso em `cpma-backend/src/test/java/br/gov/sp/cpma/` (sem banco).
-- Formato de erro: `GlobalExceptionHandlerTest`. Nomes de campo: `DtoJsonContratoTest`. Rotas removidas: `RotasRemovidasTest`.
+- Formato de erro: `GlobalExceptionHandlerTest`; com banco, `ErrosDaApiTest`. Nomes de campo: `DtoJsonContratoTest`. Rotas removidas: `RotasRemovidasTest`.
 - Idempotencia e edicao de pena: `PenaServiceTest`, `PenaIdempotenciaTest` (precisa de banco). Prontuario: `ProntuarioContratoTest`.
 - Mais em [testes.md](testes.md).

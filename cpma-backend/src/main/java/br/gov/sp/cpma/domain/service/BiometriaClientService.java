@@ -3,6 +3,8 @@ package br.gov.sp.cpma.domain.service;
 import br.gov.sp.cpma.api.exception.DomainException;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -17,6 +19,8 @@ import java.util.Map;
 
 @Service
 public class BiometriaClientService {
+
+    private static final Logger log = LoggerFactory.getLogger(BiometriaClientService.class);
 
     private final String facialServiceUrl;
     private final HttpClient httpClient;
@@ -51,6 +55,7 @@ public class BiometriaClientService {
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
             if (response.statusCode() != 200) {
+                log.warn("Servico facial respondeu HTTP {}", response.statusCode());
                 throw new DomainException(
                         "BIOMETRIC_SERVICE_ERROR",
                         "Falha ao processar comparacao facial no servico biometrico: HTTP " + response.statusCode(),
@@ -66,9 +71,10 @@ public class BiometriaClientService {
         } catch (DomainException e) {
             throw e;
         } catch (Exception e) {
+            log.warn("Servico facial nao respondeu em {}", facialServiceUrl, e);
             throw new DomainException(
                     "BIOMETRIC_SERVICE_UNAVAILABLE",
-                    "O servico local de biometria facial nao esta disponivel ou nao respondeu: " + e.getMessage(),
+                    "O servico local de biometria facial nao esta disponivel ou nao respondeu.",
                     HttpStatus.SERVICE_UNAVAILABLE
             );
         }

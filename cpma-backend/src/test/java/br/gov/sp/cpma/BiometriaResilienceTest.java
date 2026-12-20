@@ -27,7 +27,7 @@ public class BiometriaResilienceTest {
 
         assertEquals("BIOMETRIC_SERVICE_UNAVAILABLE", ex.getCode());
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatus());
-        assertTrue(ex.getMessage().contains("servico local de biometria facial nao esta disponivel"));
+        assertEquals("O servico local de biometria facial nao esta disponivel ou nao respondeu.", ex.getMessage());
     }
 
     @Test

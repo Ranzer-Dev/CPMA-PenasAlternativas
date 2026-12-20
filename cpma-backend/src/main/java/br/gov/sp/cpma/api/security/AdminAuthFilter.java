@@ -42,7 +42,7 @@ public class AdminAuthFilter extends OncePerRequestFilter {
             claims = tokenService.validarToken(authHeader);
         } catch (Exception ex) {
             enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, "INVALID_TOKEN",
-                    "Token inválido ou expirado: " + ex.getMessage());
+                    "Token inválido ou expirado.");
             return;
         }
 

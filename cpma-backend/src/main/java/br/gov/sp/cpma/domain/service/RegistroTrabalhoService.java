@@ -120,6 +120,9 @@ public class RegistroTrabalhoService {
 
     @Transactional(readOnly = true)
     public List<RegistroTrabalhoResponse> listarPorPenaEMes(Long penaId, int ano, int mes) {
+        if (mes < 1 || mes > 12 || ano < 1900 || ano > 9999) {
+            throw new DomainException("INVALID_PARAMETER", "Mes ou ano invalido.", HttpStatus.BAD_REQUEST);
+        }
         if (!penaRepository.existsById(penaId)) {
             throw new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND);
         }
