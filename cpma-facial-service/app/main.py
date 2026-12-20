@@ -1,3 +1,4 @@
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from typing import Optional
 
@@ -10,7 +11,17 @@ from app.biometrics import BiometricEngine
 from app.camera import CameraDevice
 from app.schemas import BoundingBox, CompareFacesRequest, CompareFacesResponse, DetectFacesResponse
 
+
+@asynccontextmanager
+async def preparar(_: FastAPI):
+    """Cria motor e camera antes do primeiro pedido: dois pedidos simultaneos nao criam dois de cada."""
+    obter_motor()
+    obter_camera()
+    yield
+
+
 app = FastAPI(
+    lifespan=preparar,
     title="CPMA Biometric Facial Service",
     description="Microservico local offline para deteccao e comparacao biometrica facial",
     version="1.0.0"
@@ -27,7 +38,7 @@ app.add_middleware(
 
 @lru_cache(maxsize=1)
 def obter_motor() -> BiometricEngine:
-    """Um motor por processo: carrega YuNet, Haar cascade e FaceNet na primeira requisicao."""
+    """Um motor por processo: carrega YuNet, Haar cascade e FaceNet na subida."""
     return BiometricEngine()
 
 

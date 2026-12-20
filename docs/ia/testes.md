@@ -59,6 +59,7 @@ Vitest fixa `TZ=America/Sao_Paulo` em `vitest.config.ts` e resolve `@contracts` 
 | `CadastroPenaView.test.tsx` (painel) | reenvio com a mesma chave; termino vem do backend; estimativa atrasada nao troca a data digitada |
 | `fluxoTotem.test.ts`, `TotemKioskView.test.tsx` (totem) | estados das etapas do totem |
 | `test_motor.py`, `test_regras.py` (facial) | comparacao, vivacidade, limiar |
+| `test_concorrencia.py` (facial) | duas deteccoes ao mesmo tempo nao derrubam o servico |
 | `test_api.py` (facial) | `/compare`: limiar padrao e invalido, imagem ruim, contrato |
 
 ## Contratos compartilhados

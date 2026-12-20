@@ -1,4 +1,5 @@
 import os
+import threading
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
@@ -58,6 +59,7 @@ class BiometricEngine:
         self.face_cascade = _carregar(self.cascade_path, lambda p: cv2.CascadeClassifier(p))
         self.facenet_session = _carregar(self.facenet_path, lambda p: ort.InferenceSession(
             p, providers=["CPUExecutionProvider"]))
+        self._trava_deteccao = threading.Lock()
 
     def decode_image_from_base64(self, base64_str: str) -> np.ndarray:
         img = cv2.imdecode(np.frombuffer(regras.bytes_do_base64(base64_str), np.uint8), cv2.IMREAD_COLOR)
@@ -72,11 +74,15 @@ class BiometricEngine:
         return img
 
     def detect_faces(self, img: np.ndarray) -> List[regras.Caixa]:
-        """Rostos (x, y, w, h), maior primeiro: YuNet; sem YuNet ou sem rosto valido, Haar cascade."""
-        rostos = self._detectar_yunet(img)
-        if rostos:
-            return rostos
-        return self._detectar_cascade(img)
+        """Rostos (x, y, w, h), maior primeiro: YuNet; sem YuNet ou sem rosto valido, Haar cascade.
+
+        Uma deteccao por vez: duas no mesmo detector do OpenCV derrubam o processo inteiro.
+        """
+        with self._trava_deteccao:
+            rostos = self._detectar_yunet(img)
+            if rostos:
+                return rostos
+            return self._detectar_cascade(img)
 
     def _detectar_yunet(self, img: np.ndarray) -> List[regras.Caixa]:
         if self.detector_yunet is None:
