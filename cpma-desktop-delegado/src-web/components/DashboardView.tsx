@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Usuario, Pena, Instituicao, ViewDelegado } from '../types';
 import { api, normalizarFotoBase64 } from '../services/api';
 import { formatarCPF } from '../utils/formatters';
+import { buscarApenados } from '../utils/busca';
 import {
   Search,
   Users,
@@ -12,18 +13,31 @@ import {
   RefreshCw,
 } from 'lucide-react';
 
+// Busca feita no topo do painel. `vez` muda a cada envio, para repetir o mesmo termo.
+export interface BuscaDoTopo {
+  termo: string;
+  vez: number;
+}
+
 interface DashboardViewProps {
   onNavigate: (view: ViewDelegado) => void;
   onSelecionarApenado: (u: Usuario) => void;
+  buscaDoTopo?: BuscaDoTopo | null;
+  onBuscaDoTopoAplicada?: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
   onSelecionarApenado,
+  buscaDoTopo,
+  onBuscaDoTopoAplicada,
 }) => {
   const [termoBusca, setTermoBusca] = useState('');
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
+  const [dadosProntos, setDadosProntos] = useState(false);
   const [resultados, setResultados] = useState<Usuario[]>([]);
+  const [semResultado, setSemResultado] = useState<string | null>(null);
+  const buscaAplicada = useRef(0);
   const [erroConexao, setErroConexao] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
   const [stats, setStats] = useState({
@@ -43,6 +57,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       ]);
 
       setUsuarios(usersData || []);
+      setDadosProntos(true);
       setStats({
         totalApenados: (usersData || []).length,
         totalInstituicoes: (instData || []).length,
@@ -62,28 +77,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     carregarDados();
   }, []);
 
-  const handleBuscar = (e: React.FormEvent) => {
-    e.preventDefault();
-    const termo = termoBusca.trim().toLowerCase();
-    const termoNum = termo.replace(/\D/g, '');
-
-    if (!termo) {
-      setResultados([]);
-      return;
-    }
-
-    const filtrados = usuarios.filter((u) => {
-      const cpfLimpo = (u.cpf || '').replace(/\D/g, '');
-      if (termoNum && cpfLimpo.includes(termoNum)) return true;
-      if (u.nome && u.nome.toLowerCase().includes(termo)) return true;
-      if (u.codigo && u.codigo.toLowerCase().includes(termo)) return true;
-      return false;
-    });
-
+  const aplicarBusca = (termoDigitado: string) => {
+    const termo = termoDigitado.trim();
+    const filtrados = buscarApenados(usuarios, termo);
     setResultados(filtrados);
+    setSemResultado(termo && filtrados.length === 0 ? termo : null);
     if (filtrados.length === 1) {
       onSelecionarApenado(filtrados[0]);
     }
+  };
+
+  // Busca vinda do topo: espera a lista de apenados e aplica uma vez so.
+  // Avisar o App em seguida impede que ela se repita ao voltar da ficha.
+  useEffect(() => {
+    if (!buscaDoTopo || !dadosProntos || buscaAplicada.current === buscaDoTopo.vez) return;
+    buscaAplicada.current = buscaDoTopo.vez;
+    onBuscaDoTopoAplicada?.();
+    setTermoBusca(buscaDoTopo.termo);
+    aplicarBusca(buscaDoTopo.termo);
+  }, [buscaDoTopo, dadosProntos]);
+
+  const handleBuscar = (e: React.FormEvent) => {
+    e.preventDefault();
+    aplicarBusca(termoBusca);
   };
 
   return (
@@ -224,6 +240,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 value={termoBusca}
                 onChange={(e) => {
                   setTermoBusca(e.target.value);
+                  setSemResultado(null);
                   if (!e.target.value) setResultados([]);
                 }}
                 placeholder="Digite o nome, CPF ou código para localizar..."
@@ -239,6 +256,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
         </form>
+
+        {semResultado && (
+          <p role="status" className="pt-4 border-t border-slate-100 text-sm text-slate-600 text-center">
+            Nenhum apenado encontrado para “{semResultado}”.
+          </p>
+        )}
 
         {/* Results dropdown list */}
         {resultados.length > 0 && (

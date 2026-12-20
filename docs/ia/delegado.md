@@ -7,6 +7,7 @@ fontes:
   - cpma-desktop-delegado/src-web/cadastros/formularios.ts
   - cpma-desktop-delegado/src-web/utils/datas.ts
   - cpma-desktop-delegado/src-web/utils/formatters.ts
+  - cpma-desktop-delegado/src-web/utils/busca.ts
   - cpma-desktop-delegado/src-web/types.ts
   - cpma-desktop-delegado/src-web/components/CadastroPenaView.test.tsx
   - cpma-desktop-delegado/electron/main.cjs
@@ -22,6 +23,7 @@ Aplicativo Electron com interface React/Vite/Tailwind que fala com a API em `/ap
 - Estrutura: `cpma-desktop-delegado/src-web/App.tsx` (casca); uma tela `*View.tsx` por arquivo em `cpma-desktop-delegado/src-web/components`; `cpma-desktop-delegado/src-web/services/api.ts` (unica porta para HTTP); `cpma-desktop-delegado/src-web/cadastros/formularios.ts` (regras de formulario sem React); `cpma-desktop-delegado/src-web/utils/datas.ts` e `cpma-desktop-delegado/src-web/utils/formatters.ts`; `cpma-desktop-delegado/src-web/types.ts` (espelho dos DTOs do backend). A pasta `cpma-desktop-delegado/electron` so abre a janela.
 - Sem roteador. A tela atual e o estado `viewAtual` (`ViewDelegado` em `types.ts`) em `App.tsx`: `dashboard`, `detalhe`, `usuarios`, `instituicoes`, `penas`, `pontos`, `facial`, `auditoria`. Tela nova: acrescente o valor em `ViewDelegado`, o item em `Sidebar.tsx` e o `viewAtual === '...'` em `App.tsx`.
 - Estado que cruza telas fica so em `App.tsx`: `adminLogado`, `apenadoSelecionado`, `usuarioParaEditar`, `idUsuarioPreSelecionado`, `idPenaPreSelecionada`. `handleNavigate` (menu) zera os tres ultimos: pelo menu, nenhuma tela abre com alguem escolhido. Nao pre-selecione o primeiro da lista. As telas recebem isso por props (`onNovoPonto`, `onNovaPena`, `onEditarApenado`) e nao se conhecem.
+- Busca de apenado (topo e Painel de Controle): uma regra so, `buscarApenados` em `cpma-desktop-delegado/src-web/utils/busca.ts`. Codigo igual ao termo vale mais, e traz todos com esse codigo (o codigo pode se repetir entre apenados). Termo com letras nao e comparado com o CPF. A busca do topo nao decide sozinha: `App.tsx` manda o termo em `buscaDoTopo` (`BuscaDoTopo`, com `vez`) e o `DashboardView` aplica uma vez e avisa com `onBuscaDoTopoAplicada`. Um resultado abre a ficha, varios mostram a lista, nenhum mostra o aviso. Nao volte a abrir o primeiro que casar.
 - Tudo passa por `api.get/post/put/delete` (`apiRequest`). Nao use `fetch` direto em tela.
 - Contrato com o servidor: erro vem como `StandardApiError` e vira `ApiError` com `status`, `code` e `fieldErrors` (campo -> mensagem). Decida por `code`, nao pelo texto.
 - Valores padrao de tela (tipo de pena, cidade, UF, nacionalidade, horas) estao em `formularios.ts` e nas `useState` de cada tela. O servidor nao depende deles.
@@ -59,8 +61,8 @@ Em `cpma-desktop-delegado`: `npx tsc --noEmit`, `npx vitest run`, `npx vite buil
 
 - Camada de API (sessao, 401, tempo limite, tentativas, URL): `cpma-desktop-delegado/src-web/services/api.test.ts`.
 - Formularios: `cpma-desktop-delegado/src-web/cadastros/formularios.test.ts`. Mascaras, CPF, minutos: `cpma-desktop-delegado/src-web/utils/formatters.test.ts`. Datas: `cpma-desktop-delegado/src-web/utils/datas.test.ts`.
-- Navegacao pelo menu: `cpma-desktop-delegado/src-web/App.test.tsx`. Folha de ponto: `CadastroRegistroDeTrabalhoView.test.tsx`. Ficha: `DetalheApenadoView.test.tsx`.
-- `Sidebar`, `DashboardView`, apenados, instituicoes, auditoria, biometria e Electron: sem teste.
+- Navegacao pelo menu e busca do topo: `cpma-desktop-delegado/src-web/App.test.tsx`. Regra da busca: `cpma-desktop-delegado/src-web/utils/busca.test.ts`. Folha de ponto: `CadastroRegistroDeTrabalhoView.test.tsx`. Ficha: `DetalheApenadoView.test.tsx`.
+- `Sidebar`, o resto do `DashboardView` (indicadores), apenados, instituicoes, auditoria, biometria e Electron: sem teste.
 
 Como testar uma tela (modelo: `cpma-desktop-delegado/src-web/components/CadastroPenaView.test.tsx`):
 1. Troque o servidor por `vi.stubGlobal('fetch', ...)` que responde pela URL e pelo metodo; guarde os corpos enviados numa lista (`pedidos`) para conferir.

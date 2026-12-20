@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Administrador, Usuario, ViewDelegado } from './types';
 import {
   api,
@@ -12,7 +12,7 @@ import { Sidebar } from './components/Sidebar';
 import { HeaderSaaS } from './components/HeaderSaaS';
 import { LoginView } from './components/LoginView';
 import { ModoSenha, SenhaView } from './components/SenhaView';
-import { DashboardView } from './components/DashboardView';
+import { BuscaDoTopo, DashboardView } from './components/DashboardView';
 import { DetalheApenadoView } from './components/DetalheApenadoView';
 import { CadastroUsuarioView } from './components/CadastroUsuarioView';
 import { CadastroInstituicaoView } from './components/CadastroInstituicaoView';
@@ -33,6 +33,8 @@ export const App: React.FC = () => {
   const [idPenaPreSelecionada, setIdPenaPreSelecionada] = useState<number | undefined>();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [termoBuscaGlobal, setTermoBuscaGlobal] = useState<string>('');
+  const [buscaDoTopo, setBuscaDoTopo] = useState<BuscaDoTopo | null>(null);
+  const vezDaBusca = useRef(0);
 
   useEffect(() => {
     initApiBaseUrl();
@@ -103,31 +105,15 @@ export const App: React.FC = () => {
     setViewAtual('penas');
   };
 
-  const handleBuscarGlobalSubmit = async (e: React.FormEvent) => {
+  // A busca do topo e feita pelo Painel de Controle: um resultado abre a ficha,
+  // varios viram a lista para escolher, nenhum mostra o aviso.
+  const handleBuscarGlobalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const termo = termoBuscaGlobal.trim().toLowerCase();
-    const termoNum = termo.replace(/\D/g, '');
-
+    const termo = termoBuscaGlobal.trim();
     if (!termo) return;
-
-    try {
-      const todos = await api.get<Usuario[]>('/usuarios');
-      const encontrado = todos.find((u) => {
-        const cpfLimpo = (u.cpf || '').replace(/\D/g, '');
-        if (termoNum && cpfLimpo.includes(termoNum)) return true;
-        if (u.nome && u.nome.toLowerCase().includes(termo)) return true;
-        if (u.codigo && u.codigo.toLowerCase().includes(termo)) return true;
-        return false;
-      });
-
-      if (encontrado) {
-        handleSelecionarApenado(encontrado);
-      } else {
-        setViewAtual('dashboard');
-      }
-    } catch {
-      setViewAtual('dashboard');
-    }
+    vezDaBusca.current += 1;
+    setBuscaDoTopo({ termo, vez: vezDaBusca.current });
+    handleNavigate('dashboard');
   };
 
   if (!adminLogado) {
@@ -185,6 +171,8 @@ export const App: React.FC = () => {
               <DashboardView
                 onNavigate={handleNavigate}
                 onSelecionarApenado={handleSelecionarApenado}
+                buscaDoTopo={buscaDoTopo}
+                onBuscaDoTopoAplicada={() => setBuscaDoTopo(null)}
               />
             )}
 
