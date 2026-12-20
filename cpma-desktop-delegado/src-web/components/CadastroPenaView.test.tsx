@@ -11,11 +11,13 @@ const semConexao = () => Promise.reject(new TypeError('fetch failed'));
 let estimar: () => Promise<Response>;
 let salvar: () => Promise<Response>;
 let pedidos: any[];
+let penas: any[];
 
 beforeEach(() => {
   estimar = async () => json(200, { tempoEstimadoMeses: 3.75, dataTerminoEstimada: '2026-06-01' });
   salvar = async () => json(201, { idPena: 1 });
   pedidos = [];
+  penas = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     if (url.endsWith('/penas/estimativa')) return estimar();
     if (init.method === 'POST') {
@@ -24,7 +26,7 @@ beforeEach(() => {
     }
     if (url.endsWith('/usuarios')) return json(200, [USUARIO]);
     if (url.endsWith('/instituicoes')) return json(200, [INSTITUICAO]);
-    return json(200, []);
+    return json(200, penas);
   }));
 });
 
@@ -33,11 +35,25 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-async function abrir() {
+async function abrirEmBranco() {
   const tela = render(<CadastroPenaView onVoltar={() => {}} />);
   await screen.findByRole('option', { name: /Jose/ });
   return tela.container;
 }
+
+function escolher(tela: HTMLElement, usuario = '10', instituicao = '3') {
+  const [doUsuario, daInstituicao] = selecoes(tela);
+  fireEvent.change(doUsuario, { target: { value: usuario } });
+  fireEvent.change(daInstituicao, { target: { value: instituicao } });
+}
+
+async function abrir() {
+  const tela = await abrirEmBranco();
+  escolher(tela);
+  return tela;
+}
+
+const selecoes = (tela: HTMLElement) => Array.from(tela.querySelectorAll('select'));
 
 const termino = (tela: HTMLElement) => tela.querySelectorAll<HTMLInputElement>('input[type="date"]')[1];
 
@@ -57,6 +73,7 @@ describe('cadastro de pena', () => {
     salvar = async () => json(201, { idPena: 1 });
     await enviar(tela);
     await screen.findByText('Pena cadastrada com sucesso!');
+    escolher(tela);
     await enviar(tela);
 
     const [perdido, reenvio, seguinte] = pedidos.map((p) => p.chaveIdempotencia);
@@ -88,5 +105,26 @@ describe('cadastro de pena', () => {
     responder(json(200, { tempoEstimadoMeses: 9, dataTerminoEstimada: '2026-06-01' }));
     await screen.findByText(/9 meses/);
     expect(termino(tela).value).toBe('2026-12-24');
+  });
+
+  it('abre sem apenado nem instituicao, e salvar assim e recusado', async () => {
+    const tela = await abrirEmBranco();
+    expect(selecoes(tela).map((x) => x.value)).toEqual(['0', '0']);
+    fireEvent.submit(tela.querySelector('form')!);
+    await screen.findByText(/Selecione/, { selector: 'div span' });
+    expect(pedidos).toEqual([]);
+  });
+
+  it('"+ Nova Pena" depois de editar nao fica com o apenado, a instituicao nem os dias da pena editada', async () => {
+    penas = [{
+      idPena: 5, usuarioId: 10, usuarioNome: 'Jose', instituicaoPrincipalId: 3, instituicaoPrincipalNome: 'Escola', tipoPena: 'PSC',
+      dataInicio: '2026-01-10', horasSemanais: 8, horasTotais: 100, tempoPena: 3, diasSemanaEHorariosDisponivel: 'Sexta (14:00 às 18:00)',
+    }];
+    const tela = await abrirEmBranco();
+    fireEvent.click(await screen.findByTitle('Editar'));
+    expect(selecoes(tela).map((x) => x.value)).toEqual(['10', '3']);
+    fireEvent.click(screen.getByText('+ Nova Pena'));
+    expect(selecoes(tela).map((x) => x.value)).toEqual(['0', '0']);
+    expect(screen.queryByDisplayValue('Sexta (14:00 às 18:00)')).toBeNull();
   });
 });

@@ -13,7 +13,7 @@ import {
 } from 'lucide-react';
 
 interface DashboardViewProps {
-  onNavigate: (view: ViewDelegado, idParam?: number) => void;
+  onNavigate: (view: ViewDelegado) => void;
   onSelecionarApenado: (u: Usuario) => void;
 }
 
@@ -109,7 +109,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onNavigate('usuarios', -1)}
+            onClick={() => onNavigate('usuarios')}
             className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer flex items-center space-x-1.5"
           >
             <span>+ Cadastrar Apenado</span>

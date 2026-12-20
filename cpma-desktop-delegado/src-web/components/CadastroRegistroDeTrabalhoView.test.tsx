@@ -80,3 +80,56 @@ describe('so grava o que o delegado digitou', () => {
     expect(new Set(atividades())).toEqual(new Set(['']));
   });
 });
+
+describe('ninguem e escolhido pelo delegado', () => {
+  it('abre sem apenado, sem pena e sem instituicao, e recusa salvar', async () => {
+    const tela = await abrir();
+    expect([tela.apenado.value, tela.pena.value, tela.instituicao.value]).toEqual(['0', '0', '0']);
+    salvar();
+    await screen.findByText(/Selecione uma pena/);
+    expect(posts).toEqual([]);
+  });
+
+  it('com uma pena so, ela e a instituicao dela vem escolhidas; com duas, o delegado escolhe', async () => {
+    const tela = await abrir();
+    fireEvent.change(tela.apenado, { target: { value: '10' } });
+    await waitFor(() => expect([tela.pena.value, tela.instituicao.value]).toEqual(['7', '3']));
+    cleanup();
+
+    penasDe[10] = [PENA_B, PENA_A];
+    const outra = await abrir({ idUsuarioPreSelecionado: 10 });
+    await screen.findByRole('option', { name: /01\/01\/2021/ });
+    expect([outra.pena.value, outra.instituicao.value]).toEqual(['0', '0']);
+    fireEvent.change(outra.pena, { target: { value: '7' } });
+    expect(outra.instituicao.value).toBe('3');
+    fireEvent.change(outra.pena, { target: { value: '8' } });
+    expect(outra.instituicao.value).toBe('4');
+  });
+
+  it('a pena aberta na ficha vem escolhida', async () => {
+    penasDe[10] = [PENA_B, PENA_A];
+    const tela = await abrir({ idUsuarioPreSelecionado: 10, idPenaPreSelecionada: 7 });
+    await waitFor(() => expect([tela.pena.value, tela.instituicao.value]).toEqual(['7', '3']));
+  });
+
+  it('trocar para quem nao tem pena nao deixa a pena do anterior', async () => {
+    const tela = await abrir({ idUsuarioPreSelecionado: 10 });
+    await waitFor(() => expect(tela.pena.value).toBe('7'));
+    fireEvent.change(tela.apenado, { target: { value: '11' } });
+    await waitFor(() => expect([tela.pena.value, tela.instituicao.value]).toEqual(['0', '0']));
+  });
+
+  it('resposta atrasada do apenado anterior nao vale para o atual', async () => {
+    let responderJose!: () => void;
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/penas/usuario/10')) await new Promise<void>((ok) => { responderJose = ok; });
+      return original(url, init);
+    });
+    const tela = await abrir({ idUsuarioPreSelecionado: 10 });
+    fireEvent.change(tela.apenado, { target: { value: '11' } });
+    responderJose();
+    await new Promise((r) => setTimeout(r, 30));
+    expect([tela.apenado.value, tela.pena.value]).toEqual(['11', '0']);
+  });
+});

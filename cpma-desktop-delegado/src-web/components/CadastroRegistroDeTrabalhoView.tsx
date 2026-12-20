@@ -7,7 +7,7 @@ import {
   RegistroDeTrabalho,
 } from '../types';
 import { api } from '../services/api';
-import { calcularMinutosTrabalhados, formatarMinutos } from '../utils/formatters';
+import { calcularMinutosTrabalhados, formatarData, formatarMinutos } from '../utils/formatters';
 import { diasDaGradeMensal, hoje } from '../utils/datas';
 import {
   Clock,
@@ -31,12 +31,14 @@ interface RowTemp {
 
 interface CadastroRegistroDeTrabalhoViewProps {
   idUsuarioPreSelecionado?: number;
+  idPenaPreSelecionada?: number;
   onVoltar: () => void;
   onSalvo?: () => void;
 }
 
 export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalhoViewProps> = ({
   idUsuarioPreSelecionado,
+  idPenaPreSelecionada,
   onVoltar,
   onSalvo,
 }) => {
@@ -68,13 +70,6 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
 
       setUsuarios(uList || []);
       setInstituicoes(iList || []);
-
-      if (!usuarioId && uList && uList.length > 0) {
-        setUsuarioId(idUsuarioPreSelecionado || uList[0].idUsuario);
-      }
-      if (!instituicaoId && iList && iList.length > 0) {
-        setInstituicaoId(iList[0].idInstituicao);
-      }
     } catch (e: any) {
       setErro(e?.message || 'Erro ao carregar dados de apenados e instituições.');
     }
@@ -84,25 +79,30 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
     carregarDados();
   }, []);
 
+  const escolherPena = (pena?: Pena) => {
+    setPenaId(pena?.idPena ?? 0);
+    setInstituicaoId(pena?.instituicaoPrincipalId ?? 0);
+  };
+
   useEffect(() => {
-    if (usuarioId) {
-      api
-        .get<Pena[]>(`/penas/usuario/${usuarioId}`)
-        .then((pList) => {
-          const lista = pList || [];
-          setPenas(lista);
-          if (lista.length > 0) {
-            setPenaId(lista[0].idPena);
-            setInstituicaoId(lista[0].instituicaoPrincipalId);
-          } else {
-            setPenaId(0);
-          }
-        })
-        .catch(() => {
-          setPenas([]);
-          setPenaId(0);
-        });
-    }
+    setPenas([]);
+    escolherPena(undefined);
+    if (!usuarioId) return;
+
+    let cancelado = false;
+    api
+      .get<Pena[]>(`/penas/usuario/${usuarioId}`)
+      .then((lista) => {
+        if (cancelado) return;
+        setPenas(lista || []);
+        // Com mais de uma pena, quem escolhe e o delegado, aqui ou na ficha de onde veio.
+        escolherPena(lista?.length === 1 ? lista[0] : lista?.find((p) => p.idPena === idPenaPreSelecionada));
+      })
+      .catch(() => undefined);
+
+    return () => {
+      cancelado = true;
+    };
   }, [usuarioId]);
 
   const handleAdicionarDia = () => {
@@ -174,6 +174,10 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
       setErro('Selecione uma pena ativa para lançar os registros de trabalho.');
       return;
     }
+    if (!instituicaoId) {
+      setErro('Selecione a instituição onde o trabalho foi feito.');
+      return;
+    }
     if (linhas.length === 0) {
       setErro('Adicione pelo menos um dia de registro na folha.');
       return;
@@ -191,7 +195,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
       for (const l of linhas) {
         const payload: CadastroRegistroTrabalhoPayload = {
           penaId: Number(penaId),
-          instituicaoId: instituicaoId ? Number(instituicaoId) : undefined,
+          instituicaoId: Number(instituicaoId),
           dataTrabalho: l.data,
           atividades: l.atividades || undefined,
           horarioInicio: l.inicio || undefined,
@@ -278,7 +282,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
           </label>
           <select
             value={penaId}
-            onChange={(e) => setPenaId(Number(e.target.value))}
+            onChange={(e) => escolherPena(penas.find((p) => p.idPena === Number(e.target.value)))}
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
           >
             <option value={0}>
@@ -286,7 +290,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
             </option>
             {penas.map((p) => (
               <option key={p.idPena} value={p.idPena}>
-                {p.tipoPena} ({p.horasTotais}h totais)
+                {p.tipoPena} ({p.horasTotais}h totais, início {formatarData(p.dataInicio)})
               </option>
             ))}
           </select>
@@ -301,6 +305,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
             onChange={(e) => setInstituicaoId(Number(e.target.value))}
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
           >
+            <option value={0}>Selecione a instituição...</option>
             {instituicoes.map((i) => (
               <option key={i.idInstituicao} value={i.idInstituicao}>
                 {i.nome}

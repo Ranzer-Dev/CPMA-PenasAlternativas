@@ -5,7 +5,7 @@ import { Search, Database, WifiOff, ChevronRight } from 'lucide-react';
 
 interface HeaderSaaSProps {
   currentView: ViewDelegado;
-  onNavigate: (view: ViewDelegado, idParam?: number) => void;
+  onNavigate: (view: ViewDelegado) => void;
   termoBusca: string;
   onTermoBuscaChange: (termo: string) => void;
   onBuscarSubmit: (e: React.FormEvent) => void;

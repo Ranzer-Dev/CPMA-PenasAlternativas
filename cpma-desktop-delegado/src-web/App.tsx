@@ -29,6 +29,7 @@ export const App: React.FC = () => {
   const [apenadoSelecionado, setApenadoSelecionado] = useState<Usuario | null>(null);
   const [usuarioParaEditar, setUsuarioParaEditar] = useState<Usuario | null>(null);
   const [idUsuarioPreSelecionado, setIdUsuarioPreSelecionado] = useState<number | undefined>();
+  const [idPenaPreSelecionada, setIdPenaPreSelecionada] = useState<number | undefined>();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [termoBuscaGlobal, setTermoBuscaGlobal] = useState<string>('');
 
@@ -54,10 +55,11 @@ export const App: React.FC = () => {
     setViewAtual('dashboard');
   };
 
-  const handleNavigate = (view: ViewDelegado, idParam?: number) => {
-    if (view === 'usuarios' && idParam === -1) {
-      setUsuarioParaEditar(null);
-    }
+  const handleNavigate = (view: ViewDelegado) => {
+    // Pelo menu ninguem foi escolhido: quem estava aberto antes nao pode vir selecionado.
+    setUsuarioParaEditar(null);
+    setIdUsuarioPreSelecionado(undefined);
+    setIdPenaPreSelecionada(undefined);
     setViewAtual(view);
   };
 
@@ -71,8 +73,9 @@ export const App: React.FC = () => {
     setViewAtual('usuarios');
   };
 
-  const handleNovoPonto = (idUsuario: number) => {
+  const handleNovoPonto = (idUsuario: number, idPena?: number) => {
     setIdUsuarioPreSelecionado(idUsuario);
+    setIdPenaPreSelecionada(idPena);
     setViewAtual('pontos');
   };
 
@@ -194,6 +197,7 @@ export const App: React.FC = () => {
             {viewAtual === 'pontos' && (
               <CadastroRegistroDeTrabalhoView
                 idUsuarioPreSelecionado={idUsuarioPreSelecionado}
+                idPenaPreSelecionada={idPenaPreSelecionada}
                 onVoltar={() => setViewAtual('dashboard')}
                 onSalvo={() => setViewAtual('dashboard')}
               />

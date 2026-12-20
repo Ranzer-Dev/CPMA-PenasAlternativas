@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { estimativaLocal, payloadDaPena, recusaDaPena, umaCasa } from '../cadastros/formularios';
 
+const DIAS_PADRAO = 'Segunda-feira (08:00 às 12:00); Quarta-feira (08:00 às 12:00)';
+
 interface CadastroPenaViewProps {
   idUsuarioPreSelecionado?: number;
   onVoltar: () => void;
@@ -45,9 +47,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
   const [horasSemanais, setHorasSemanais] = useState<number>(8);
   const [descricao, setDescricao] = useState('');
   const [atividadesAcordadas, setAtividadesAcordadas] = useState('');
-  const [diasSemanaEHorariosDisponivel, setDiasSemanaEHorariosDisponivel] = useState(
-    'Segunda-feira (08:00 às 12:00); Quarta-feira (08:00 às 12:00)'
-  );
+  const [diasSemanaEHorariosDisponivel, setDiasSemanaEHorariosDisponivel] = useState(DIAS_PADRAO);
 
   const [estimativa, setEstimativa] = useState({
     semanas: 15,
@@ -70,13 +70,6 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
       setPenas(penasData || []);
       setUsuarios(uList || []);
       setInstituicoes(iList || []);
-
-      if (!usuarioId && uList && uList.length > 0) {
-        setUsuarioId(idUsuarioPreSelecionado || uList[0].idUsuario);
-      }
-      if (!instituicaoId && iList && iList.length > 0) {
-        setInstituicaoId(iList[0].idInstituicao);
-      }
     } catch (e: any) {
       setErro(e?.message || 'Erro ao carregar dados de penas.');
     }
@@ -115,6 +108,9 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
   const limparFormulario = () => {
     setChave(novaChaveIdempotencia());
     setIdPena(undefined);
+    setUsuarioId(idUsuarioPreSelecionado || 0);
+    setInstituicaoId(0);
+    setDiasSemanaEHorariosDisponivel(DIAS_PADRAO);
     setTipoPena('Prestação de Serviços à Comunidade (PSC)');
     setDataInicio(hoje());
     setDataTermino('');
