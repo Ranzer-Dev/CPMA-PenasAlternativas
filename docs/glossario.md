@@ -7,7 +7,7 @@ Termos usados no código, na API e nas telas, com o nome técnico correspondente
 | Termo | No código | Significado |
 |---|---|---|
 | **Apenado** | `Usuario` (tabela `Usuario`) | Pessoa que cumpre pena ou medida alternativa. No código se chama "usuário", mas não faz login no painel: acessa apenas o Totem. |
-| **Código do apenado** | `Usuario.codigo` | Identificador do apenado informado no cadastro, único por apenado. O backend não define um formato. |
+| **Código do apenado** | `Usuario.codigo` | Código individual de cada apenado, informado no cadastro e trocado pelo da pena a cada pena nova. Pode ser igual ao de outro apenado: quem identifica a pessoa é o CPF. O backend não define um formato. |
 | **Delegado / Administrador** | `Administrador` | Servidor do CPMA que opera o painel administrativo. Cadastra apenados e emite códigos de acesso. |
 | **Nível de permissão** | `Administrador.nivelPermissao` | Inteiro enviado no JWT do administrador. O admin padrão criado pelo `DataInitializer` tem nível `1`. O código não define outros níveis. |
 

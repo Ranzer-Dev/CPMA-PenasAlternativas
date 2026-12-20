@@ -13,8 +13,6 @@ import java.util.Optional;
 @Repository
 public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
 
-    Optional<Usuario> findByCodigo(String codigo);
-
     /** Trava o apenado ate o fim da transacao: cadastros de pena dele acontecem um por vez. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT u FROM Usuario u WHERE u.idUsuario = :id")
@@ -25,7 +23,6 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     @Query("SELECT u FROM Usuario u WHERE u.idUsuario = (SELECT p.usuario.idUsuario FROM Pena p WHERE p.idPena = :penaId)")
     Optional<Usuario> findByPenaWithLock(@Param("penaId") Long penaId);
 
+    /** Compare so com numeros (Cpf.soDigitos), como o CPF e gravado. O codigo nao identifica ninguem: pode se repetir. */
     boolean existsByCpf(String cpf);
-
-    boolean existsByCodigo(String codigo);
 }

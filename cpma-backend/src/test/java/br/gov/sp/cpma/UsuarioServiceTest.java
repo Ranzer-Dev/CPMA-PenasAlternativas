@@ -97,18 +97,6 @@ public class UsuarioServiceTest {
         assertEquals("CPF_ALREADY_EXISTS", ex.getCode());
         assertEquals("Ja existe um apenado cadastrado com este CPF.", ex.getMessage());
         assertEquals(HttpStatus.CONFLICT, ex.getStatus());
-        verify(usuarioRepository, never()).existsByCodigo(anyString());
-    }
-
-    @Test
-    @DisplayName("cadastrar: codigo repetido responde CODIGO_ALREADY_EXISTS (409)")
-    void cadastrarCodigoRepetido() {
-        when(usuarioRepository.existsByCodigo("2b")).thenReturn(true);
-
-        DomainException ex = assertThrows(DomainException.class, () -> usuarioService.cadastrar(pedido()));
-
-        assertEquals("CODIGO_ALREADY_EXISTS", ex.getCode());
-        assertEquals("Ja existe um apenado cadastrado com este codigo.", ex.getMessage());
         verifyNoInteractions(administradorRepository);
     }
 
@@ -167,30 +155,16 @@ public class UsuarioServiceTest {
     }
 
     @Test
-    @DisplayName("atualizar: codigo trocado para um ja usado responde CODIGO_ALREADY_EXISTS")
-    void atualizarCodigoDeOutro() {
-        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
-        when(usuarioRepository.existsByCodigo("2b")).thenReturn(true);
-
-        DomainException ex = assertThrows(DomainException.class, () -> usuarioService.atualizar(7L, pedido()));
-
-        assertEquals("CODIGO_ALREADY_EXISTS", ex.getCode());
-        assertEquals("Ja existe outro apenado cadastrado com este codigo.", ex.getMessage());
-    }
-
-    @Test
-    @DisplayName("atualizar: CPF e codigo iguais aos atuais nao consultam duplicidade")
-    void atualizarSemTrocarCpfECodigo() {
+    @DisplayName("atualizar: CPF igual ao atual nao consulta duplicidade")
+    void atualizarSemTrocarCpf() {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
         when(usuarioRepository.save(usuario)).thenReturn(usuario);
         CadastroUsuarioRequest req = pedido();
         req.setCpf("52998224725");
-        req.setCodigo("1a");
 
         usuarioService.atualizar(7L, req);
 
         verify(usuarioRepository, never()).existsByCpf(anyString());
-        verify(usuarioRepository, never()).existsByCodigo(anyString());
     }
 
     @Test

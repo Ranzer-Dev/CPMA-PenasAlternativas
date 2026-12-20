@@ -8,6 +8,7 @@ import br.gov.sp.cpma.api.dto.TrocarSenhaRequest;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.entity.Administrador;
 import br.gov.sp.cpma.domain.repository.AdministradorRepository;
+import br.gov.sp.cpma.domain.util.Cpf;
 import br.gov.sp.cpma.domain.util.LimiteDeTentativas;
 import br.gov.sp.cpma.domain.util.PasswordHasher;
 import org.springframework.http.HttpStatus;
@@ -56,7 +57,7 @@ public class AuthService {
         }
         Administrador admin = new Administrador();
         admin.setNome(req.nome().trim());
-        admin.setCpf(soDigitos(req.cpf()));
+        admin.setCpf(Cpf.soDigitos(req.cpf()));
         admin.setNivelPermissao(1);
         admin.setRespostaSecreta(req.respostaSecreta().trim());
         definirSenha(admin, req.senha());
@@ -75,7 +76,7 @@ public class AuthService {
 
     @Transactional
     public void redefinirSenha(RedefinirSenhaRequest req) {
-        String chave = soDigitos(req.cpf());
+        String chave = Cpf.soDigitos(req.cpf());
         limite.exigirLivre(chave);
         Administrador admin = buscarPorCpf(req.cpf()).orElseThrow(() -> {
             limite.registrarErro(chave);
@@ -93,7 +94,7 @@ public class AuthService {
     }
 
     private Administrador comSenhaCerta(String cpf, String senha) {
-        String chave = soDigitos(cpf);
+        String chave = Cpf.soDigitos(cpf);
         limite.exigirLivre(chave);
         Optional<Administrador> admin = buscarPorCpf(cpf).filter(a -> PasswordHasher.matches(senha, a.getSenha()));
         if (admin.isEmpty()) {
@@ -124,12 +125,8 @@ public class AuthService {
 
     /** Procura pelo CPF so com digitos e, se nao achar, pelo CPF como foi digitado (cadastros antigos com mascara). */
     private Optional<Administrador> buscarPorCpf(String cpf) {
-        return adminRepository.findByCpf(soDigitos(cpf))
+        return adminRepository.findByCpf(Cpf.soDigitos(cpf))
                 .or(() -> adminRepository.findByCpf(cpf));
-    }
-
-    private static String soDigitos(String cpf) {
-        return cpf.replaceAll("\\D", "");
     }
 
     /** Sem diferenciar maiusculas nem espacos nas pontas; sem resposta cadastrada nunca confere. */

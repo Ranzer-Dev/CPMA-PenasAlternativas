@@ -35,6 +35,13 @@ Cada entrada diz o que vale hoje, por que, e o que nao refazer. Decisao nova ent
 - **Quem decidiu:** a pessoa responsavel aprovou a correcao; a forma e tecnica.
 - **Prova:** `cpma-backend/src/test/java/br/gov/sp/cpma/RegrasDasHorasTest.java`. Detalhes em [jornada-e-datas](jornada-e-datas.md).
 
+## 2026-12-20: o CPF identifica o apenado, o codigo nao
+- **Contexto:** o servidor recusava codigo repetido e aceitava o mesmo CPF duas vezes, com e sem pontos.
+- **Escolha:** o codigo e individual de cada apenado e pode ser igual ao de outro. O CPF e gravado so com numeros e nao se repete.
+- **Descartado:** a migracao juntar cadastros repetidos sozinha. Ela para e lista, porque mexe em penas e horas.
+- **Quem decidiu:** a pessoa responsavel pelo projeto.
+- **Prova:** `CadastroDoApenadoTest` e `MigracaoCpfTest`. Detalhes em [banco-e-migracoes](banco-e-migracoes.md).
+
 ## 2026-12-20: mais de 8 h no dia so avisa
 - **Contexto:** uma jornada de 00:00 a 23:59 entrava sem nenhum sinal, e o glossario dizia que havia limite.
 - **Escolha:** o servidor grava e devolve um aviso quando o dia do apenado passa de 8 h, somando todas as penas. O painel tambem marca as linhas antes de salvar.

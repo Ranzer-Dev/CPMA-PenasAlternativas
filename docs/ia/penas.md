@@ -55,7 +55,7 @@ Qual pena cada tela mostra: `GET /penas/usuario/{id}` vem por `dataInicio` decre
 - Textos opcionais vazios saem do pedido como `undefined` (`textoOuNada`). Na edicao, apagar `descricao` ou `atividadesAcordadas` na tela nao limpa o valor gravado: ausente significa manter.
 - Reenvio com a mesma chave e dado alterado e recusado de proposito, para nao parecer que a edicao foi salva. Para alterar, use `PUT`.
 - Envios simultaneos com a mesma chave so dao uma pena por causa da ordem trava, busca, grava; o teste de concorrencia cobre isso.
-- O apenado fica com o codigo da ultima pena cadastrada; ele muda a cada pena, entao nao serve como identificador estavel (use `idUsuario`).
+- O apenado fica com o codigo da ultima pena cadastrada; ele muda a cada pena, e dois apenados podem ter o mesmo, entao nao serve como identificador (use `idUsuario`).
 - `GET /penas/{id}/resumo` aceita a sessao do apenado so se a pena e dele. Ver [seguranca](seguranca.md).
 - Subir o backend aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes usam so `CPMA_TEST_DB_URL`.
 

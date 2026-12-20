@@ -10,6 +10,7 @@ import br.gov.sp.cpma.domain.entity.EventoAdministrativo;
 import br.gov.sp.cpma.domain.entity.Pena;
 import br.gov.sp.cpma.domain.entity.Usuario;
 import br.gov.sp.cpma.domain.repository.*;
+import br.gov.sp.cpma.domain.util.Cpf;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -47,12 +48,8 @@ public class UsuarioService {
 
     @Transactional
     public UsuarioResponse cadastrar(CadastroUsuarioRequest request) {
-        if (usuarioRepository.existsByCpf(request.getCpf())) {
+        if (usuarioRepository.existsByCpf(Cpf.soDigitos(request.getCpf()))) {
             throw new DomainException("CPF_ALREADY_EXISTS", "Ja existe um apenado cadastrado com este CPF.", HttpStatus.CONFLICT);
-        }
-
-        if (usuarioRepository.existsByCodigo(request.getCodigo())) {
-            throw new DomainException("CODIGO_ALREADY_EXISTS", "Ja existe um apenado cadastrado com este codigo.", HttpStatus.CONFLICT);
         }
 
         Administrador admin = administradorRepository.findById(request.getAdminId())
@@ -69,7 +66,7 @@ public class UsuarioService {
     @Transactional
     public UsuarioResponse atualizar(Long id, CadastroUsuarioRequest request) {
         Usuario usuario = buscar(id);
-        recusarCpfOuCodigoDeOutro(usuario, request);
+        recusarCpfDeOutro(usuario, Cpf.soDigitos(request.getCpf()));
         copiarDados(usuario, request);
         if (request.getNacionalidade() != null) {
             usuario.setNacionalidade(request.getNacionalidade());
@@ -80,20 +77,17 @@ public class UsuarioService {
         return new UsuarioResponse(usuarioRepository.save(usuario));
     }
 
-    /** Na troca de CPF ou de codigo, o novo valor nao pode ser de outro apenado. */
-    private void recusarCpfOuCodigoDeOutro(Usuario usuario, CadastroUsuarioRequest request) {
-        if (!usuario.getCpf().equals(request.getCpf()) && usuarioRepository.existsByCpf(request.getCpf())) {
+    /** Na troca de CPF, o novo nao pode ser de outro apenado. */
+    private void recusarCpfDeOutro(Usuario usuario, String cpf) {
+        if (!usuario.getCpf().equals(cpf) && usuarioRepository.existsByCpf(cpf)) {
             throw new DomainException("CPF_ALREADY_EXISTS", "Ja existe outro apenado cadastrado com este CPF.", HttpStatus.CONFLICT);
-        }
-        if (!usuario.getCodigo().equals(request.getCodigo()) && usuarioRepository.existsByCodigo(request.getCodigo())) {
-            throw new DomainException("CODIGO_ALREADY_EXISTS", "Ja existe outro apenado cadastrado com este codigo.", HttpStatus.CONFLICT);
         }
     }
 
-    /** Campos que cadastro e atualizacao copiam do pedido como vierem (inclusive nulos). */
+    /** Campos que cadastro e atualizacao copiam do pedido como vierem (inclusive nulos); do CPF, so os numeros. */
     private static void copiarDados(Usuario usuario, CadastroUsuarioRequest request) {
         usuario.setNome(request.getNome());
-        usuario.setCpf(request.getCpf());
+        usuario.setCpf(Cpf.soDigitos(request.getCpf()));
         usuario.setCodigo(request.getCodigo());
         usuario.setDataNascimento(request.getDataNascimento());
         usuario.setEndereco(request.getEndereco());

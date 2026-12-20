@@ -35,10 +35,10 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | GET e POST `/auth/primeiro-acesso` | PAINEL | GET `{pendente}`; POST `PrimeiroAcessoRequest` -> 201 `LoginResponse`; 409 `ADMIN_JA_EXISTE` se ja houver administrador |
 | POST `/auth/trocar-senha` | PAINEL | `TrocarSenhaRequest` (com a senha atual); 401 `INVALID_CREDENTIALS`; 422 `SENHA_FRACA` |
 | POST `/auth/redefinir-senha` | PAINEL | `RedefinirSenhaRequest`; 404 `ADMIN_NOT_FOUND`, 401 `INVALID_SECRET_ANSWER` |
-| POST `/usuarios` | ADMIN | `CadastroUsuarioRequest` -> 201 `UsuarioResponse`; 409 `CPF_ALREADY_EXISTS`, `CODIGO_ALREADY_EXISTS`; 404 `ADMIN_NOT_FOUND` |
+| POST `/usuarios` | ADMIN | `CadastroUsuarioRequest` -> 201 `UsuarioResponse`; 409 `CPF_ALREADY_EXISTS`; 404 `ADMIN_NOT_FOUND`. CPF com ou sem pontos: grava e devolve so os numeros. `codigo` pode se repetir |
 | GET `/usuarios` | ADMIN | lista de `UsuarioResponse` (com `foto`) |
 | GET `/usuarios/{id}` | ADMIN; APENADO se for o proprio id | `UsuarioResponse`; 404 `USER_NOT_FOUND` |
-| PUT `/usuarios/{id}` | ADMIN | mesmo corpo do POST; 409 se CPF ou codigo for de outro apenado |
+| PUT `/usuarios/{id}` | ADMIN | mesmo corpo do POST; 409 se o CPF for de outro apenado |
 | DELETE `/usuarios/{id}` | ADMIN | 204; 409 `APENADO_COM_JORNADA`; apaga penas e codigos, solta os logs de acesso e grava `evento_administrativo` |
 | POST `/instituicoes` | ADMIN | `CadastroInstituicaoRequest` (com `disponibilidades`) -> 201 `InstituicaoResponse`; 404 `TIPO_INSTITUICAO_NOT_FOUND` |
 | GET `/instituicoes` | ADMIN | lista ordenada por nome |

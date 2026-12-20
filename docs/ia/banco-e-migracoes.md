@@ -1,6 +1,6 @@
 ---
 assunto: PostgreSQL, Flyway, como criar uma migracao, tipos das colunas e bancos antigos
-leia-quando: for mudar tabela, coluna, entidade JPA, criar `V6__*.sql`, subir o backend ou rodar testes que tocam o banco
+leia-quando: for mudar tabela, coluna, entidade JPA, criar `V7__*.sql`, subir o backend ou rodar testes que tocam o banco
 fontes:
   - cpma-backend/src/main/resources/application.properties
   - cpma-backend/src/main/resources/db/migration/V1__esquema_inicial.sql
@@ -8,6 +8,7 @@ fontes:
   - cpma-backend/src/main/resources/db/migration/V3__pena_chave_idempotencia.sql
   - cpma-backend/src/main/resources/db/migration/V4__evento_administrativo.sql
   - cpma-backend/src/main/resources/db/migration/V5__anula_resposta_secreta_publica.sql
+  - cpma-backend/src/main/resources/db/migration/V6__cpf_do_apenado_so_com_numeros.sql
   - cpma-backend/src/test/java/br/gov/sp/cpma/MigracaoDatasTest.java
   - docker-compose.yml
 ---
@@ -21,8 +22,8 @@ O unico banco e o PostgreSQL, e o esquema pertence ao Flyway: `spring.jpa.hibern
 - **Aviso:** o padrao de `CPMA_DB_URL` e o banco local na porta 5432, o mesmo do `docker-compose.yml` (`cpma-postgres`), que pode ser o banco real. Para testes e experimentos use um Postgres descartavel em outra porta:
   `docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`
   `cd cpma-backend && CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`
-- Nunca edite uma migracao ja aplicada (`V1` a `V5`): o Flyway confere o checksum e o backend nao sobe em quem ja migrou. Mudanca nova e arquivo novo.
-- Nome: `cpma-backend/src/main/resources/db/migration/V<n>__descricao_em_snake_case.sql`, com a proxima versao inteira (hoje a proxima e `V6`). Comentario no topo diz o que muda e por que.
+- Nunca edite uma migracao ja aplicada (`V1` a `V6`): o Flyway confere o checksum e o backend nao sobe em quem ja migrou. Mudanca nova e arquivo novo.
+- Nome: `cpma-backend/src/main/resources/db/migration/V<n>__descricao_em_snake_case.sql`, com a proxima versao inteira (hoje a proxima e `V7`). Comentario no topo diz o que muda e por que.
 - Cada migracao roda em uma transacao: se falhar, nada muda. Escreva para que isso continue valendo (sem `CREATE INDEX CONCURRENTLY`).
 - Conversao de dado que pode falhar nao pode perder o valor em silencio: siga o padrao de `V2`, que grava o que nao converteu em `migracao_datas_revisao` (tabela, `id_linha`, `campo`, `valor_anterior`, `valor_gravado`, `motivo`).
 - Coluna obrigatoria com valor ilegivel interrompe a migracao de proposito (`NOT NULL` no `ALTER`). Nao troque por valor inventado.
@@ -31,7 +32,7 @@ O unico banco e o PostgreSQL, e o esquema pertence ao Flyway: `spring.jpa.hibern
 
 ## Fluxo para criar uma migracao
 
-1. Escreva `V6__...sql` com o SQL da mudanca.
+1. Escreva `V7__...sql` com o SQL da mudanca.
 2. Ajuste a entidade em `cpma-backend/src/main/java/br/gov/sp/cpma/domain/entity/` (`@Column`, tipo Java).
 3. Se a coluna muda de tipo, leia o dado antigo como texto, como faz `V2`, para aceitar tambem bancos criados pelos scripts antigos.
 4. Teste em Postgres descartavel: estenda `MigracaoDatasTest` (cria o esquema `teste_migracao_datas`, migra ate a versao 1, insere dados antigos e migra) ou crie teste parecido.
@@ -61,6 +62,15 @@ O "hoje" das regras de jornada usa `RelogioConfig` e a propriedade `cpma.fuso-ho
 - Se `V2` aborta por data obrigatoria ilegivel, tudo e desfeito, inclusive `migracao_datas_revisao`: procure a linha com problema na tabela de origem.
 - `V2` aceita datas antigas em `TEXT` (`yyyy-MM-dd`, com hora, ou `dd/MM/yyyy`) e instantes sem fuso, lidos como hora de Sao Paulo.
 - Horas decimais viram minutos: se os horarios explicam a hora gravada (diferenca menor que 0,006 h), valem os horarios; se nao, vale o total gravado e a linha vai para `migracao_datas_revisao`.
+- `V6` deixa so numeros em `usuario.cpf`. O que nao tem 11 numeros fica como esta. Se dois cadastros tiverem o mesmo CPF, ela para, o servidor nao sobe, nada muda, e o erro lista os `id_usuario`. Juntar e trabalho humano: confira os dois cadastros, faca `pg_dump` e, em uma transacao, passe para o que fica (`:fica`) tudo do que sai (`:sai`) antes de apaga-lo. Depois suba o servidor de novo e confira as horas, porque uma jornada pode estar lancada nos dois:
+  ```sql
+  BEGIN;
+  UPDATE pena SET fk_usuario_id_usuario = :fica WHERE fk_usuario_id_usuario = :sai;
+  UPDATE codigo_acesso_apenado SET fk_usuario_id_usuario = :fica WHERE fk_usuario_id_usuario = :sai;
+  UPDATE log_acesso_apenado SET fk_usuario_id_usuario = :fica WHERE fk_usuario_id_usuario = :sai;
+  DELETE FROM usuario WHERE id_usuario = :sai;
+  COMMIT;
+  ```
 - Depois de migrar, consulte `migracao_datas_revisao` e acerte o dado a mao. A migracao nao a limpa.
 - Faca `pg_dump` antes de migrar um banco real.
 
@@ -75,5 +85,6 @@ O "hoje" das regras de jornada usa `RelogioConfig` e a propriedade `cpma.fuso-ho
 ## Como provar
 
 - `MigracaoDatasTest`: converte datas em `DATE`, aceita texto antigo, manda data impossivel para revisao e desfaz tudo quando a data e obrigatoria e ilegivel.
+- `MigracaoCpfTest`: CPF com pontos vira so numeros; CPF repetido interrompe a migracao, lista os ids e nao muda nada.
 - `PostgresIntegrationTest`: persiste e le as entidades com os tipos nativos e carrega valores legados.
 - `PenaIdempotenciaTest`: a restricao unica da `V3` com envios simultaneos.
