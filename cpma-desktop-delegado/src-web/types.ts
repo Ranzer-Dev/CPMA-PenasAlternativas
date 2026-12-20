@@ -151,6 +151,11 @@ export interface RegistroDeTrabalho {
   criadoEm?: string;
 }
 
+/** Resposta do lancamento: `aviso` vem quando o dia do apenado passou de 8h. */
+export interface RegistroLancado extends RegistroDeTrabalho {
+  aviso?: string | null;
+}
+
 export interface CadastroRegistroTrabalhoPayload {
   penaId: number;
   instituicaoId?: number;

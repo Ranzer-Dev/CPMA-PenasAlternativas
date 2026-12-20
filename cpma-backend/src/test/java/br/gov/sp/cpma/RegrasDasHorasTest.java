@@ -2,7 +2,7 @@ package br.gov.sp.cpma;
 
 import br.gov.sp.cpma.api.dto.CadastroPenaRequest;
 import br.gov.sp.cpma.api.dto.CadastroRegistroTrabalhoRequest;
-import br.gov.sp.cpma.api.dto.RegistroTrabalhoResponse;
+import br.gov.sp.cpma.api.dto.RegistroLancadoResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.service.PenaService;
 import br.gov.sp.cpma.domain.service.RegistroTrabalhoService;
@@ -28,6 +28,7 @@ import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,6 +106,21 @@ class RegrasDasHorasTest {
 
         assertEquals(240, minutos(pena));
         assertEquals(180, minutos(outra));
+    }
+
+    // ---------- mais de 8 h no dia: grava e avisa ----------
+
+    @Test
+    @DisplayName("Passar de 8 h no dia, somando as penas do apenado, grava e avisa; 8 h exatas nao avisam")
+    void maisDeOitoHorasNoDia() {
+        Long outra = novaPena();
+
+        assertNull(lancar(pena, "08:00", "16:00", null).getAviso());
+        String aviso = lancar(outra, "16:00", "16:01", null).getAviso();
+
+        assertTrue(aviso != null && aviso.contains("12/01/2026") && aviso.contains("8h01"), aviso);
+        assertEquals(480, minutos(pena));
+        assertEquals(1, minutos(outra));
     }
 
     // ---------- instituicao ----------
@@ -236,7 +252,7 @@ class RegrasDasHorasTest {
         return penas.atualizar(pena, req);
     }
 
-    private RegistroTrabalhoResponse lancar(Long penaId, String entrada, String saida, Long instituicaoId) {
+    private RegistroLancadoResponse lancar(Long penaId, String entrada, String saida, Long instituicaoId) {
         CadastroRegistroTrabalhoRequest req = new CadastroRegistroTrabalhoRequest();
         req.setPenaId(penaId);
         req.setInstituicaoId(instituicaoId);

@@ -38,6 +38,7 @@ O servidor e a unica fonte dos minutos cumpridos. Os horarios entram como texto 
 3. `validarData`: depois de hoje -> `DATA_FUTURA` (422); antes de `Pena.dataInicio` -> `DATA_ANTERIOR_A_PENA` (422). O dia de hoje e o primeiro dia da pena valem.
 4. `validarJornada`: fora de ordem -> `HORARIOS_FORA_DE_ORDEM` (422); zero minutos -> `JORNADA_SEM_HORAS` (422); coincide com outro registro do apenado no mesmo dia, em qualquer pena dele -> `JORNADA_SOBREPOSTA` (409).
 5. Grava `minutosCumpridos = jornada.minutos()`.
+6. `avisoDoDia`: se o dia do apenado, somando todas as penas, passou de 8 h (`CalculadoraExecucaoPenal.excedeLimiteDiarioLep`), a resposta traz `aviso`. Nao recusa; 8 h exatas nao avisam. So a resposta do lancamento (`RegistroLancadoResponse`) tem esse campo: as listas, que o totem tambem le, nao.
 
 Ordem (`Jornada.emOrdem`): os horarios informados seguem entrada, almoco, volta, saida, estritamente crescentes. So almoco e volta podem ser iguais, e nesse caso contam como um horario so. Nao ha turno noturno (22:00 a 02:00 e recusado). Sem volta, a tarde nao conta (so o primeiro turno soma).
 
@@ -51,7 +52,7 @@ Resumo (`GET /penas/{id}/resumo` e `GET /registros-trabalho/pena/{id}/resumo`, m
 - `percentualConcluido` calculado sobre minutos, 2 casas, 100 quando completo.
 
 Onde cada tela mostra:
-- Folha de ponto: `cpma-desktop-delegado/src-web/components/CadastroRegistroDeTrabalhoView.tsx` mostra previa em `formatarMinutos` (ex.: 500 -> `8h20`) e envia so os horarios. A previa nao e gravada.
+- Folha de ponto: `cpma-desktop-delegado/src-web/components/CadastroRegistroDeTrabalhoView.tsx` mostra previa em `formatarMinutos` (ex.: 500 -> `8h20`) e envia so os horarios. A previa nao e gravada. Marca "Mais de 8h no dia" somando so as linhas da grade. Depois de salvar, se o servidor mandar `aviso`, a tela mostra um por dia e fica aberta; sem aviso, volta ao inicio.
 - Detalhe do apenado: `DetalheApenadoView.tsx` tem o botao que exclui um registro e mostra progresso, cumpridas e restantes a partir do resumo do servidor, na pena escolhida (ver [penas](penas.md)).
 - Totem: `cpma-desktop-totem/src-web/utils/prontuario.ts` (`horasDaPena`, `formatarMinutos`, `fimDoDia`) usa o resumo do servidor; sem resumo mostra so o total da pena como restante.
 
@@ -62,7 +63,7 @@ Onde cada tela mostra:
 - A folha envia uma linha por requisicao e tira da grade cada linha gravada. Se uma falha, as anteriores ja estao salvas; reenviar a grade nao duplica o que saiu dela.
 - A previa do painel aceita horario fora de ordem (conta 0 no turno) mas o servidor recusa. A previa nao substitui a validacao.
 - Migracao `V2__datas_e_jornada_com_tipos_nativos.sql` converteu texto para tipos nativos e horas para minutos. Casos duvidosos foram para a tabela `migracao_datas_revisao`. Ver [banco-e-migracoes](banco-e-migracoes.md).
-- `CalculadoraExecucaoPenal.excedeLimiteDiarioLep` e `atendeMinimoSemanalLep` existem e sao testados, mas o cadastro de registro nao os chama: a regra de 8 h por dia nao e aplicada ao registro.
+- `CalculadoraExecucaoPenal.atendeMinimoSemanalLep` existe e e testado, mas nada o chama: o minimo de 7 h por semana nao e conferido.
 
 ## Como provar
 
@@ -71,7 +72,7 @@ Onde cada tela mostra:
   `cd cpma-backend && CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`
   Subir o backend aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes usam so `CPMA_TEST_DB_URL`.
 - Minutos e contrato: `cpma-backend/src/test/java/br/gov/sp/cpma/JornadaTest.java`; painel: `cpma-desktop-delegado/src-web/utils/formatters.test.ts`.
-- Envios simultaneos, duas penas, instituicao e edicao da pena, com banco: `cpma-backend/src/test/java/br/gov/sp/cpma/RegrasDasHorasTest.java`.
+- Envios simultaneos, duas penas, aviso de 8 h, instituicao e edicao da pena, com banco: `cpma-backend/src/test/java/br/gov/sp/cpma/RegrasDasHorasTest.java`.
 - Validacoes, sobreposicao, resumo exato: `cpma-backend/src/test/java/br/gov/sp/cpma/RegistroTrabalhoServiceTest.java`.
 - Conversao de horas e percentual: `cpma-backend/src/test/java/br/gov/sp/cpma/CalculadoraExecucaoPenalTest.java`.
 - Migracao V2: `cpma-backend/src/test/java/br/gov/sp/cpma/MigracaoDatasTest.java`.

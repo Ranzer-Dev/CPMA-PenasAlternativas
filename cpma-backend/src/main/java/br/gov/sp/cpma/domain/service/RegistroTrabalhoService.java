@@ -1,6 +1,7 @@
 package br.gov.sp.cpma.domain.service;
 
 import br.gov.sp.cpma.api.dto.CadastroRegistroTrabalhoRequest;
+import br.gov.sp.cpma.api.dto.RegistroLancadoResponse;
 import br.gov.sp.cpma.api.dto.RegistroTrabalhoResponse;
 import br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
@@ -15,6 +16,7 @@ import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.repository.RegistroDeTrabalhoRepository;
 import br.gov.sp.cpma.domain.repository.UsuarioRepository;
+import br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal;
 import br.gov.sp.cpma.domain.util.Jornada;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -54,7 +56,7 @@ public class RegistroTrabalhoService {
 
     /** Trava o apenado: dois lancamentos, ou um lancamento e uma edicao da pena, acontecem um por vez. */
     @Transactional
-    public RegistroTrabalhoResponse registrar(CadastroRegistroTrabalhoRequest req) {
+    public RegistroLancadoResponse registrar(CadastroRegistroTrabalhoRequest req) {
         usuarioRepository.findByPenaWithLock(req.getPenaId());
         Pena pena = penaRepository.findById(req.getPenaId())
                 .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
@@ -64,7 +66,10 @@ public class RegistroTrabalhoService {
         Jornada jornada = new Jornada(horario(req.getHorarioInicio()), horario(req.getHorarioAlmoco()),
                 horario(req.getHorarioVolta()), horario(req.getHorarioSaida()));
         validarData(req.getDataTrabalho(), pena);
-        validarJornada(jornada, pena, req.getDataTrabalho());
+        // Em qualquer pena do apenado: a mesma hora nao conta duas vezes, e o limite do dia soma todas.
+        List<RegistroDeTrabalho> doMesmoDia = registroRepository
+                .findByPena_Usuario_IdUsuarioAndDataTrabalho(pena.getUsuario().getIdUsuario(), req.getDataTrabalho());
+        validarJornada(jornada, pena, req.getDataTrabalho(), doMesmoDia);
 
         RegistroDeTrabalho reg = new RegistroDeTrabalho();
         reg.setPena(pena);
@@ -78,7 +83,18 @@ public class RegistroTrabalhoService {
         reg.setHorarioSaida(jornada.saida());
 
         RegistroDeTrabalho salvo = registroRepository.save(reg);
-        return new RegistroTrabalhoResponse(salvo);
+        return new RegistroLancadoResponse(salvo, avisoDoDia(jornada, req.getDataTrabalho(), doMesmoDia));
+    }
+
+    /** Passar de 8 h no dia nao impede o lancamento: so avisa quem lancou. */
+    private static String avisoDoDia(Jornada jornada, LocalDate data, List<RegistroDeTrabalho> doMesmoDia) {
+        int minutos = jornada.minutos() + doMesmoDia.stream().mapToInt(RegistroDeTrabalho::getMinutosCumpridos).sum();
+        if (!CalculadoraExecucaoPenal.excedeLimiteDiarioLep(minutos / 60.0)) {
+            return null;
+        }
+        String total = minutos / 60 + "h" + (minutos % 60 == 0 ? "" : String.format("%02d", minutos % 60));
+        return "Em " + DIA.format(data) + " o apenado ficou com " + total
+                + " de trabalho, acima de 8h no dia, somando todas as penas. Se foi engano, exclua o registro na ficha do apenado.";
     }
 
     /** Sem informar, vale a principal; informada, tem de ser a principal ou uma das vinculadas. */
@@ -173,7 +189,7 @@ public class RegistroTrabalhoService {
         }
     }
 
-    private void validarJornada(Jornada jornada, Pena pena, LocalDate data) {
+    private void validarJornada(Jornada jornada, Pena pena, LocalDate data, List<RegistroDeTrabalho> doMesmoDia) {
         if (!jornada.emOrdem()) {
             throw recusa("HORARIOS_FORA_DE_ORDEM", "Horarios fora de ordem em " + DIA.format(data)
                     + ": use entrada, almoco, volta e saida em sequencia.", HttpStatus.UNPROCESSABLE_ENTITY);
@@ -182,8 +198,7 @@ public class RegistroTrabalhoService {
             throw recusa("JORNADA_SEM_HORAS", "Informe a entrada e a saida de ao menos um turno em " + DIA.format(data) + ".",
                     HttpStatus.UNPROCESSABLE_ENTITY);
         }
-        // Em qualquer pena do apenado: a mesma hora de trabalho nao conta duas vezes.
-        registroRepository.findByPena_Usuario_IdUsuarioAndDataTrabalho(pena.getUsuario().getIdUsuario(), data).stream()
+        doMesmoDia.stream()
                 .filter(r -> r.jornada().sobrepoe(jornada))
                 .findFirst()
                 .ifPresent(r -> {

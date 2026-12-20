@@ -14,14 +14,16 @@ const PENA_B = { ...PENA_A, idPena: 8, horasTotais: 50, instituicaoPrincipalId: 
 
 let posts: any[];
 let penasDe: Record<string, unknown[]>;
+let respostas: Array<[number, unknown]>;
 
 beforeEach(() => {
   posts = [];
+  respostas = [];
   penasDe = { 10: [PENA_A], 11: [] };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     if (init.method === 'POST') {
       posts.push(JSON.parse(init.body as string));
-      return json(201, { idRegistro: posts.length });
+      return json(...(respostas.shift() ?? [201, { idRegistro: posts.length }]));
     }
     const penas = url.match(/\/penas\/usuario\/(\d+)$/);
     if (penas) return json(200, penasDe[penas[1]]);
@@ -143,5 +145,65 @@ describe('ninguem e escolhido pelo delegado', () => {
     responderJose();
     await new Promise((r) => setTimeout(r, 30));
     expect([tela.apenado.value, tela.pena.value]).toEqual(['11', '0']);
+  });
+});
+
+describe('mais de 8h no dia avisa e nao impede', () => {
+  const digitar = (tela: Awaited<ReturnType<typeof abrir>>, linha: number, entrada: string, saida: string) => {
+    fireEvent.change(tela.horarios()[linha * 4], { target: { value: entrada } });
+    fireEvent.change(tela.horarios()[linha * 4 + 3], { target: { value: saida } });
+  };
+
+  it('antes de salvar, soma as linhas do mesmo dia; 8h exatas nao avisam', async () => {
+    const tela = await abrir({ idUsuarioPreSelecionado: 10 });
+    digitar(tela, 0, '08:00', '16:00');
+    expect(screen.queryByText(/Mais de 8h/)).toBeNull();
+
+    fireEvent.click(screen.getByText('+ Adicionar Dia'));
+    digitar(tela, 1, '16:00', '16:01');
+    expect(screen.getAllByText(/Mais de 8h/)).toHaveLength(2);
+  });
+
+  it('com aviso do servidor, a tela fica aberta e mostra um aviso por dia', async () => {
+    const onSalvo = vi.fn();
+    const tela = await abrir({ idUsuarioPreSelecionado: 10, onSalvo });
+    await waitFor(() => expect(tela.pena.value).toBe('7'));
+    digitar(tela, 0, '06:00', '15:00');
+    fireEvent.click(screen.getByText('+ Adicionar Dia'));
+    digitar(tela, 1, '15:00', '16:00');
+    respostas = [[201, { aviso: 'ficou com 9h' }], [201, { aviso: 'ficou com 10h' }]];
+
+    salvar();
+
+    await screen.findByText('ficou com 10h');
+    expect(screen.queryByText('ficou com 9h')).toBeNull();
+    screen.getByText(/Sucesso/);
+    expect(posts).toHaveLength(2);
+    expect(onSalvo).not.toHaveBeenCalled();
+
+    fireEvent.change(tela.apenado, { target: { value: '11' } });
+    await waitFor(() => expect(screen.queryByText('ficou com 10h')).toBeNull());
+  });
+
+  it('sem aviso, a tela fecha como antes', async () => {
+    const onSalvo = vi.fn();
+    const tela = await abrir({ idUsuarioPreSelecionado: 10, onSalvo });
+    await waitFor(() => expect(tela.pena.value).toBe('7'));
+    digitar(tela, 0, '08:00', '12:00');
+    salvar();
+    await waitFor(() => expect(onSalvo).toHaveBeenCalledOnce());
+  });
+
+  it('se uma linha seguinte for recusada, o aviso da que entrou aparece junto do erro', async () => {
+    const tela = await abrir({ idUsuarioPreSelecionado: 10 });
+    await waitFor(() => expect(tela.pena.value).toBe('7'));
+    digitar(tela, 0, '06:00', '15:00');
+    fireEvent.click(screen.getByText('+ Adicionar Dia'));
+    respostas = [[201, { aviso: 'ficou com 9h' }], [409, { code: 'JORNADA_SOBREPOSTA', message: 'coincide' }]];
+
+    salvar();
+
+    await screen.findByText(/coincide/);
+    screen.getByText('ficou com 9h');
   });
 });

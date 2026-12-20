@@ -32,8 +32,15 @@ Cada entrada diz o que vale hoje, por que, e o que nao refazer. Decisao nova ent
 - **Contexto:** o mesmo horario podia ser lancado nas duas penas do apenado, ou duas vezes por envio simultaneo, e somava em dobro.
 - **Escolha:** a sobreposicao e conferida em todas as penas do apenado, com ele travado.
 - **Descartado:** restricao no banco (a regra e por turno, com horarios que podem faltar).
-- **Quem decidiu:** a pessoa responsavel aprovou a correcao; a forma e tecnica. O limite de 8 h por dia segue sem decisao.
+- **Quem decidiu:** a pessoa responsavel aprovou a correcao; a forma e tecnica.
 - **Prova:** `cpma-backend/src/test/java/br/gov/sp/cpma/RegrasDasHorasTest.java`. Detalhes em [jornada-e-datas](jornada-e-datas.md).
+
+## 2026-12-20: mais de 8 h no dia so avisa
+- **Contexto:** uma jornada de 00:00 a 23:59 entrava sem nenhum sinal, e o glossario dizia que havia limite.
+- **Escolha:** o servidor grava e devolve um aviso quando o dia do apenado passa de 8 h, somando todas as penas. O painel tambem marca as linhas antes de salvar.
+- **Descartado:** recusar acima de 8 h.
+- **Quem decidiu:** a pessoa responsavel pelo projeto.
+- **Prova:** `RegrasDasHorasTest` e `CadastroRegistroDeTrabalhoView.test.tsx`. Detalhes em [jornada-e-datas](jornada-e-datas.md).
 
 ## 2026-12-20: PIN do operador no totem
 - **Contexto:** um toque abria a configuracao, e dali se trocava o servidor, saia do quiosque ou fechava o programa.

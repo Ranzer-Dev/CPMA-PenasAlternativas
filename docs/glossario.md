@@ -24,7 +24,7 @@ Termos usados no código, na API e nas telas, com o nome técnico correspondente
 | **Instituições vinculadas** | `Pena.instituicoesVinculadas` (tabela `pena_instituicao`) | Instituições adicionais onde o apenado também pode cumprir horas. |
 | **Registro de trabalho / frequência** | `RegistroDeTrabalho` | Um dia trabalhado, com os horários e os minutos cumpridos (`minutosCumpridos`). O servidor recusa dia futuro ou anterior à pena e horários que coincidam com outro registro do mesmo dia. |
 | **Turno** | `horarioInicio`, `horarioAlmoco`, `horarioVolta`, `horarioSaida` | O dia tem até dois turnos: início → almoço e volta → saída. Os minutos do dia saem desses horários (`Jornada`), sem arredondamento. Não há turno noturno. |
-| **LEP** | `CalculadoraExecucaoPenal` | Lei de Execução Penal. O código aplica: no máximo **8 h por dia** e no mínimo **7 h por semana**. |
+| **LEP** | `CalculadoraExecucaoPenal` | Lei de Execução Penal. Referência de no máximo **8 h por dia** e no mínimo **7 h por semana**. Passar de 8 h no dia só gera aviso ao lançar a jornada; o mínimo semanal não é conferido. |
 | **Término estimado** | `CalculadoraExecucaoPenal.calcularDataTerminoEstimada` | Data de início + `ceil(horasTotais / horasSemanais × 7)` dias. Faltas empurram o término na mesma proporção. |
 | **Chave de idempotência** | `Pena.chaveIdempotencia` | Identifica um envio do cadastro de pena. Reenviar a mesma chave devolve a pena já criada, sem duplicar nem avançar o código do apenado. |
 

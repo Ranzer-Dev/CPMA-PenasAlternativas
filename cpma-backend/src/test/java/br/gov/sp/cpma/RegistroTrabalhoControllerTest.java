@@ -2,6 +2,7 @@ package br.gov.sp.cpma;
 
 import br.gov.sp.cpma.api.controller.RegistroTrabalhoController;
 import br.gov.sp.cpma.api.dto.CadastroRegistroTrabalhoRequest;
+import br.gov.sp.cpma.api.dto.RegistroLancadoResponse;
 import br.gov.sp.cpma.api.dto.RegistroTrabalhoResponse;
 import br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse;
 import br.gov.sp.cpma.api.exception.GlobalExceptionHandler;
@@ -71,7 +72,7 @@ public class RegistroTrabalhoControllerTest {
         inst.setNome("Parque Municipal");
         entity.setInstituicao(inst);
 
-        RegistroTrabalhoResponse response = new RegistroTrabalhoResponse(entity);
+        RegistroLancadoResponse response = new RegistroLancadoResponse(entity, "passou de 8h");
         when(registroService.registrar(any(CadastroRegistroTrabalhoRequest.class))).thenReturn(response);
 
         mockMvc.perform(post("/registros-trabalho")
@@ -82,7 +83,8 @@ public class RegistroTrabalhoControllerTest {
                 .andExpect(jsonPath("$.horasCumpridas").value(4.0))
                 .andExpect(jsonPath("$.minutosCumpridos").value(240))
                 .andExpect(jsonPath("$.horarioInicio").value("08:00"))
-                .andExpect(jsonPath("$.instituicaoNome").value("Parque Municipal"));
+                .andExpect(jsonPath("$.instituicaoNome").value("Parque Municipal"))
+                .andExpect(jsonPath("$.aviso").value("passou de 8h"));
     }
 
     @Test

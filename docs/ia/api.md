@@ -54,7 +54,7 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | GET `/penas/usuario/{usuarioId}` | ADMIN; APENADO se for o proprio id | lista por `dataInicio` decrescente |
 | GET `/penas/{id}/resumo` | ADMIN; APENADO se for dono da pena | `ResumoCumprimentoResponse` |
 | POST `/penas/estimativa` | ADMIN | `EstimativaPenaRequest` -> `EstimativaPenaResponse` |
-| POST `/registros-trabalho` | ADMIN | `CadastroRegistroTrabalhoRequest` -> 201; erros abaixo |
+| POST `/registros-trabalho` | ADMIN | `CadastroRegistroTrabalhoRequest` -> 201 `RegistroLancadoResponse` (o registro mais `aviso`, nulo se o dia nao passou de 8 h); erros abaixo |
 | DELETE `/registros-trabalho/{id}` | ADMIN | 204; 404 `REGISTRO_NOT_FOUND`; guarda quem apagou em `evento_administrativo` |
 | GET `/registros-trabalho/pena/{penaId}` | ADMIN; APENADO se for dono | lista por data decrescente |
 | GET `/registros-trabalho/pena/{penaId}/resumo` | ADMIN; APENADO se for dono | mesmo resumo de `/penas/{id}/resumo` |

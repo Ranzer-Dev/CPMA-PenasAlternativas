@@ -1,6 +1,7 @@
 package br.gov.sp.cpma.api.controller;
 
 import br.gov.sp.cpma.api.dto.CadastroRegistroTrabalhoRequest;
+import br.gov.sp.cpma.api.dto.RegistroLancadoResponse;
 import br.gov.sp.cpma.api.dto.RegistroTrabalhoResponse;
 import br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse;
 import br.gov.sp.cpma.api.security.AdminAutenticado;
@@ -23,8 +24,8 @@ public class RegistroTrabalhoController {
     }
 
     @PostMapping
-    public ResponseEntity<RegistroTrabalhoResponse> registrar(@Valid @RequestBody CadastroRegistroTrabalhoRequest req) {
-        RegistroTrabalhoResponse res = registroService.registrar(req);
+    public ResponseEntity<RegistroLancadoResponse> registrar(@Valid @RequestBody CadastroRegistroTrabalhoRequest req) {
+        RegistroLancadoResponse res = registroService.registrar(req);
         return ResponseEntity.status(HttpStatus.CREATED).body(res);
     }
 

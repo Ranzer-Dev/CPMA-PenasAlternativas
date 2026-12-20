@@ -4,7 +4,7 @@ import {
   Instituicao,
   Pena,
   CadastroRegistroTrabalhoPayload,
-  RegistroDeTrabalho,
+  RegistroLancado,
 } from '../types';
 import { api } from '../services/api';
 import { calcularMinutosTrabalhados, formatarData, formatarMinutos } from '../utils/formatters';
@@ -17,6 +17,9 @@ import {
   Check,
   AlertCircle,
 } from 'lucide-react';
+
+// So avisa: o servidor grava e refaz a conta com o que ja foi lancado, em todas as penas do apenado.
+const LIMITE_DIARIO_MINUTOS = 8 * 60;
 
 interface RowTemp {
   id: string;
@@ -60,6 +63,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
+  const [avisos, setAvisos] = useState<string[]>([]);
 
   const carregarDados = async () => {
     try {
@@ -94,6 +98,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
 
   useEffect(() => {
     setPenas([]);
+    setAvisos([]);
     escolherPena(undefined);
     if (!usuarioId) return;
 
@@ -172,11 +177,15 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
   };
 
   const totalMinutos = linhas.reduce((acc, l) => acc + l.minutos, 0);
+  const passaDoLimite = (data: string) =>
+    !!data &&
+    linhas.reduce((acc, l) => (l.data === data ? acc + l.minutos : acc), 0) > LIMITE_DIARIO_MINUTOS;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
     setSucesso(null);
+    setAvisos([]);
 
     if (!penaId) {
       setErro('Selecione uma pena ativa para lançar os registros de trabalho.');
@@ -199,6 +208,8 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
 
     setSalvando(true);
     let salvos = 0;
+    // Um por dia: o ultimo ja soma os anteriores.
+    const avisosPorDia = new Map<string, string>();
     try {
       for (const l of linhas) {
         const payload: CadastroRegistroTrabalhoPayload = {
@@ -211,8 +222,9 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
           horarioVolta: l.volta || undefined,
           horarioSaida: l.saida || undefined,
         };
-        await api.post<RegistroDeTrabalho>('/registros-trabalho', payload);
+        const gravado = await api.post<RegistroLancado>('/registros-trabalho', payload);
         salvos++;
+        if (gravado?.aviso) avisosPorDia.set(l.data, gravado.aviso);
         // Sai da grade assim que grava: se uma linha seguinte for recusada, o reenvio nao repete esta.
         setLinhas((prev) => prev.filter((p) => p.id !== l.id));
       }
@@ -220,11 +232,13 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
       setSucesso(
         `Sucesso! ${linhas.length} registros de trabalho lançados (${formatarMinutos(totalMinutos)}).`
       );
-      if (onSalvo) onSalvo();
+      // Com aviso a tela fica aberta, para o delegado ler antes de sair.
+      if (onSalvo && avisosPorDia.size === 0) onSalvo();
     } catch (err: any) {
       const motivo = err?.message || 'Falha ao salvar registros de trabalho.';
       setErro(salvos > 0 ? `${motivo} (${salvos} de ${linhas.length} já foram salvos e saíram da grade)` : motivo);
     } finally {
+      setAvisos([...avisosPorDia.values()]);
       setSalvando(false);
     }
   };
@@ -261,6 +275,17 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
         <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs rounded-lg flex items-center space-x-2">
           <Check className="w-4 h-4 shrink-0 text-emerald-600" />
           <span>{sucesso}</span>
+        </div>
+      )}
+
+      {avisos.length > 0 && (
+        <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-lg flex items-start space-x-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+          <ul className="space-y-1">
+            {avisos.map((aviso) => (
+              <li key={aviso}>{aviso}</li>
+            ))}
+          </ul>
         </div>
       )}
 
@@ -420,6 +445,9 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
                     </td>
                     <td className="py-2 px-3 font-bold text-emerald-600 whitespace-nowrap">
                       {formatarMinutos(linha.minutos)}
+                      {passaDoLimite(linha.data) && (
+                        <span className="block text-[10px] text-amber-700">Mais de 8h no dia</span>
+                      )}
                     </td>
                     <td className="py-2 px-3">
                       <input
