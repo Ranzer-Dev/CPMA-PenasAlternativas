@@ -61,7 +61,7 @@ Reconhecimento 1:N (`TotemService.processarReconhecimentoFacial`, `POST /totem/r
 - Mudar nome ou tipo de campo do `/compare` exige mudar o JSON de contrato, o cliente Java e `cpma-facial-service/app/schemas.py` juntos.
 - Fotos grandes em base64 vao e voltam inteiras em cada comparacao, e o 1:N repete a foto capturada N vezes.
 - Os testes do servico trocam o motor por dubles (`MotorFalso`): eles provam regras e contrato, nao a qualidade dos modelos.
-- Rodar o backend ou `mvn test` aplica migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Use banco descartavel (`docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`, e `CPMA_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma`).
+- Rodar o backend aplica migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes do backend usam outro, descartavel (`docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`, e `CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma`).
 
 ## Como provar
 

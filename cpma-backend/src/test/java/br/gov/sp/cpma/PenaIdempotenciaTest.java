@@ -6,9 +6,7 @@ import br.gov.sp.cpma.domain.service.PenaService;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -29,8 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /** Com o banco de verdade: envios simultaneos do mesmo cadastro criam uma pena so. */
 @SpringBootTest
-@Tag("no-mutate")
-@EnabledIf("br.gov.sp.cpma.PostgresIntegrationTest#isPostgresAvailable")
+@TesteComBanco
 class PenaIdempotenciaTest {
 
     private static final int ENVIOS = 8;

@@ -57,7 +57,7 @@ Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
 - A sessao de 45 s e do estado da tela; o token continua valido no servidor ate vencer. O Totem descarta o token ao resetar.
 - O `X-Totem-Terminal-Key` do Totem sai do `terminalKey` da configuracao; o do painel (rotas `/totem/*` chamadas por ele) e fixo em `cpma-desktop-delegado/src-web/services/api.ts`.
 - Mudar tempos ou mensagens: edite `fluxoTotem.ts` e rode seus testes; `TotemKioskView.test.tsx` usa relogio falso.
-- Subir o backend ou rodar `mvn test` aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Use banco descartavel.
+- Subir o backend aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes usam so `CPMA_TEST_DB_URL`.
 
 ## Como provar
 
@@ -66,7 +66,7 @@ Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
   - Tela de ponta a ponta (6 digitos, recusas, 45 s e 90 s): `cpma-desktop-totem/src-web/components/TotemKioskView.test.tsx`.
   - API, erros, prazos, origem da configuracao: `cpma-desktop-totem/src-web/services/totemApi.test.ts`.
   - Camera e servico local: `cpma-desktop-totem/src-web/hooks/useCamera.test.tsx`, `cpma-desktop-totem/src-web/services/facialService.test.ts`.
-- Backend, com banco descartavel (`docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`, depois `cd cpma-backend && CPMA_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`):
+- Backend, com banco descartavel (`docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`, depois `cd cpma-backend && CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`):
   - Etapas, estados e logs: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemServiceTest.java`.
   - Uso unico em paralelo (Postgres real): `cpma-backend/src/test/java/br/gov/sp/cpma/TotemConcurrencyTest.java`. Esse teste nao limpa o que cria.
   - Rotas: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemControllerTest.java`.

@@ -12,13 +12,13 @@ fontes:
 
 # Banco e migracoes
 
-O unico banco e o PostgreSQL, e o esquema pertence ao Flyway: `spring.jpa.hibernate.ddl-auto` esta em `none`, entao mudar uma entidade nao cria nem altera coluna. Subir o backend ou rodar `mvn test` aplica as migracoes pendentes no banco apontado por `CPMA_DB_URL`.
+O unico banco e o PostgreSQL, e o esquema pertence ao Flyway: `spring.jpa.hibernate.ddl-auto` esta em `none`, entao mudar uma entidade nao cria nem altera coluna. Subir o backend aplica as migracoes pendentes no banco de `CPMA_DB_URL`; os testes, so no de `CPMA_TEST_DB_URL`.
 
 ## Regras
 
 - **Aviso:** o padrao de `CPMA_DB_URL` e o banco local na porta 5432, o mesmo do `docker-compose.yml` (`cpma-postgres`), que pode ser o banco real. Para testes e experimentos use um Postgres descartavel em outra porta:
   `docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`
-  `cd cpma-backend && CPMA_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`
+  `cd cpma-backend && CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`
 - Nunca edite uma migracao ja aplicada (`V1`, `V2`, `V3`): o Flyway confere o checksum e o backend nao sobe em quem ja migrou. Mudanca nova e arquivo novo.
 - Nome: `cpma-backend/src/main/resources/db/migration/V<n>__descricao_em_snake_case.sql`, com a proxima versao inteira (hoje a proxima e `V4`). Comentario no topo diz o que muda e por que.
 - Cada migracao roda em uma transacao: se falhar, nada muda. Escreva para que isso continue valendo (sem `CREATE INDEX CONCURRENTLY`).

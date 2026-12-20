@@ -13,16 +13,13 @@ import br.gov.sp.cpma.domain.repository.UsuarioRepository;
 import br.gov.sp.cpma.domain.service.BiometriaClientService;
 import br.gov.sp.cpma.domain.service.TotemService;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
+import org.springframework.jdbc.core.JdbcTemplate;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -41,23 +38,8 @@ import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
-@Tag("no-mutate")
-@EnabledIf("isPostgresAvailable")
+@TesteComBanco
 public class TotemConcurrencyTest {
-
-    static boolean isPostgresAvailable() {
-        try {
-            DriverManager.setLoginTimeout(2);
-            String url = System.getenv().getOrDefault("CPMA_DB_URL", "jdbc:postgresql://127.0.0.1:5432/cpma");
-            String user = System.getenv().getOrDefault("CPMA_DB_USER", "postgres");
-            String pass = System.getenv().getOrDefault("CPMA_DB_PASS", "postgres");
-            try (Connection conn = DriverManager.getConnection(url, user, pass)) {
-                return conn != null && !conn.isClosed();
-            }
-        } catch (Exception e) {
-            return false;
-        }
-    }
 
     @Autowired
     private TotemService totemService;
@@ -71,9 +53,24 @@ public class TotemConcurrencyTest {
     @Autowired
     private CodigoAcessoApenadoRepository codigoAcessoRepository;
 
+    @Autowired
+    private JdbcTemplate banco;
+
+    private Long idAdmin;
+    private Long idUsuario;
+
     // O servico facial nao roda nos testes: todo rosto confere.
     @MockBean
     private BiometriaClientService biometriaClientService;
+
+    /** As threads gravam fora da transacao do teste, entao a limpeza e explicita. */
+    @AfterEach
+    void apagar() {
+        banco.update("DELETE FROM log_acesso_apenado WHERE fk_usuario_id_usuario = ?", idUsuario);
+        banco.update("DELETE FROM codigo_acesso_apenado WHERE fk_usuario_id_usuario = ?", idUsuario);
+        banco.update("DELETE FROM usuario WHERE id_usuario = ?", idUsuario);
+        banco.update("DELETE FROM administrador WHERE id_admin = ?", idAdmin);
+    }
 
     @Test
     @DisplayName("Deve permitir que apenas 1 thread valide com sucesso o codigo concorrente de uso unico no PostgreSQL")
@@ -88,6 +85,7 @@ public class TotemConcurrencyTest {
         admin.setSenha("hash");
         admin.setNivelPermissao(1);
         Administrador adminSalvo = administradorRepository.save(admin);
+        idAdmin = adminSalvo.getIdAdmin();
 
         Usuario user = new Usuario();
         user.setNome("Apenado Concorrente " + sufixo);
@@ -96,6 +94,7 @@ public class TotemConcurrencyTest {
         user.setFoto("foto_cadastrada_base64");
         user.setAdministrador(adminSalvo);
         Usuario userSalvo = usuarioRepository.save(user);
+        idUsuario = userSalvo.getIdUsuario();
 
         String codigoUnico = String.format("%06d", Math.abs(UUID.randomUUID().hashCode() % 1000000));
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();

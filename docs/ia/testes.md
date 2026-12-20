@@ -19,7 +19,7 @@ Quatro suites independentes: backend (JUnit), painel do delegado e totem (Vitest
 
 ## Regras
 
-- **Backend so contra Postgres descartavel.** Subir o backend ou rodar `mvn test` aplica as migracoes no banco de `CPMA_DB_URL`, cujo padrao e o banco local na porta 5432. `test_all.bat` roda `mvn test` sem essa variavel: nao o use em maquina com banco real.
+- **Backend so contra Postgres descartavel.** Os testes usam so o banco de `CPMA_TEST_DB_URL` e nunca o de `CPMA_DB_URL`, que e o do sistema. `BancoDeTeste` recusa a porta 5432, escrita ou implicita. `test_all.bat` para com erro se a variavel faltar.
 - Cada suite se prova sozinha, sem as outras no ar. Nenhuma sobe o servico facial: os testes do backend usam `@MockBean` ou um servidor local.
 - Teste novo prova a regra, nao a implementacao. Escreva o cenario que quebra se a regra for removida.
 - Mudou um JSON de `contracts/`? Rode todos os testes que o leem (tabela abaixo) antes de concluir.
@@ -29,7 +29,7 @@ Quatro suites independentes: backend (JUnit), painel do delegado e totem (Vitest
 
 | Modulo | Comando | Banco |
 |---|---|---|
-| `cpma-backend` | `docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine` e depois `cd cpma-backend && CPMA_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test` | sim |
+| `cpma-backend` | `docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine` e depois `cd cpma-backend && CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test` | sim |
 | Um teste do backend | o mesmo com `-Dtest=NomeDaClasse` | apenas se a classe for de integracao (ver "Testes pulados") |
 | `cpma-desktop-delegado` | `npx tsc --noEmit`, `npx vitest run`, `npx vite build` | nao |
 | `cpma-desktop-totem` | os mesmos tres comandos | nao |
@@ -41,7 +41,7 @@ Vitest fixa `TZ=America/Sao_Paulo` em `vitest.config.ts` e resolve `@contracts` 
 
 ## Testes pulados sem banco
 
-`PostgresIntegrationTest.isPostgresAvailable` tenta conectar (2 s) com `CPMA_DB_URL`, `CPMA_DB_USER` e `CPMA_DB_PASS`. Sem conexao, `@EnabledIf` pula: `PostgresIntegrationTest`, `E2EWorkflowIntegrationTest`, `TotemConcurrencyTest`, `PenaIdempotenciaTest` e `MigracaoDatasTest`. Suite verde com esses pulados nao prova nada sobre banco, migracao ou concorrencia: confira a contagem de pulados na saida do Maven. Os demais testes (`@WebMvcTest`, unitarios) nao usam banco.
+`@TesteComBanco` marca a classe que precisa de banco. Sem `CPMA_TEST_DB_URL` ela e pulada; com a variavel errada ou o banco fora do ar, ela falha. Usuario e senha: `CPMA_TEST_DB_USER` e `CPMA_TEST_DB_PASS` (padrao do Postgres descartavel). Hoje sao: `PostgresIntegrationTest`, `E2EWorkflowIntegrationTest`, `TotemConcurrencyTest`, `PenaIdempotenciaTest` e `MigracaoDatasTest`. Suite verde com esses pulados nao prova nada sobre banco, migracao ou concorrencia: confira a contagem de pulados na saida do Maven. Os demais testes (`@WebMvcTest`, unitarios) nao usam banco.
 
 ## O que os testes importantes provam
 
@@ -60,6 +60,7 @@ Vitest fixa `TZ=America/Sao_Paulo` em `vitest.config.ts` e resolve `@contracts` 
 | `fluxoTotem.test.ts`, `TotemKioskView.test.tsx` (totem) | estados das etapas do totem |
 | `test_motor.py`, `test_regras.py` (facial) | comparacao, vivacidade, limiar |
 | `test_concorrencia.py` (facial) | duas deteccoes ao mesmo tempo nao derrubam o servico |
+| `BancoDeTesteTest` | os testes nunca alcancam o banco do sistema |
 | `test_api.py` (facial) | `/compare`: limiar padrao e invalido, imagem ruim, contrato |
 
 ## Contratos compartilhados
@@ -75,7 +76,8 @@ Ficam em `contracts/`; o conteudo nao se repete aqui.
 
 ## Armadilhas
 
-- Sem `src/test/resources` nem perfil de teste: os testes de integracao usam a configuracao do app e as mesmas variaveis `CPMA_DB_*`.
+- `cpma-backend/src/test/resources/config/application.properties` prevalece sobre a configuracao do app e troca so o endereco do banco; o resto vem do app.
+- Quem grava fora da transacao do teste (varias threads) apaga no `@AfterEach` o que criou.
 - `@WebMvcTest` sem `@Import(SecurityConfig.class)` nao aplica o `AdminAuthFilter`; veja [seguranca.md](seguranca.md).
 - Teste de data no front depende do `TZ` do `vitest.config.ts`; nao o remova.
 - Cobertura de mutacao e metricas: `docs/refatoracao-ub-mode.md`.

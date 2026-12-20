@@ -5,6 +5,14 @@ echo ========================================================
 echo   CPMA - EXECUTANDO BATERIA COMPLETA DE TESTES
 echo ========================================================
 
+if not defined CPMA_TEST_DB_URL (
+    echo [ERRO] Defina CPMA_TEST_DB_URL com um PostgreSQL descartavel, fora da porta 5432.
+    echo        Os testes criam, alteram e apagam dados: nunca use o banco real.
+    echo        docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine
+    echo        set CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma
+    exit /b 1
+)
+
 set MVN_CMD=mvn
 where mvn >nul 2>nul
 if %ERRORLEVEL% NEQ 0 (

@@ -56,14 +56,14 @@ Com datas de inicio iguais a ordem entre elas nao e definida.
 - Envios simultaneos com a mesma chave so dao uma pena por causa da ordem trava, busca, grava; o teste de concorrencia cobre isso.
 - O apenado fica com o codigo da ultima pena cadastrada; ele muda a cada pena, entao nao serve como identificador estavel (use `idUsuario`).
 - `GET /penas/{id}/resumo` aceita a sessao do apenado so se a pena e dele. Ver [seguranca](seguranca.md).
-- Subir o backend ou rodar `mvn test` aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Use banco descartavel.
+- Subir o backend aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes usam so `CPMA_TEST_DB_URL`.
 
 ## Como provar
 
 - Regras de cadastro, edicao, exclusao e reenvio: `cpma-backend/src/test/java/br/gov/sp/cpma/PenaServiceTest.java` (unitario, sem banco).
 - Concorrencia e chave no Postgres real: `cpma-backend/src/test/java/br/gov/sp/cpma/PenaIdempotenciaTest.java`. Exige banco; use a porta 55432:
   `docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`
-  `cd cpma-backend && CPMA_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`
+  `cd cpma-backend && CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`
 - Rotas e JSON: `cpma-backend/src/test/java/br/gov/sp/cpma/PenaControllerTest.java`.
 - Termino, meses, dias: `cpma-backend/src/test/java/br/gov/sp/cpma/CalculadoraExecucaoPenalTest.java`; codigos: `cpma-backend/src/test/java/br/gov/sp/cpma/CodigoPenaCalculatorTest.java`.
 - Tela (chave reenviada, termino do servidor, estimativa atrasada): `cpma-desktop-delegado/src-web/components/CadastroPenaView.test.tsx`; montagem do pedido: `cpma-desktop-delegado/src-web/cadastros/formularios.test.ts`. Rode `npx vitest run` em `cpma-desktop-delegado`.

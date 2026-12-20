@@ -16,7 +16,7 @@ O banco oficial sobe pelo `docker-compose.yml` (container `cpma-postgres`, porta
 
 ## Nunca faca
 
-- Nao suba o backend nem rode `mvn test` apontando para a porta 5432. O padrao de `CPMA_DB_URL` e esse banco, e subir ou testar aplica as migracoes do Flyway nele. Use um Postgres descartavel em outra porta (comando em [testes](docs/ia/testes.md)).
+- Nao suba o backend apontando para a porta 5432 para experimentar. O padrao de `CPMA_DB_URL` e esse banco, que pode ser o real, e subir aplica as migracoes do Flyway nele. Os testes usam so `CPMA_TEST_DB_URL`, um Postgres descartavel em outra porta (comando em [testes](docs/ia/testes.md)), e recusam a 5432.
 - Nao abra `db.properties`, `.env` nem arquivos de credenciais, e nao copie senhas, chaves ou tokens do `application.properties` para codigo, teste ou documento. Cite so o nome da propriedade.
 - Nao edite uma migracao ja aplicada (`V1`, `V2`, `V3` em `cpma-backend/src/main/resources/db/migration/`). Mudanca de esquema e uma `V4__*.sql` nova ([banco-e-migracoes](docs/ia/banco-e-migracoes.md)).
 - Nao mude `contracts/*.json` sem rodar todos os testes que o leem (tabela em [testes](docs/ia/testes.md)).
@@ -25,12 +25,12 @@ O banco oficial sobe pelo `docker-compose.yml` (container `cpma-postgres`, porta
 
 | Onde | Comando |
 |---|---|
-| `cpma-backend` | `CPMA_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`, depois de subir o Postgres descartavel de [testes](docs/ia/testes.md) |
+| `cpma-backend` | `CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`, depois de subir o Postgres descartavel de [testes](docs/ia/testes.md) |
 | `cpma-desktop-delegado`, `cpma-desktop-totem` | `npx tsc --noEmit`, `npx vitest run`, `npx vite build` |
 | `cpma-facial-service` | `.venv/bin/python -m pytest -q` |
 | Documentacao para LLM | `node scripts/verificar-docs-ia.mjs` |
 
-Os scripts da raiz (`start_admin.bat`, `start_totem.bat`, `run_backend.bat`, `test_all.bat`) sao para Windows; `test_all.bat` roda `mvn test` sem `CPMA_DB_URL`, entao nao o use com banco real na 5432.
+Os scripts da raiz (`start_admin.bat`, `start_totem.bat`, `run_backend.bat`, `test_all.bat`) sao para Windows; `test_all.bat` para se faltar `CPMA_TEST_DB_URL`.
 
 ## Se for mexer em X, leia Y
 

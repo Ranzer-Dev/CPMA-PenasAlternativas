@@ -395,15 +395,20 @@ npm run start:totem
 
 Para rodar a bateria completa de testes (`cpma-backend`, `cpma-facial-service`, os testes Vitest de `cpma-desktop-delegado` e `cpma-desktop-totem`) e validar os builds dos dois apps:
 
+Os testes criam, alteram e apagam dados, por isso usam um PostgreSQL descartável, nunca o banco do sistema. A porta `5432` é recusada.
+
 ```bat
+docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine
+set CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma
 .\test_all.bat
+docker stop cpma-test
 ```
 
 Cada módulo também roda isolado:
 
 | Módulo | Comando |
 |---|---|
-| `cpma-backend` | `mvn -f cpma-backend/pom.xml test` (os testes de integração precisam do PostgreSQL do `docker-compose.yml`) |
+| `cpma-backend` | `mvn -f cpma-backend/pom.xml test` (sem `CPMA_TEST_DB_URL`, os testes de integração são pulados) |
 | `cpma-facial-service` | `python -m pytest -q`, dentro de `cpma-facial-service` |
 | `cpma-desktop-delegado` / `cpma-desktop-totem` | `npm test` (Vitest); `npm run coverage` para a cobertura |
 

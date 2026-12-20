@@ -5,9 +5,7 @@ import org.flywaydb.core.api.FlywayException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -19,8 +17,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /** A V2 converte os dados antigos sem mudar em silencio o total de ninguem. Usa um esquema proprio, apagado no fim. */
-@Tag("no-mutate")
-@EnabledIf("br.gov.sp.cpma.PostgresIntegrationTest#isPostgresAvailable")
+@TesteComBanco
 class MigracaoDatasTest {
 
     private static final String ESQUEMA = "teste_migracao_datas";
@@ -30,9 +27,9 @@ class MigracaoDatasTest {
 
     @BeforeEach
     void bancoNaVersao1() {
-        String url = System.getenv().getOrDefault("CPMA_DB_URL", "jdbc:postgresql://127.0.0.1:5432/cpma");
+        String url = BancoDeTeste.url();
         conexao = new DriverManagerDataSource(url + (url.contains("?") ? "&" : "?") + "currentSchema=" + ESQUEMA,
-                System.getenv().getOrDefault("CPMA_DB_USER", "postgres"), System.getenv().getOrDefault("CPMA_DB_PASS", "postgres"));
+                BancoDeTeste.usuario(), BancoDeTeste.senha());
         banco = new JdbcTemplate(conexao);
         apagarEsquema();
         migrarAte("1");

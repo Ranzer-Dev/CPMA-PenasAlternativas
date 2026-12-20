@@ -51,7 +51,7 @@ Electron (`cpma-desktop-delegado/electron/main.cjs`, `cpma-desktop-delegado/elec
 - O painel manda `adminId` 1 quando nao ha sessao (`payloadDoUsuario`, geracao de codigo). Nao dependa disso em codigo novo.
 - `HeaderSaaS` e o `/totem/status` sao a unica chamada que roda sozinha em intervalo; nao adicione outras sem `cancelado`/limpeza no `useEffect`.
 - Os dados sao recarregados por GET depois de cada gravacao (`carregarDados`). Nao ha cache nem store global.
-- Subir o backend ou rodar `mvn test` aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes do painel nao tocam o banco.
+- Subir o backend aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes do painel nao tocam o banco.
 
 ## Como provar
 

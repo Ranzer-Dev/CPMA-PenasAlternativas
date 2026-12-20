@@ -15,7 +15,7 @@ Voce trabalha em uma worktree propria. Escreva nela os testes de reproducao que 
 
 ## Como reproduzir
 
-- **Backend:** `mvn -o -q test -Dtest=Classe`, sempre com `CPMA_DB_URL` para o Postgres descartavel que lhe indicarem, em um banco so seu. Nunca use a porta 5432: ali pode estar o banco real.
+- **Backend:** `mvn -o -q test -Dtest=Classe`, sempre com `CPMA_TEST_DB_URL` para o Postgres descartavel que lhe indicarem, em um banco so seu. Nunca use a porta 5432: ali pode estar o banco real.
 - **Telas:** `npx vitest run caminho/do/teste`. A worktree nao tem `node_modules`: faca link simbolico para o do projeto original.
 - **Servico facial:** `python -m pytest` a partir de `cpma-facial-service`.
 - Quando um teste nao se aplica, mostre o caminho completo no codigo, da entrada ao efeito.
