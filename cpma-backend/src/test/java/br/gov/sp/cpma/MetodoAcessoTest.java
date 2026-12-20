@@ -22,7 +22,9 @@ public class MetodoAcessoTest {
     @ParameterizedTest(name = "\"{0}\" grava e le de volta, biometrico={1}")
     @CsvSource({
             "2FA_ETAPA1_CODIGO,       false",
+            "2FA_ETAPA2_CODIGO,       false",
             "2FA_ETAPA2_BIOMETRIA,    true",
+            "2FA_ETAPA2_FALHA_TECNICA, false",
             "RECONHECIMENTO_FACIAL,   true",
             "REDE_NAO_AUTORIZADA,     false",
             "TERMINAL_NAO_AUTORIZADO, false",

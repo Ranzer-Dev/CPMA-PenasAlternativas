@@ -49,4 +49,4 @@ Termos usados no código, na API e nas telas, com o nome técnico correspondente
 | **Token de sessão do apenado** | `TokenService.gerarTokenSessaoApenado` | JWT que dá acesso apenas aos dados do próprio apenado (regra em `AdminAuthFilter`). |
 | **Foto de referência** | `Usuario.foto` | Foto do apenado em Base64, usada como referência na verificação facial. |
 | **Log de acesso** | `LogAcessoApenado` | Auditoria de toda tentativa de acesso, com sucesso (`1`) ou falha (`0`). |
-| **Método de acesso** | `LogAcessoApenado.metodo` | `2FA_ETAPA1_CODIGO`, `2FA_ETAPA2_BIOMETRIA`, `RECONHECIMENTO_FACIAL`, `CODIGO_ACESSO`, `REDE_NAO_AUTORIZADA` ou `TERMINAL_NAO_AUTORIZADO`. |
+| **Método de acesso** | `LogAcessoApenado.metodo` | `2FA_ETAPA1_CODIGO`, `2FA_ETAPA2_CODIGO`, `2FA_ETAPA2_BIOMETRIA`, `2FA_ETAPA2_FALHA_TECNICA`, `RECONHECIMENTO_FACIAL`, `CODIGO_ACESSO`, `REDE_NAO_AUTORIZADA` ou `TERMINAL_NAO_AUTORIZADO`. |

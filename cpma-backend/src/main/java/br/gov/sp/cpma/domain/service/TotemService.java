@@ -93,7 +93,8 @@ public class TotemService {
         );
     }
 
-    @Transactional
+    /** A recusa nao desfaz a transacao: o registro da tentativa precisa ficar. */
+    @Transactional(noRollbackFor = DomainException.class)
     public ValidarCodigoEtapa1Response validarCodigoEtapa1(ValidarCodigoEtapa1Request request) {
         limite.exigirLivre(CODIGO_DO_TOTEM);
         CodigoAcessoApenado codigoAcesso = codigoAcessoRepository
@@ -102,12 +103,8 @@ public class TotemService {
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(Instant.now())) {
             limite.registrarErro(CODIGO_DO_TOTEM);
-            LogAcessoApenado logFalha = new LogAcessoApenado();
-            logFalha.setMetodo(MetodoAcesso.ETAPA1_CODIGO);
-            logFalha.setSucesso(false);
-            logFalha.setCodigoTentado(request.codigo());
-            logFalha.setMensagem(codigoAcesso == null ? "Codigo nao encontrado ou inativo" : "Codigo expirado");
-            logAcessoRepository.save(logFalha);
+            registrarFalha(MetodoAcesso.ETAPA1_CODIGO, codigoAcesso, request.codigo(),
+                    codigoAcesso == null ? "Codigo nao encontrado ou inativo" : "Codigo expirado");
 
             throw new DomainException(
                     "INVALID_OR_EXPIRED_CODE",
@@ -118,6 +115,7 @@ public class TotemService {
 
         Usuario usuario = codigoAcesso.getUsuario();
         if (usuario.getFoto() == null || usuario.getFoto().isBlank()) {
+            registrarFalha(MetodoAcesso.ETAPA1_CODIGO, codigoAcesso, request.codigo(), "Apenado sem foto cadastrada");
             throw new DomainException(
                     "USER_PHOTO_NOT_REGISTERED",
                     "O apenado titular do codigo (" + usuario.getNome() + ") nao possui foto cadastrada no sistema. Compareca ao balcao de atendimento.",
@@ -136,7 +134,8 @@ public class TotemService {
         );
     }
 
-    @Transactional
+    /** A recusa nao desfaz a transacao: o registro da tentativa precisa ficar. */
+    @Transactional(noRollbackFor = DomainException.class)
     public ValidarAcessoResponse validarBiometriaEtapa2(ValidarBiometriaEtapa2Request request) {
         limite.exigirLivre(CODIGO_DO_TOTEM);
         CodigoAcessoApenado codigoAcesso = codigoAcessoRepository
@@ -145,12 +144,8 @@ public class TotemService {
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(Instant.now())) {
             limite.registrarErro(CODIGO_DO_TOTEM);
-            LogAcessoApenado logFalha = new LogAcessoApenado();
-            logFalha.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
-            logFalha.setSucesso(false);
-            logFalha.setCodigoTentado(request.codigo());
-            logFalha.setMensagem(codigoAcesso == null ? "Codigo nao encontrado ou inativo na 2a etapa" : "Codigo expirado na 2a etapa");
-            logAcessoRepository.save(logFalha);
+            registrarFalha(MetodoAcesso.ETAPA2_CODIGO, codigoAcesso, request.codigo(),
+                    codigoAcesso == null ? "Codigo nao encontrado ou inativo na 2a etapa" : "Codigo expirado na 2a etapa");
 
             throw new DomainException(
                     "INVALID_OR_EXPIRED_CODE",
@@ -161,6 +156,7 @@ public class TotemService {
 
         Usuario usuario = codigoAcesso.getUsuario();
         if (usuario.getFoto() == null || usuario.getFoto().isBlank()) {
+            registrarFalha(MetodoAcesso.ETAPA2_CODIGO, codigoAcesso, request.codigo(), "Apenado sem foto cadastrada");
             throw new DomainException(
                     "USER_PHOTO_NOT_REGISTERED",
                     "O apenado titular do codigo (" + usuario.getNome() + ") nao possui foto cadastrada no sistema.",
@@ -168,21 +164,18 @@ public class TotemService {
             );
         }
 
-        BiometriaClientService.BiometriaCompareResult result = biometriaClientService.compararFaces(
-                request.fotoCapturadaBase64(),
-                usuario.getFoto(),
-                LIMIAR_TOTEM
-        );
+        BiometriaClientService.BiometriaCompareResult result;
+        try {
+            result = biometriaClientService.compararFaces(request.fotoCapturadaBase64(), usuario.getFoto(), LIMIAR_TOTEM);
+        } catch (DomainException e) {
+            registrarFalha(MetodoAcesso.ETAPA2_FALHA_TECNICA, codigoAcesso, request.codigo(),
+                    "Servico facial nao respondeu ou respondeu com erro (HTTP " + e.getStatus().value() + ")");
+            throw e;
+        }
 
         if (!result.isMatch()) {
-            LogAcessoApenado logFalha = new LogAcessoApenado();
-            logFalha.setUsuario(usuario);
-            logFalha.setCodigoAcesso(codigoAcesso);
-            logFalha.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
-            logFalha.setSucesso(false);
-            logFalha.setCodigoTentado(request.codigo());
-            logFalha.setMensagem("Falha biometrica: rosto nao confere com titular " + usuario.getNome() + " (confianca: " + result.getConfidence() + ")");
-            logAcessoRepository.save(logFalha);
+            registrarFalha(MetodoAcesso.ETAPA2_BIOMETRIA, codigoAcesso, request.codigo(),
+                    "Falha biometrica: rosto nao confere com titular " + usuario.getNome() + " (confianca: " + result.getConfidence() + ")");
 
             throw new DomainException(
                     "BIOMETRIA_MISMATCH",
@@ -200,7 +193,7 @@ public class TotemService {
         logSucesso.setCodigoAcesso(codigoAcesso);
         logSucesso.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
         logSucesso.setSucesso(true);
-        logSucesso.setCodigoTentado(request.codigo());
+        logSucesso.setCodigoTentado(mascarar(request.codigo()));
         logSucesso.setMensagem("Acesso 2FA validado com sucesso (Codigo + Biometria 1:1, confianca: " + result.getConfidence() + ")");
         logAcessoRepository.save(logSucesso);
 
@@ -213,6 +206,22 @@ public class TotemService {
                 usuario.getCodigo(),
                 tokenSessao
         );
+    }
+
+    private void registrarFalha(MetodoAcesso metodo, CodigoAcessoApenado codigoAcesso, String codigo, String mensagem) {
+        LogAcessoApenado log = new LogAcessoApenado();
+        log.setUsuario(codigoAcesso != null ? codigoAcesso.getUsuario() : null);
+        log.setCodigoAcesso(codigoAcesso);
+        log.setMetodo(metodo);
+        log.setSucesso(false);
+        log.setCodigoTentado(mascarar(codigo));
+        log.setMensagem(mensagem);
+        logAcessoRepository.save(log);
+    }
+
+    /** "738251" vira "****51": o codigo recusado pode ainda valer, ou ser o de outra pessoa com um digito trocado. */
+    private static String mascarar(String codigo) {
+        return "****" + (codigo.length() > 4 ? codigo.substring(codigo.length() - 2) : "");
     }
 
     @Transactional

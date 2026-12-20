@@ -57,6 +57,7 @@ Vitest fixa `TZ=America/Sao_Paulo` em `vitest.config.ts` e resolve `@contracts` 
 | `PenaServiceTest`, `PenaIdempotenciaTest` | edicao com nulo mantendo; mesma chave cria uma pena so |
 | `CalculadoraExecucaoPenalTest`, `CodigoPenaCalculatorTest` | limites da LEP, termino estimado, codigo `1a`, `1z`, `2a` |
 | `MigracaoDatasTest` | `V2` converte dados antigos e manda o ilegivel para revisao |
+| `FalhaNoTotemAuditadaTest` | recusa no totem fica gravada, com o codigo mascarado |
 | `DtoJsonContratoTest`, `RotasRemovidasTest`, `GlobalExceptionHandlerTest` | nomes de campo, rotas removidas em 404, formato de erro |
 | `CadastroPenaView.test.tsx` (painel) | reenvio com a mesma chave; termino vem do backend; estimativa atrasada nao troca a data digitada |
 | `fluxoTotem.test.ts`, `TotemKioskView.test.tsx` (totem) | estados das etapas do totem |

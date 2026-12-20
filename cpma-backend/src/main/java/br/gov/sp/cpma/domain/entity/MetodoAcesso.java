@@ -10,7 +10,11 @@ import java.util.Arrays;
  */
 public enum MetodoAcesso {
     ETAPA1_CODIGO("2FA_ETAPA1_CODIGO", false),
+    /** Etapa 2 recusada antes de comparar o rosto: codigo errado ou vencido, ou apenado sem foto. */
+    ETAPA2_CODIGO("2FA_ETAPA2_CODIGO", false),
     ETAPA2_BIOMETRIA("2FA_ETAPA2_BIOMETRIA", true),
+    /** O servico facial nao respondeu: ninguem teve o rosto recusado. */
+    ETAPA2_FALHA_TECNICA("2FA_ETAPA2_FALHA_TECNICA", false),
     RECONHECIMENTO_FACIAL("RECONHECIMENTO_FACIAL", true),
     REDE_NAO_AUTORIZADA("REDE_NAO_AUTORIZADA", false),
     TERMINAL_NAO_AUTORIZADO("TERMINAL_NAO_AUTORIZADO", false),

@@ -101,4 +101,19 @@ public class TotemControllerTest {
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.service").value("cpma-backend"));
     }
+
+    @Test
+    @DisplayName("Codigo longo demais e recusado com 422 nas duas etapas, sem chegar ao servico")
+    void recusaCodigoLongoDemais() throws Exception {
+        String longo = "9".repeat(300);
+        for (String rota : new String[] {"/totem/etapa1/validar-codigo", "/totem/etapa2/validar-biometria"}) {
+            mockMvc.perform(post(rota)
+                            .header("X-Totem-Terminal-Key", CHAVE_TERMINAL)
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content("{\"codigo\":\"" + longo + "\",\"fotoCapturadaBase64\":\"x\"}"))
+                    .andExpect(status().isUnprocessableEntity())
+                    .andExpect(jsonPath("$.errors[0].field").value("codigo"));
+        }
+        org.mockito.Mockito.verifyNoInteractions(totemService);
+    }
 }

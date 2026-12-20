@@ -308,7 +308,8 @@ public class TotemServiceTest {
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(pedidoEtapa2()));
 
         assertEquals("USER_PHOTO_NOT_REGISTERED", ex.getCode());
-        verifyNoInteractions(biometriaClientService, logAcessoRepository);
+        assertEquals("Apenado sem foto cadastrada", logGravado().getMensagem());
+        verifyNoInteractions(biometriaClientService);
     }
 
     @Test

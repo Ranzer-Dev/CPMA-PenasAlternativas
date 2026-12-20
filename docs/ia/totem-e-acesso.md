@@ -26,7 +26,7 @@ O apenado consulta o proprio prontuario no Totem: codigo de 6 digitos (etapa 1),
 - Etapa 2 (`validarBiometriaEtapa2`, `POST /totem/etapa2/validar-biometria`): busca o codigo com trava (`findByCodigoAndStatusWithLock`), compara a captura com `Usuario.foto` pelo servico facial, e so entao marca `USADO`, grava `dataUso` e log de sucesso. Rosto nao confere: `BIOMETRIA_MISMATCH` (403), codigo continua `ATIVO`. Servico facial fora: `BIOMETRIC_SERVICE_UNAVAILABLE` (503) ou `BIOMETRIC_SERVICE_ERROR` (502). O limiar e fixo no servidor (`TotemService.LIMIAR_TOTEM`); o pedido nao o escolhe.
 - Dez codigos errados em 5 minutos, somando as duas etapas, bloqueiam o totem com `TOO_MANY_ATTEMPTS` (429) ate a janela terminar. O contador e um so e fica em memoria (`LimiteDeTentativas`).
 - Uso unico sob concorrencia depende da trava pessimista dessa busca. Nao troque por leitura sem trava.
-- Log de acesso (`LogAcessoApenado`): o sucesso da etapa 2 e as recusas de rede ou de chave ficam gravados. A recusa de codigo (etapas 1 e 2) ou de rosto (etapa 2) hoje nao persiste: veja Armadilhas. Nomes dos metodos: glossario.
+- Log de acesso (`LogAcessoApenado`): toda recusa das etapas 1 e 2 fica gravada (codigo, foto ausente, rosto, servico facial fora), alem do sucesso da etapa 2 e das recusas de rede ou de chave. Nao ficam: pedido barrado pelo limite de tentativas e pedido mal formado (422). O codigo vai mascarado (`****51`), porque pode ainda valer. So `2FA_ETAPA2_BIOMETRIA` conta como rosto recusado; codigo errado na etapa 2 e `2FA_ETAPA2_CODIGO`, e servico fora do ar, `2FA_ETAPA2_FALHA_TECNICA`.
 - Sessao do apenado: `TokenService.gerarTokenSessaoApenado`, tipo `APENADO_SESSION`, 30 minutos. So GET, so nas rotas de `PoliticaAcessoApenado` e so dos proprios dados. A tela de prontuario e outra conta: 45 s.
 - Rotas `/totem/etapa*` e `/totem/reconhecer` exigem IP permitido e o header `X-Totem-Terminal-Key`. `/totem/status` e `/totem/codigo-temporario` ficam fora desse filtro (o segundo exige token de Delegado).
 
@@ -58,7 +58,7 @@ Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
 
 ## Armadilhas
 
-- `DomainException` desfaz a transacao. O que um metodo `@Transactional` grava antes de lanca-la some, inclusive o log de falha das etapas 1 e 2. `TotemServiceTest` usa dubles e nao percebe: gravacao que precisa sobreviver a recusa pede teste com banco e sem `@Transactional`.
+- `DomainException` desfaz a transacao: o que um metodo `@Transactional` grava antes de lanca-la some. As etapas 1 e 2 usam `noRollbackFor = DomainException.class` para o log de recusa ficar; nelas, nao altere outra tabela antes de uma recusa. `TotemServiceTest` usa dubles e nao percebe: gravacao que precisa sobreviver pede teste com banco e sem `@Transactional` (`FalhaNoTotemAuditadaTest`).
 - A sessao de 45 s e do estado da tela; o token continua valido no servidor ate vencer. O Totem descarta o token ao resetar.
 - O `X-Totem-Terminal-Key` do Totem sai do `terminalKey` da configuracao; o do painel (rotas `/totem/*` chamadas por ele) e fixo em `cpma-desktop-delegado/src-web/services/api.ts`.
 - Mudar tempos ou mensagens: edite `fluxoTotem.ts` e rode seus testes; `TotemKioskView.test.tsx` usa relogio falso.

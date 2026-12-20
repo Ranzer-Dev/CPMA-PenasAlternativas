@@ -19,6 +19,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 
 import java.time.Duration;
 import java.time.Instant;
@@ -37,6 +38,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.*;
 
+/** O limite de codigos errados fica em memoria: sem descartar o contexto, as recusas daqui bloqueariam outros testes. */
+@DirtiesContext
 @SpringBootTest
 @TesteComBanco
 public class TotemConcurrencyTest {
@@ -56,6 +59,7 @@ public class TotemConcurrencyTest {
     @Autowired
     private JdbcTemplate banco;
 
+    private Long ultimoLog;
     private Long idAdmin;
     private Long idUsuario;
 
@@ -66,7 +70,7 @@ public class TotemConcurrencyTest {
     /** As threads gravam fora da transacao do teste, entao a limpeza e explicita. */
     @AfterEach
     void apagar() {
-        banco.update("DELETE FROM log_acesso_apenado WHERE fk_usuario_id_usuario = ?", idUsuario);
+        banco.update("DELETE FROM log_acesso_apenado WHERE id_log > ?", ultimoLog);
         banco.update("DELETE FROM codigo_acesso_apenado WHERE fk_usuario_id_usuario = ?", idUsuario);
         banco.update("DELETE FROM usuario WHERE id_usuario = ?", idUsuario);
         banco.update("DELETE FROM administrador WHERE id_admin = ?", idAdmin);
@@ -75,6 +79,7 @@ public class TotemConcurrencyTest {
     @Test
     @DisplayName("Deve permitir que apenas 1 thread valide com sucesso o codigo concorrente de uso unico no PostgreSQL")
     void deveGarantirUsoUnicoDeCodigoSobConcorrencia() throws InterruptedException {
+        ultimoLog = banco.queryForObject("SELECT COALESCE(MAX(id_log), 0) FROM log_acesso_apenado", Long.class);
         String sufixo = String.valueOf(System.currentTimeMillis() % 100000000);
         String cpfAdmin = String.format("%011d", Math.abs(sufixo.hashCode() % 10000000000L));
         String cpfUser = String.format("%011d", Math.abs((sufixo + "1").hashCode() % 10000000000L));

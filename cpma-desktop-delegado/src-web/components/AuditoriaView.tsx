@@ -127,7 +127,7 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({ onVoltar }) => {
               type="text"
               value={filtro}
               onChange={(e) => setFiltro(e.target.value)}
-              placeholder="Buscar por apenado, código, método ou mensagem..."
+              placeholder="Buscar por apenado, final do código, método ou mensagem..."
               className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs focus:ring-2 focus:ring-emerald-500 focus:outline-hidden"
             />
           </div>
