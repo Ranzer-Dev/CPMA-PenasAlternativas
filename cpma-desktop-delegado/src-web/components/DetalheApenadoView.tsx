@@ -406,7 +406,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
                       +{formatarMinutos(r.minutosCumpridos)}
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-600 max-w-md">
-                      {r.atividades || 'Cumprimento de atividades rotineiras.'}
+                      {r.atividades || 'Não informadas'}
                     </td>
                   </tr>
                 ))}

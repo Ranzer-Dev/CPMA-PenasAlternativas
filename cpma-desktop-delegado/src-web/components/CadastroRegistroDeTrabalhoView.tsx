@@ -50,17 +50,9 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
   const [instituicaoId, setInstituicaoId] = useState<number>(0);
 
   // Table of records being registered
+  // A primeira linha nasce em branco: o que for salvo conta como hora cumprida.
   const [linhas, setLinhas] = useState<RowTemp[]>([
-    {
-      id: '1',
-      data: hoje(),
-      inicio: '08:00',
-      almoco: '12:00',
-      volta: '13:00',
-      saida: '17:00',
-      minutos: 480,
-      atividades: 'Pintura, limpeza e manutenção da área comum.',
-    },
+    { id: '1', data: hoje(), inicio: '', almoco: '', volta: '', saida: '', minutos: 0, atividades: '' },
   ]);
 
   const [salvando, setSalvando] = useState(false);
@@ -122,7 +114,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
       volta: '',
       saida: '12:00',
       minutos: 240,
-      atividades: 'Cumprimento de atividades rotineiras.',
+      atividades: '',
     };
     setLinhas((prev) => [...prev, novaLinha]);
   };
@@ -137,7 +129,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
       volta: '',
       saida: '12:00',
       minutos: 240,
-      atividades: 'Prestação de serviços comunitários na instituição parceira.',
+      atividades: '',
     }));
 
     if (novas.length === 0) {
