@@ -43,6 +43,8 @@ Ordem (`Jornada.emOrdem`): os horarios informados seguem entrada, almoco, volta,
 
 Sobreposicao (`Jornada.sobrepoe`): compara turnos; encostar (fim de um = inicio do outro) e permitido.
 
+Correcao (`DELETE /registros-trabalho/{id}` -> `RegistroTrabalhoService.excluir`): nao ha edicao; apaga-se o registro errado e lanca-se de novo. Na mesma transacao grava um `EventoAdministrativo` com quem apagou e o que havia nele. O registro e travado (`findByIdWithLock`): de duas exclusoes simultaneas, a segunda recebe `REGISTRO_NOT_FOUND` (404).
+
 Resumo (`GET /penas/{id}/resumo` e `GET /registros-trabalho/pena/{id}/resumo`, mesmo `obterResumo`):
 - `minutosCumpridos` = soma no banco; `minutosRestantes` = `horasTotais * 60` menos isso, minimo 0;
 - `status` = `CONCLUIDA` quando `minutosRestantes == 0`, senao `EM_CUMPRIMENTO`. Decide pelos minutos, nao pelas horas decimais;
@@ -50,7 +52,7 @@ Resumo (`GET /penas/{id}/resumo` e `GET /registros-trabalho/pena/{id}/resumo`, m
 
 Onde cada tela mostra:
 - Folha de ponto: `cpma-desktop-delegado/src-web/components/CadastroRegistroDeTrabalhoView.tsx` mostra previa em `formatarMinutos` (ex.: 500 -> `8h20`) e envia so os horarios. A previa nao e gravada.
-- Detalhe do apenado: `DetalheApenadoView.tsx` mostra progresso, cumpridas e restantes a partir do resumo do servidor, na pena mais recente (ver [penas](penas.md)).
+- Detalhe do apenado: `DetalheApenadoView.tsx` tem o botao que exclui um registro e mostra progresso, cumpridas e restantes a partir do resumo do servidor, na pena mais recente (ver [penas](penas.md)).
 - Totem: `cpma-desktop-totem/src-web/utils/prontuario.ts` (`horasDaPena`, `formatarMinutos`, `fimDoDia`) usa o resumo do servidor; sem resumo mostra so o total da pena como restante.
 
 ## Armadilhas

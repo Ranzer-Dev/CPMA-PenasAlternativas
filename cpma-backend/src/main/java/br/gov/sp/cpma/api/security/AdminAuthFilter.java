@@ -45,6 +45,10 @@ public class AdminAuthFilter extends OncePerRequestFilter {
         }
 
         String type = claims.get("type", String.class);
+        if ("ADMIN".equals(type)) {
+            request.setAttribute(AdminAutenticado.ATRIBUTO,
+                    new AdminAutenticado(Long.valueOf(claims.getSubject()), claims.get("nome", String.class)));
+        }
         if ("ADMIN".equals(type) || ("APENADO_SESSION".equals(type) && apenadoPodeAcessar(request, claims))) {
             filterChain.doFilter(request, response);
         } else if ("APENADO_SESSION".equals(type)) {

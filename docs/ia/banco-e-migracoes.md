@@ -1,11 +1,12 @@
 ---
 assunto: PostgreSQL, Flyway, como criar uma migracao, tipos das colunas e bancos antigos
-leia-quando: for mudar tabela, coluna, entidade JPA, criar `V4__*.sql`, subir o backend ou rodar testes que tocam o banco
+leia-quando: for mudar tabela, coluna, entidade JPA, criar `V5__*.sql`, subir o backend ou rodar testes que tocam o banco
 fontes:
   - cpma-backend/src/main/resources/application.properties
   - cpma-backend/src/main/resources/db/migration/V1__esquema_inicial.sql
   - cpma-backend/src/main/resources/db/migration/V2__datas_e_jornada_com_tipos_nativos.sql
   - cpma-backend/src/main/resources/db/migration/V3__pena_chave_idempotencia.sql
+  - cpma-backend/src/main/resources/db/migration/V4__evento_administrativo.sql
   - cpma-backend/src/test/java/br/gov/sp/cpma/MigracaoDatasTest.java
   - docker-compose.yml
 ---
@@ -19,8 +20,8 @@ O unico banco e o PostgreSQL, e o esquema pertence ao Flyway: `spring.jpa.hibern
 - **Aviso:** o padrao de `CPMA_DB_URL` e o banco local na porta 5432, o mesmo do `docker-compose.yml` (`cpma-postgres`), que pode ser o banco real. Para testes e experimentos use um Postgres descartavel em outra porta:
   `docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`
   `cd cpma-backend && CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`
-- Nunca edite uma migracao ja aplicada (`V1`, `V2`, `V3`): o Flyway confere o checksum e o backend nao sobe em quem ja migrou. Mudanca nova e arquivo novo.
-- Nome: `cpma-backend/src/main/resources/db/migration/V<n>__descricao_em_snake_case.sql`, com a proxima versao inteira (hoje a proxima e `V4`). Comentario no topo diz o que muda e por que.
+- Nunca edite uma migracao ja aplicada (`V1` a `V4`): o Flyway confere o checksum e o backend nao sobe em quem ja migrou. Mudanca nova e arquivo novo.
+- Nome: `cpma-backend/src/main/resources/db/migration/V<n>__descricao_em_snake_case.sql`, com a proxima versao inteira (hoje a proxima e `V5`). Comentario no topo diz o que muda e por que.
 - Cada migracao roda em uma transacao: se falhar, nada muda. Escreva para que isso continue valendo (sem `CREATE INDEX CONCURRENTLY`).
 - Conversao de dado que pode falhar nao pode perder o valor em silencio: siga o padrao de `V2`, que grava o que nao converteu em `migracao_datas_revisao` (tabela, `id_linha`, `campo`, `valor_anterior`, `valor_gravado`, `motivo`).
 - Coluna obrigatoria com valor ilegivel interrompe a migracao de proposito (`NOT NULL` no `ALTER`). Nao troque por valor inventado.
@@ -29,7 +30,7 @@ O unico banco e o PostgreSQL, e o esquema pertence ao Flyway: `spring.jpa.hibern
 
 ## Fluxo para criar uma migracao
 
-1. Escreva `V4__...sql` com o SQL da mudanca.
+1. Escreva `V5__...sql` com o SQL da mudanca.
 2. Ajuste a entidade em `cpma-backend/src/main/java/br/gov/sp/cpma/domain/entity/` (`@Column`, tipo Java).
 3. Se a coluna muda de tipo, leia o dado antigo como texto, como faz `V2`, para aceitar tambem bancos criados pelos scripts antigos.
 4. Teste em Postgres descartavel: estenda `MigracaoDatasTest` (cria o esquema `teste_migracao_datas`, migra ate a versao 1, insere dados antigos e migra) ou crie teste parecido.
@@ -44,6 +45,7 @@ O unico banco e o PostgreSQL, e o esquema pertence ao Flyway: `spring.jpa.hibern
 | Horario da jornada (`horario_inicio`, `horario_almoco`, `horario_volta`, `horario_saida`) | `TIME(6)` | `LocalTime` |
 | Tempo cumprido | `minutos_cumpridos INTEGER NOT NULL`, com `CHECK` nao negativo (substitui `horas_cumpridas`) | `Integer` |
 | Chave de idempotencia da pena | `chave_idempotencia UUID UNIQUE`, nula nas penas antigas | `UUID` |
+| `evento_administrativo` (`V4`) | quem, quando, acao e detalhes em texto; ids sem chave estrangeira, para a linha sobreviver a exclusao do apenado | `EventoAdministrativo`, so insercao |
 | `log_acesso_apenado.sucesso` | `INTEGER` 0 ou 1 | `boolean`, via `BooleanoInteiroConverter` |
 | `log_acesso_apenado.metodo` | texto | `MetodoAcesso`, via `MetodoAcessoConverter` (valor desconhecido falha de forma explicita) |
 
@@ -51,7 +53,7 @@ O "hoje" das regras de jornada usa `RelogioConfig` e a propriedade `cpma.fuso-ho
 
 ## Bancos antigos
 
-- `V1` usa `CREATE TABLE IF NOT EXISTS`. Em banco que ja existia, o baseline 0 faz o Flyway rodar `V1` (cria so o que falta), `V2` e `V3`.
+- `V1` usa `CREATE TABLE IF NOT EXISTS`. Em banco que ja existia, o baseline 0 faz o Flyway rodar `V1` (cria so o que falta) e depois as seguintes.
 - Isso aproveita os dados de banco criado pelo Hibernate (este backend antes do Flyway), cujas tabelas tem os mesmos nomes.
 - Para saber a origem: `select to_regclass('registro_de_trabalho'), to_regclass('registrodetrabalho')`. So a primeira: Hibernate. So a segunda: script do JavaFX.
 - Banco criado so pelo script do sistema JavaFX (branch `postgres`) **nao e migrado por inteiro**: la as tabelas `tipodeinstituição`, `registrodetrabalho`, `codigoacessoapenado` e `logacessoapenado` tem outro nome. `V1` cria as novas vazias ao lado; os dados antigos ficam no banco, mas a aplicacao nao os le. Nao suba o backend nesse banco antes de existir uma migracao que os traga.
@@ -65,7 +67,7 @@ O "hoje" das regras de jornada usa `RelogioConfig` e a propriedade `cpma.fuso-ho
 
 - `ddl-auto=none`: teste com entidade nova e sem migracao falha so em banco real.
 - Os testes `@SpringBootTest` ficam pulados quando nao ha Postgres alcancavel e, quando ha, escrevem e migram nele. Veja [testes.md](testes.md).
-- `PenaIdempotenciaTest` apaga o que cria; `TotemConcurrencyTest` nao limpa o que grava.
+- `PenaIdempotenciaTest` apaga o que cria e `TotemConcurrencyTest` tambem.
 - O nome da tabela `tipo_de_instituição` leva acento e aspas duplas no SQL.
 - `DataInitializer` insere administrador padrao e tipos de instituicao se o banco estiver vazio, a cada subida.
 

@@ -17,6 +17,7 @@ import {
   AlertTriangle,
   User,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
 
 interface DetalheApenadoViewProps {
@@ -50,6 +51,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
 
   const [codigoTotemGerado, setCodigoTotemGerado] = useState<CodigoAcessoResponse | null>(null);
   const [gerandoCodigo, setGerandoCodigo] = useState(false);
+  const [excluindoId, setExcluindoId] = useState<number | null>(null);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
 
   const carregarDadosPena = async () => {
@@ -96,6 +98,26 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
       setErroAcao(e?.message || 'Erro ao gerar código de acesso temporário para o Totem.');
     } finally {
       setGerandoCodigo(false);
+    }
+  };
+
+  const handleExcluirRegistro = async (r: RegistroDeTrabalho) => {
+    const horario = `${r.horarioInicio || '--:--'} às ${r.horarioSaida || r.horarioAlmoco || '--:--'}`;
+    const confirmado = confirm(
+      `Excluir o registro de ${formatarData(r.dataTrabalho)}, ${horario} (${formatarMinutos(r.minutosCumpridos)})?\n\n` +
+        'Essas horas saem do total da pena. Para corrigir, exclua e lance de novo.'
+    );
+    if (!confirmado) return;
+
+    setExcluindoId(r.idRegistro);
+    setErroAcao(null);
+    try {
+      await api.delete(`/registros-trabalho/${r.idRegistro}`);
+      await carregarDadosPena();
+    } catch (e: any) {
+      setErroAcao(e?.message || 'Erro ao excluir o registro de trabalho.');
+    } finally {
+      setExcluindoId(null);
     }
   };
 
@@ -387,6 +409,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
                   <th className="py-3 px-4">Horários</th>
                   <th className="py-3 px-4">Horas Cumpridas</th>
                   <th className="py-3 px-4">Atividades Realizadas</th>
+                  <th className="py-3 px-4 text-center print:hidden">Ação</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -407,6 +430,18 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-600 max-w-md">
                       {r.atividades || 'Não informadas'}
+                    </td>
+                    <td className="py-3 px-4 text-center print:hidden">
+                      <button
+                        type="button"
+                        title="Excluir registro"
+                        aria-label={`Excluir registro de ${formatarData(r.dataTrabalho)}`}
+                        disabled={excluindoId !== null}
+                        onClick={() => handleExcluirRegistro(r)}
+                        className="p-1 text-slate-400 hover:text-red-600 rounded cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))}

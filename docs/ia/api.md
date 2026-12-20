@@ -51,6 +51,7 @@ Legenda de acesso: ANON sem credencial; ADMIN token `ADMIN`; APENADO token de se
 | GET `/penas/{id}/resumo` | ADMIN; APENADO se for dono da pena | `ResumoCumprimentoResponse` |
 | POST `/penas/estimativa` | ADMIN | `EstimativaPenaRequest` -> `EstimativaPenaResponse` |
 | POST `/registros-trabalho` | ADMIN | `CadastroRegistroTrabalhoRequest` -> 201; erros abaixo |
+| DELETE `/registros-trabalho/{id}` | ADMIN | 204; 404 `REGISTRO_NOT_FOUND`; guarda quem apagou em `evento_administrativo` |
 | GET `/registros-trabalho/pena/{penaId}` | ADMIN; APENADO se for dono | lista por data decrescente |
 | GET `/registros-trabalho/pena/{penaId}/resumo` | ADMIN; APENADO se for dono | mesmo resumo de `/penas/{id}/resumo` |
 | GET `/registros-trabalho/pena/{penaId}/mes/{ano}/{mes}` | ADMIN; APENADO se for dono | lista do mes |

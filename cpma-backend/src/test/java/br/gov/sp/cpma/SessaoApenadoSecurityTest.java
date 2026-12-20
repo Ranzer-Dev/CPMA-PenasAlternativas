@@ -1,6 +1,7 @@
 package br.gov.sp.cpma;
 
 import br.gov.sp.cpma.api.controller.RegistroTrabalhoController;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
 import br.gov.sp.cpma.api.security.SecurityConfig;
 import br.gov.sp.cpma.domain.entity.Pena;
 import br.gov.sp.cpma.domain.entity.Usuario;
@@ -19,7 +20,11 @@ import org.springframework.test.web.servlet.MockMvc;
 import java.util.List;
 import java.util.Optional;
 
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.options;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -83,6 +88,21 @@ public class SessaoApenadoSecurityTest {
         // passa pelo filtro; o 404 e so porque o teste nao tem o context path /api/v1
         mockMvc.perform(get("/api/v1/registros-trabalho/pena/5").header("Authorization", "Bearer " + tokenApenado))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @DisplayName("O apenado nao apaga registro; o administrador apaga, identificado pelo token")
+    void soAdministradorExcluiRegistro() throws Exception {
+        mockMvc.perform(delete("/registros-trabalho/30").header("Authorization", "Bearer " + tokenApenado))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(delete("/registros-trabalho/30"))
+                .andExpect(status().isUnauthorized());
+        verify(registroTrabalhoService, never()).excluir(any(), any());
+
+        String tokenAdmin = tokenService.gerarTokenAdmin(3L, "52998224725", "Delegacia", 1);
+        mockMvc.perform(delete("/registros-trabalho/30").header("Authorization", "Bearer " + tokenAdmin))
+                .andExpect(status().isNoContent());
+        verify(registroTrabalhoService).excluir(30L, new AdminAutenticado(3L, "Delegacia"));
     }
 
     @Test

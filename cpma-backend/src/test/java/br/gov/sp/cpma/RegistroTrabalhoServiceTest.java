@@ -4,9 +4,14 @@ import br.gov.sp.cpma.api.dto.CadastroRegistroTrabalhoRequest;
 import br.gov.sp.cpma.api.dto.RegistroTrabalhoResponse;
 import br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
+import br.gov.sp.cpma.domain.entity.AcaoAdministrativa;
+import br.gov.sp.cpma.domain.entity.EventoAdministrativo;
 import br.gov.sp.cpma.domain.entity.Instituicao;
 import br.gov.sp.cpma.domain.entity.Pena;
 import br.gov.sp.cpma.domain.entity.RegistroDeTrabalho;
+import br.gov.sp.cpma.domain.entity.Usuario;
+import br.gov.sp.cpma.domain.repository.EventoAdministrativoRepository;
 import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.repository.RegistroDeTrabalhoRepository;
@@ -17,6 +22,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
@@ -32,6 +38,7 @@ import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
@@ -47,6 +54,8 @@ public class RegistroTrabalhoServiceTest {
     private PenaRepository penaRepository;
     @Mock
     private InstituicaoRepository instituicaoRepository;
+    @Mock
+    private EventoAdministrativoRepository eventoRepository;
 
     // 10/03/2026 as 22h em Sao Paulo: em UTC ja e dia 11.
     @Spy
@@ -191,6 +200,38 @@ public class RegistroTrabalhoServiceTest {
 
         assertEquals("PENA_NOT_FOUND", ex.getCode());
         verify(registroRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Excluir guarda quem apagou, de quem e o que havia no registro")
+    void excluirGuardaQuemEOQue() {
+        Usuario apenado = new Usuario();
+        apenado.setIdUsuario(7L);
+        pena.setUsuario(apenado);
+        RegistroDeTrabalho reg = registro();
+        reg.setHorarioInicio(LocalTime.of(8, 0));
+        reg.setHorarioSaida(LocalTime.of(12, 0));
+        when(registroRepository.findByIdWithLock(30L)).thenReturn(Optional.of(reg));
+
+        registroService.excluir(30L, new AdminAutenticado(3L, "Delegacia"));
+
+        ArgumentCaptor<EventoAdministrativo> evento = ArgumentCaptor.forClass(EventoAdministrativo.class);
+        verify(eventoRepository).save(evento.capture());
+        verify(registroRepository).delete(reg);
+        EventoAdministrativo e = evento.getValue();
+        assertEquals(List.of(AcaoAdministrativa.REGISTRO_TRABALHO_EXCLUIDO, 3L, "Delegacia", 7L, 50L, relogio.instant()),
+                List.of(e.getAcao(), e.getIdAdmin(), e.getAdminNome(), e.getIdUsuario(), e.getIdPena(), e.getDataHora()));
+        assertTrue(e.getDetalhes().contains("10/02/2024: entrada 08:00, almoco -, volta -, saida 12:00") && e.getDetalhes().contains("240 minutos"), e.getDetalhes());
+    }
+
+    @Test
+    @DisplayName("Excluir registro que nao existe responde 404 e nao guarda evento")
+    void excluirInexistente() {
+        when(registroRepository.findByIdWithLock(30L)).thenReturn(Optional.empty());
+
+        assertEquals("REGISTRO_NOT_FOUND", assertThrows(DomainException.class,
+                () -> registroService.excluir(30L, new AdminAutenticado(3L, "Delegacia"))).getCode());
+        verify(eventoRepository, never()).save(any());
     }
 
     private static CadastroRegistroTrabalhoRequest manha() {

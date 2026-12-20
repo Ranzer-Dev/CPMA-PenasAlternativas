@@ -21,6 +21,13 @@ Cada entrada diz o que vale hoje, por que, e o que nao refazer. Decisao nova ent
 - **Prova:** teste ou arquivo
 ```
 
+## 2026-12-20: registro de trabalho errado se apaga, nao se edita
+- **Contexto:** nao havia como corrigir uma jornada lancada errada; a saida era excluir a pena inteira, com as horas certas.
+- **Escolha:** excluir a linha e lancar de novo. Quem apagou e o que havia no registro ficam em `evento_administrativo`, sem vinculo com as outras tabelas.
+- **Descartado:** editar o registro. Exigiria guardar cada versao para nao perder a prova das horas.
+- **Quem decidiu:** a pessoa responsavel pelo projeto.
+- **Prova:** `ExclusaoDeRegistroTest`. Detalhes em [jornada-e-datas](jornada-e-datas.md).
+
 ## 2026-12-19: documentacao por assunto, sem banco vetorial
 - **Contexto:** cada sessao do Claude Code redescobria o projeto.
 - **Escolha:** `CLAUDE.md` curto como indice, `.claude/rules/` por modulo e `docs/ia/` por assunto, lidos sob demanda.

@@ -46,7 +46,7 @@ Painel (`CadastroPenaView`):
 Qual pena cada tela mostra: `GET /penas/usuario/{id}` vem ordenado por `dataInicio` decrescente, e o primeiro item e "a pena" em:
 - `DetalheApenadoView.tsx` (progresso, registros, resumo);
 - `carregarProntuarioApenado` em `cpma-desktop-totem/src-web/services/totemApi.ts` (`penaPrincipal`);
-- `CadastroRegistroDeTrabalhoView.tsx` (pena pre-selecionada e sua instituicao).
+Na folha de ponto (`CadastroRegistroDeTrabalhoView.tsx`), a pena unica vem escolhida; com mais de uma, o delegado escolhe, ou vale a que estava aberta na ficha. A instituicao acompanha a pena.
 Com datas de inicio iguais a ordem entre elas nao e definida.
 
 ## Armadilhas

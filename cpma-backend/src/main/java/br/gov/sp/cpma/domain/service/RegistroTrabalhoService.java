@@ -4,9 +4,13 @@ import br.gov.sp.cpma.api.dto.CadastroRegistroTrabalhoRequest;
 import br.gov.sp.cpma.api.dto.RegistroTrabalhoResponse;
 import br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
+import br.gov.sp.cpma.domain.entity.AcaoAdministrativa;
+import br.gov.sp.cpma.domain.entity.EventoAdministrativo;
 import br.gov.sp.cpma.domain.entity.Instituicao;
 import br.gov.sp.cpma.domain.entity.Pena;
 import br.gov.sp.cpma.domain.entity.RegistroDeTrabalho;
+import br.gov.sp.cpma.domain.repository.EventoAdministrativoRepository;
 import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.repository.RegistroDeTrabalhoRepository;
@@ -30,15 +34,18 @@ public class RegistroTrabalhoService {
     private final RegistroDeTrabalhoRepository registroRepository;
     private final PenaRepository penaRepository;
     private final InstituicaoRepository instituicaoRepository;
+    private final EventoAdministrativoRepository eventoRepository;
     private final Clock relogio;
 
     public RegistroTrabalhoService(RegistroDeTrabalhoRepository registroRepository,
                                   PenaRepository penaRepository,
                                   InstituicaoRepository instituicaoRepository,
+                                  EventoAdministrativoRepository eventoRepository,
                                   Clock relogio) {
         this.registroRepository = registroRepository;
         this.penaRepository = penaRepository;
         this.instituicaoRepository = instituicaoRepository;
+        this.eventoRepository = eventoRepository;
         this.relogio = relogio;
     }
 
@@ -70,6 +77,34 @@ public class RegistroTrabalhoService {
 
         RegistroDeTrabalho salvo = registroRepository.save(reg);
         return new RegistroTrabalhoResponse(salvo);
+    }
+
+    /** Apaga um registro lancado errado e guarda quem apagou e o que havia nele. Para corrigir, lanca-se de novo. */
+    @Transactional
+    public void excluir(Long id, AdminAutenticado admin) {
+        RegistroDeTrabalho reg = registroRepository.findByIdWithLock(id)
+                .orElseThrow(() -> recusa("REGISTRO_NOT_FOUND", "Registro de trabalho nao encontrado", HttpStatus.NOT_FOUND));
+        Pena pena = reg.getPena();
+
+        eventoRepository.save(new EventoAdministrativo(relogio.instant(), AcaoAdministrativa.REGISTRO_TRABALHO_EXCLUIDO,
+                admin.id(), admin.nome(), pena.getUsuario() != null ? pena.getUsuario().getIdUsuario() : null,
+                pena.getIdPena(), descricao(reg)));
+        registroRepository.delete(reg);
+    }
+
+    private static String descricao(RegistroDeTrabalho reg) {
+        Instituicao instituicao = reg.getInstituicao();
+        return "Registro " + reg.getIdRegistro() + " de " + DIA.format(reg.getDataTrabalho())
+                + ": entrada " + ouTraco(reg.getHorarioInicio()) + ", almoco " + ouTraco(reg.getHorarioAlmoco())
+                + ", volta " + ouTraco(reg.getHorarioVolta()) + ", saida " + ouTraco(reg.getHorarioSaida())
+                + "; " + reg.getMinutosCumpridos() + " minutos"
+                + "; instituicao: " + ouTraco(instituicao != null ? instituicao.getNome() : null)
+                + "; atividades: " + ouTraco(reg.getAtividades())
+                + "; lancado em " + reg.getCriadoEm();
+    }
+
+    private static String ouTraco(Object valor) {
+        return valor == null ? "-" : valor.toString();
     }
 
     @Transactional(readOnly = true)
