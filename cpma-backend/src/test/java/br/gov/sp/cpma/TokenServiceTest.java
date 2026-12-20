@@ -83,4 +83,14 @@ public class TokenServiceTest {
 
         assertEquals("ADMIN", claims.get("type"));
     }
+
+    @Test
+    @DisplayName("Sem segredo configurado, cada servidor sorteia o seu: token de um nao vale no outro")
+    void semSegredoSorteiaUm() {
+        TokenService servidor = new TokenService("", 24);
+        String token = servidor.gerarTokenAdmin(1L, "1", "a", 1);
+
+        org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> servidor.validarToken(token));
+        org.junit.jupiter.api.Assertions.assertThrows(br.gov.sp.cpma.api.exception.DomainException.class, () -> new TokenService("", 24).validarToken(token));
+    }
 }

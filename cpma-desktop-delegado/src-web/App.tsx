@@ -3,6 +3,7 @@ import { Administrador, Usuario, ViewDelegado } from './types';
 import {
   api,
   carregarSessaoAdmin,
+  comNovasTentativas,
   initApiBaseUrl,
   limparSessaoAdmin,
   setOnUnauthorizedHandler,
@@ -10,7 +11,7 @@ import {
 import { Sidebar } from './components/Sidebar';
 import { HeaderSaaS } from './components/HeaderSaaS';
 import { LoginView } from './components/LoginView';
-import { RedefinirSenhaView } from './components/RedefinirSenhaView';
+import { ModoSenha, SenhaView } from './components/SenhaView';
 import { DashboardView } from './components/DashboardView';
 import { DetalheApenadoView } from './components/DetalheApenadoView';
 import { CadastroUsuarioView } from './components/CadastroUsuarioView';
@@ -24,7 +25,7 @@ export const App: React.FC = () => {
   const [adminLogado, setAdminLogado] = useState<Administrador | null>(() =>
     carregarSessaoAdmin()
   );
-  const [telaLogin, setTelaLogin] = useState<'login' | 'redefinir'>('login');
+  const [telaLogin, setTelaLogin] = useState<{ modo: 'login' | ModoSenha; cpf?: string; aviso?: string }>({ modo: 'login' });
   const [viewAtual, setViewAtual] = useState<ViewDelegado>('dashboard');
   const [apenadoSelecionado, setApenadoSelecionado] = useState<Usuario | null>(null);
   const [usuarioParaEditar, setUsuarioParaEditar] = useState<Usuario | null>(null);
@@ -44,7 +45,25 @@ export const App: React.FC = () => {
     };
   }, []);
 
+  // Banco sem administrador: em vez do login, a tela que cria a primeira conta.
+  useEffect(() => {
+    if (adminLogado) return;
+    let cancelado = false;
+    initApiBaseUrl()
+      .then(() => comNovasTentativas(() => api.get<{ pendente: boolean }>('/auth/primeiro-acesso'), () => cancelado))
+      .then((r) => {
+        if (!cancelado && r?.pendente) setTelaLogin({ modo: 'primeiro' });
+      })
+      .catch(() => {
+        // servidor fora do ar: a tela de login mostra o erro ao tentar entrar
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [adminLogado]);
+
   const handleLoginSuccess = (admin: Administrador) => {
+    setTelaLogin({ modo: 'login' });
     setAdminLogado(admin);
     setViewAtual('dashboard');
   };
@@ -112,13 +131,22 @@ export const App: React.FC = () => {
   };
 
   if (!adminLogado) {
-    if (telaLogin === 'redefinir') {
-      return <RedefinirSenhaView onVoltar={() => setTelaLogin('login')} />;
+    if (telaLogin.modo !== 'login') {
+      return (
+        <SenhaView
+          modo={telaLogin.modo}
+          cpfInicial={telaLogin.cpf}
+          aviso={telaLogin.aviso}
+          onVoltar={() => setTelaLogin({ modo: 'login' })}
+          onEntrar={handleLoginSuccess}
+        />
+      );
     }
     return (
       <LoginView
         onLoginSuccess={handleLoginSuccess}
-        onNavigateRedefinir={() => setTelaLogin('redefinir')}
+        onNavigateRedefinir={() => setTelaLogin({ modo: 'redefinir' })}
+        onTrocarSenha={(cpf, aviso) => setTelaLogin({ modo: 'trocar', cpf, aviso })}
       />
     );
   }

@@ -10,7 +10,7 @@ Detalhes: [api](../../docs/ia/api.md), [seguranca](../../docs/ia/seguranca.md), 
 - Contexto da API: `/api/v1`, porta 8080. Pacotes: `api` (controller, dto, exception, security), `domain` (entity, repository, service, util), `config`.
 - Subir o backend migra o banco de `CPMA_DB_URL`, cujo padrao e o banco local na porta 5432. Os testes usam so `CPMA_TEST_DB_URL`, um Postgres descartavel em outra porta (comando em `docs/ia/testes.md`). Teste de banco leva `@TesteComBanco`.
 - Nao ha Spring Security. Rota nova so fica protegida se entrar nos padroes de `SecurityConfig.adminAuthFilterRegistration` ou nas regras de `TotemSecurityFilter`.
-- Esquema so por Flyway: coluna nova = `V5__*.sql` novo em `cpma-backend/src/main/resources/db/migration/`. Nunca edite `V1` a `V4`. `ddl-auto` e `none`.
+- Esquema so por Flyway: coluna nova = `V6__*.sql` novo em `cpma-backend/src/main/resources/db/migration/`. Nunca edite `V1` a `V5`. `ddl-auto` e `none`.
 - Recusa de regra de negocio: `DomainException(codigo, mensagem, status)`; nao devolva `ResponseEntity` de erro no controller. O formato final e `StandardApiError`.
 - Mudou DTO de resposta ou nome de campo? Rode `DtoJsonContratoTest` e `ProntuarioContratoTest` e atualize o `contracts/` correspondente.
 - Data, hora e minutos usam tipos nativos (`LocalDate`, `LocalTime`, `Instant`, `Integer` de minutos). O "hoje" vem do bean `Clock` de `RelogioConfig`, nunca de `LocalDate.now()` solto.

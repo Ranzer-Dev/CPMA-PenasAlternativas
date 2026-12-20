@@ -7,6 +7,7 @@ fontes:
   - cpma-backend/src/main/java/br/gov/sp/cpma/api/security/TotemSecurityFilter.java
   - cpma-backend/src/main/java/br/gov/sp/cpma/api/security/PoliticaAcessoApenado.java
   - cpma-backend/src/main/java/br/gov/sp/cpma/api/security/IpWhitelist.java
+  - cpma-backend/src/main/java/br/gov/sp/cpma/api/security/PainelNaRedeFilter.java
   - cpma-backend/src/main/java/br/gov/sp/cpma/domain/service/TokenService.java
   - cpma-backend/src/main/java/br/gov/sp/cpma/domain/service/AuthService.java
   - cpma-backend/src/main/resources/application.properties
@@ -14,7 +15,7 @@ fontes:
 
 # Seguranca
 
-O backend nao usa Spring Security (o `pom.xml` nao o traz). A protecao e feita por dois filtros de servlet, `AdminAuthFilter` e `TotemSecurityFilter`, e por um filtro de CORS, todos registrados em `SecurityConfig` ou como `@Component`. Este documento so descreve como funciona.
+O backend nao usa Spring Security (o `pom.xml` nao o traz). A protecao e feita por tres filtros de servlet, `PainelNaRedeFilter`, `AdminAuthFilter` e `TotemSecurityFilter`, e por um filtro de CORS, todos registrados em `SecurityConfig` ou como `@Component`. Este documento so descreve como funciona.
 
 ## Regras
 
@@ -25,8 +26,9 @@ O backend nao usa Spring Security (o `pom.xml` nao o traz). A protecao e feita p
 
 | Rota | Filtro que atua | Exige |
 |---|---|---|
-| `/auth/*`, `/totem/status` | nenhum (status e isento de IP e chave) | nada |
-| `/usuarios`, `/penas`, `/instituicoes`, `/registros-trabalho`, `/auditoria` | `AdminAuthFilter` | token `ADMIN`; token `APENADO_SESSION` so onde `PoliticaAcessoApenado` permite |
+| `/auth/*` | `PainelNaRedeFilter` | IP em `cpma.painel.allowed-ips`; sem token |
+| `/totem/status` | nenhum | nada |
+| `/usuarios`, `/penas`, `/instituicoes`, `/registros-trabalho`, `/auditoria` | `AdminAuthFilter` | token `ADMIN` vindo de IP em `cpma.painel.allowed-ips`; token `APENADO_SESSION` so onde `PoliticaAcessoApenado` permite |
 | `/totem/codigo-temporario` | `AdminAuthFilter` | token `ADMIN` (sem IP e sem chave) |
 | `/totem/etapa1/*`, `/totem/etapa2/*` | `TotemSecurityFilter` | IP liberado e `X-Totem-Terminal-Key`; sem JWT |
 | `/totem/reconhecer` | os dois filtros | token `ADMIN`, IP liberado e chave |
@@ -34,11 +36,14 @@ O backend nao usa Spring Security (o `pom.xml` nao o traz). A protecao e feita p
 - `PoliticaAcessoApenado.permite`: so GET, so com `usuarioId` no token, e a rota inteira precisa casar com os padroes. Rota de pena vale se `PenaRepository` disser que o dono e o mesmo usuario do token.
 - Tokens (`TokenService`): `ADMIN` dura o numero de horas de `cpma.security.jwt.expiration-hours` (24 no padrao do arquivo); `APENADO_SESSION` dura 30 minutos, fixo no codigo. Claims do apenado: `usuarioId`, `usuarioNome`, `codigo`. O `type` decide o perfil.
 - `TokenService.validarToken` lanca `DomainException` (`TOKEN_REQUIRED`, `TOKEN_EXPIRED`, `INVALID_TOKEN`), mas `AdminAuthFilter` captura qualquer erro e responde `INVALID_TOKEN`. Falta de cabecalho responde `AUTH_REQUIRED`.
-- Segredos vem de variavel de ambiente: `CPMA_JWT_SECRET` (propriedade `cpma.security.jwt.secret`), `CPMA_TOTEM_TERMINAL_KEY` (`cpma.totem.terminal-key`), `CPMA_TOTEM_ALLOWED_IPS` (`cpma.totem.allowed-ips`), `CPMA_DB_USER` e `CPMA_DB_PASS`. Nunca escreva valor deles em codigo, teste novo, log ou documento.
+- Segredos vem de variavel de ambiente: `CPMA_JWT_SECRET` (propriedade `cpma.security.jwt.secret`; sem ela, `TokenService` sorteia um a cada inicio e as sessoes abertas caem), `CPMA_TOTEM_TERMINAL_KEY` (`cpma.totem.terminal-key`), `CPMA_TOTEM_ALLOWED_IPS` (`cpma.totem.allowed-ips`), `CPMA_DB_USER` e `CPMA_DB_PASS`. Nunca escreva valor deles em codigo, teste novo, log ou documento.
 - `cpma.totem.ip-filter-enabled` liga a lista de IPs. `cpma.security.trust-forwarded-for` decide se `X-Forwarded-For` conta como IP do cliente; desligado, vale `getRemoteAddr`.
 - `IpWhitelist` aceita IP exato, `*`, `localhost`, prefixo `.*` e faixa CIDR. Nome de host nunca e resolvido por DNS.
 - A chave do terminal e comparada em tempo constante (`MessageDigest.isEqual` em `TotemSecurityFilter`). Chave ausente nunca vale.
-- Senha de administrador: `PasswordHasher.hash` e `PasswordHasher.matches`. `AuthService.login` aceita CPF so com digitos e, se nao achar, o texto como veio. `DataInitializer` cria, na subida, o administrador inicial e os tipos de instituicao.
+- Senha de administrador: `PasswordHasher.hash` e `PasswordHasher.matches`. `AuthService.login` aceita CPF so com digitos e, se nao achar, o texto como veio. `DataInitializer` cria, na subida, so os tipos de instituicao.
+- Conta de administrador: nenhuma nasce com o sistema. Com a tabela vazia, o painel abre a tela de primeiro acesso (`AuthService.primeiroAcesso`), que so funciona ate existir a primeira conta. A senha que versoes antigas criavam (`SENHA_PUBLICA`) nunca da token: o login responde `SENHA_PADRAO` e o painel abre a troca. A migracao `V5` apagou a resposta secreta publica; sem resposta, `redefinirSenha` sempre recusa.
+- Quem erra senha ou resposta 5 vezes em 5 minutos fica bloqueado pelo CPF (`LimiteDeTentativas`, em memoria: zera ao reiniciar o servidor).
+- Rede: a instalacao padrao e um PC so, e `server.address` e `127.0.0.1`. Para servidor e totem em maquinas diferentes: `CPMA_SERVER_ADDRESS=0.0.0.0`, o IP do totem em `CPMA_TOTEM_ALLOWED_IPS`, uma `CPMA_TOTEM_TERMINAL_KEY` propria e a porta 8080 aberta no firewall so para ele. Painel em outro PC entra em `CPMA_PAINEL_ALLOWED_IPS`.
 - CORS: `SecurityConfig.corsFilterRegistration` libera `Authorization`, `Content-Type`, `X-Totem-Terminal-Key`, `Accept`, `Origin` e `X-Requested-With`. Cabecalho novo enviado por um front precisa entrar nessa lista.
 
 ## Fluxo
@@ -60,5 +65,6 @@ O backend nao usa Spring Security (o `pom.xml` nao o traz). A protecao e feita p
 - Matriz de rotas do apenado: `PoliticaAcessoApenadoTest` e `SessaoApenadoSecurityTest` (inclui o prefixo `/api/v1`).
 - Filtro do totem (IP, CIDR, chave, preflight): `TotemSecurityFilterTest`, `TotemSecurityFilterProxyTest`, `IpWhitelistTest`.
 - `/totem/reconhecer` por tipo de token: `ReconhecimentoFacialSecurityTest`.
+- Painel fechado para a rede e conta antiga (precisa de banco): `AcessoDoPainelTest`. Limite: `LimiteDeTentativasTest`. Telas: `cpma-desktop-delegado/src-web/components/SenhaView.test.tsx`.
 - Tokens: `TokenServiceTest`. Login e redefinicao: `AuthServiceTest`, `AuthControllerTest`. Hash: `PasswordHasherTest`.
 - Concorrencia no uso unico do codigo (precisa de banco): `TotemConcurrencyTest`. Ver [testes.md](testes.md) e [totem-e-acesso.md](totem-e-acesso.md).

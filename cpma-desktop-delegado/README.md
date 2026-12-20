@@ -52,8 +52,7 @@ O aplicativo adota layout estilo SaaS moderno composto por:
 ### `LoginView.tsx` (Autenticação Institucional)
 - **Visual**: Fundo claro com o brasão oficial do Governo do Estado de São Paulo e Secretaria da Administração Penitenciária.
 - **Campos**: CPF (com máscara automática `000.000.000-00`) e Senha de acesso com botão de visualização (Eye/EyeOff).
-- **Atalho de Teste**: Botão "Preencher dados teste" (CPF `123.456.789-00` / Senha `123456`).
-- **Navegação**: Transita para a visualização `RedefinirSenhaView.tsx` em caso de esquecimento.
+- **Navegação**: `SenhaView.tsx` cuida do primeiro acesso (banco sem administrador), da troca e da redefinição de senha.
 
 ### `DashboardView.tsx` (Painel Geral)
 - **Painéis de Controle (KPIs Solicitados)**:

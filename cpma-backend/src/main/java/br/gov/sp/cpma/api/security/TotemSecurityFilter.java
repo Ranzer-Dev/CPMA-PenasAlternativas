@@ -28,7 +28,7 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
     @Value("${cpma.totem.ip-filter-enabled:true}")
     private boolean ipFilterEnabled;
 
-    @Value("${cpma.totem.allowed-ips:127.0.0.1,0:0:0:0:0:0:0:1,localhost,::1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,169.254.0.0/16}")
+    @Value("${cpma.totem.allowed-ips:127.0.0.1,0:0:0:0:0:0:0:1,localhost,::1}")
     private String allowedIps;
 
     @Value("${cpma.security.trust-forwarded-for:false}")

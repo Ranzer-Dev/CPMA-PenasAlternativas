@@ -5,6 +5,7 @@ import br.gov.sp.cpma.domain.entity.Usuario;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.service.TokenService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -48,9 +49,10 @@ public class SecurityConfig {
     @Bean
     public FilterRegistrationBean<AdminAuthFilter> adminAuthFilterRegistration(
             TokenService tokenService,
-            @Autowired(required = false) PenaRepository penaRepository) {
+            @Autowired(required = false) PenaRepository penaRepository,
+            @Value("${cpma.painel.allowed-ips:localhost}") String ipsDoPainel) {
         FilterRegistrationBean<AdminAuthFilter> registration = new FilterRegistrationBean<>(
-                new AdminAuthFilter(tokenService, new PoliticaAcessoApenado(donoDaPena(penaRepository)))
+                new AdminAuthFilter(tokenService, new PoliticaAcessoApenado(donoDaPena(penaRepository)), new IpWhitelist(ipsDoPainel))
         );
         registration.addUrlPatterns(
                 "/usuarios",
@@ -79,6 +81,16 @@ public class SecurityConfig {
                 "/api/v1/totem/reconhecer"
         );
         registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 60);
+        return registration;
+    }
+
+    @Bean
+    public FilterRegistrationBean<PainelNaRedeFilter> painelNaRedeFilterRegistration(
+            @Value("${cpma.painel.allowed-ips:localhost}") String ipsDoPainel) {
+        FilterRegistrationBean<PainelNaRedeFilter> registration =
+                new FilterRegistrationBean<>(new PainelNaRedeFilter(new IpWhitelist(ipsDoPainel)));
+        registration.addUrlPatterns("/auth/*", "/api/v1/auth/*");
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 55);
         return registration;
     }
 

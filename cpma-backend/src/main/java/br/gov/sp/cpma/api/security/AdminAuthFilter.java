@@ -14,10 +14,12 @@ public class AdminAuthFilter extends OncePerRequestFilter {
 
     private final TokenService tokenService;
     private final PoliticaAcessoApenado politicaApenado;
+    private final IpWhitelist redeDoPainel;
 
-    public AdminAuthFilter(TokenService tokenService, PoliticaAcessoApenado politicaApenado) {
+    public AdminAuthFilter(TokenService tokenService, PoliticaAcessoApenado politicaApenado, IpWhitelist redeDoPainel) {
         this.tokenService = tokenService;
         this.politicaApenado = politicaApenado;
+        this.redeDoPainel = redeDoPainel;
     }
 
     @Override
@@ -46,6 +48,10 @@ public class AdminAuthFilter extends OncePerRequestFilter {
 
         String type = claims.get("type", String.class);
         if ("ADMIN".equals(type)) {
+            if (!redeDoPainel.permite(request.getRemoteAddr())) {
+                PainelNaRedeFilter.recusar(response);
+                return;
+            }
             request.setAttribute(AdminAutenticado.ATRIBUTO,
                     new AdminAutenticado(Long.valueOf(claims.getSubject()), claims.get("nome", String.class)));
         }

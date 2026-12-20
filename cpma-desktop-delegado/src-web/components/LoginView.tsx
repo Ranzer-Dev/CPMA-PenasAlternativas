@@ -1,17 +1,19 @@
 import React, { useState } from 'react';
 import { Administrador } from '../types';
-import { api, salvarSessaoAdmin } from '../services/api';
+import { api, ApiError, salvarSessaoAdmin } from '../services/api';
 import { formatarCPF, limparCPF } from '../utils/formatters';
 import { Eye, EyeOff, Lock, User, LogIn, AlertCircle } from 'lucide-react';
 
 interface LoginViewProps {
   onLoginSuccess: (admin: Administrador) => void;
   onNavigateRedefinir: () => void;
+  onTrocarSenha: (cpf?: string, aviso?: string) => void;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLoginSuccess,
   onNavigateRedefinir,
+  onTrocarSenha,
 }) => {
   const [cpf, setCpf] = useState('');
   const [senha, setSenha] = useState('');
@@ -61,6 +63,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
       salvarSessaoAdmin(admin);
       onLoginSuccess(admin);
     } catch (err: any) {
+      if (err instanceof ApiError && err.code === 'SENHA_PADRAO') {
+        onTrocarSenha(cpf, err.message);
+        return;
+      }
       setErro(err?.message || 'Não foi possível realizar o login. Verifique o CPF, a senha e a conexão com o servidor.');
     } finally {
       setCarregando(false);
@@ -180,7 +186,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-end text-sm">
+            <div className="flex items-center justify-between text-sm">
+              <button
+                type="button"
+                onClick={() => onTrocarSenha(cpf)}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+              >
+                Trocar senha
+              </button>
               <button
                 type="button"
                 onClick={onNavigateRedefinir}

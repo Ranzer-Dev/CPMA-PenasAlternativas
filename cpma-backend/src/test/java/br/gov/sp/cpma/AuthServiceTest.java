@@ -2,7 +2,9 @@ package br.gov.sp.cpma;
 
 import br.gov.sp.cpma.api.dto.LoginRequest;
 import br.gov.sp.cpma.api.dto.LoginResponse;
+import br.gov.sp.cpma.api.dto.PrimeiroAcessoRequest;
 import br.gov.sp.cpma.api.dto.RedefinirSenhaRequest;
+import br.gov.sp.cpma.api.dto.TrocarSenhaRequest;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.entity.Administrador;
 import br.gov.sp.cpma.domain.repository.AdministradorRepository;
@@ -51,7 +53,7 @@ public class AuthServiceTest {
         admin.setIdAdmin(1L);
         admin.setNome("Admin");
         admin.setCpf("52998224725");
-        admin.setSenha(PasswordHasher.hash("admin123"));
+        admin.setSenha(PasswordHasher.hash("senha-boa"));
         admin.setNivelPermissao(2);
         admin.setRespostaSecreta(" Azul ");
         lenient().when(adminRepository.findByCpf(anyString())).thenReturn(Optional.empty());
@@ -65,7 +67,7 @@ public class AuthServiceTest {
         when(adminRepository.findByCpf("52998224725")).thenReturn(Optional.of(admin));
         when(tokenService.gerarTokenAdmin(1L, "52998224725", "Admin", 2)).thenReturn("jwt");
 
-        LoginResponse res = authService.login(login("529.982.247-25", "admin123"));
+        LoginResponse res = authService.login(login("529.982.247-25", "senha-boa"));
 
         assertEquals("jwt", res.token());
         assertEquals(1L, res.adminId());
@@ -81,7 +83,7 @@ public class AuthServiceTest {
         when(adminRepository.findByCpf("529.982.247-25")).thenReturn(Optional.of(admin));
         when(tokenService.gerarTokenAdmin(anyLong(), anyString(), anyString(), anyInt())).thenReturn("jwt");
 
-        assertEquals("jwt", authService.login(login("529.982.247-25", "admin123")).token());
+        assertEquals("jwt", authService.login(login("529.982.247-25", "senha-boa")).token());
     }
 
     @Test
@@ -91,7 +93,7 @@ public class AuthServiceTest {
         when(adminRepository.findByCpf("52998224725")).thenReturn(Optional.of(admin));
         when(tokenService.gerarTokenAdmin(1L, "52998224725", "Admin", 1)).thenReturn("jwt");
 
-        LoginResponse res = authService.login(login("52998224725", "admin123"));
+        LoginResponse res = authService.login(login("52998224725", "senha-boa"));
 
         assertNull(res.nivelPermissao());
         assertEquals("jwt", res.token());
@@ -101,7 +103,7 @@ public class AuthServiceTest {
     @DisplayName("login: CPF inexistente e senha errada dao o mesmo erro INVALID_CREDENTIALS (401)")
     void loginRecusaComMesmoErro() {
         DomainException cpfInexistente = assertThrows(DomainException.class,
-                () -> authService.login(login("11144477735", "admin123")));
+                () -> authService.login(login("11144477735", "senha-boa")));
 
         when(adminRepository.findByCpf("52998224725")).thenReturn(Optional.of(admin));
         DomainException senhaErrada = assertThrows(DomainException.class,
@@ -113,6 +115,80 @@ public class AuthServiceTest {
             assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
         }
         verify(tokenService, never()).gerarTokenAdmin(anyLong(), anyString(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("login: a senha publicada no repositorio nao da token, so manda trocar")
+    void loginComSenhaPublica() {
+        admin.setSenha(PasswordHasher.hash("admin123"));
+        when(adminRepository.findByCpf("52998224725")).thenReturn(Optional.of(admin));
+
+        DomainException ex = assertThrows(DomainException.class, () -> authService.login(login("52998224725", "admin123")));
+
+        assertEquals("SENHA_PADRAO", ex.getCode());
+        org.mockito.Mockito.verifyNoInteractions(tokenService);
+    }
+
+    @Test
+    @DisplayName("cinco erros seguidos bloqueiam o CPF, mesmo com a senha certa depois; outro CPF segue livre")
+    void limiteDeTentativas() {
+        when(adminRepository.findByCpf("52998224725")).thenReturn(Optional.of(admin));
+        for (int i = 0; i < 3; i++) {
+            assertEquals("INVALID_CREDENTIALS", assertThrows(DomainException.class, () -> authService.login(login("52998224725", "errada"))).getCode());
+        }
+        for (int i = 0; i < 2; i++) {
+            assertEquals("INVALID_SECRET_ANSWER", assertThrows(DomainException.class, () -> authService.redefinirSenha(redefinir("529.982.247-25", "errada", "nova-senha"))).getCode());
+        }
+
+        DomainException ex = assertThrows(DomainException.class, () -> authService.login(login("52998224725", "senha-boa")));
+        assertEquals(HttpStatus.TOO_MANY_REQUESTS, ex.getStatus());
+        assertEquals("INVALID_CREDENTIALS", assertThrows(DomainException.class, () -> authService.login(login("11144477735", "x"))).getCode());
+    }
+
+    // ---------- primeiro acesso e troca ----------
+
+    @Test
+    @DisplayName("primeiro acesso: sem nenhum administrador, cria a conta e ja entra")
+    void primeiroAcesso() {
+        when(adminRepository.count()).thenReturn(0L);
+        when(adminRepository.save(any())).thenAnswer(i -> i.getArgument(0));
+        lenient().when(tokenService.gerarTokenAdmin(any(), anyString(), anyString(), anyInt())).thenReturn("jwt");
+
+        LoginResponse res = authService.primeiroAcesso(new PrimeiroAcessoRequest("Delegada", "529.982.247-25", "minha-senha", "rua"));
+
+        assertEquals("jwt", res.token());
+        assertEquals("52998224725", res.cpf());
+    }
+
+    @Test
+    @DisplayName("primeiro acesso: com administrador cadastrado responde ADMIN_JA_EXISTE e nao grava")
+    void primeiroAcessoSoUmaVez() {
+        when(adminRepository.count()).thenReturn(1L);
+
+        DomainException ex = assertThrows(DomainException.class,
+                () -> authService.primeiroAcesso(new PrimeiroAcessoRequest("X", "52998224725", "minha-senha", "rua")));
+
+        assertEquals("ADMIN_JA_EXISTE", ex.getCode());
+        verify(adminRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("trocar senha: exige a atual; a nova nao pode ser curta nem a publica; resposta em branco mantem a atual")
+    void trocarSenha() {
+        when(adminRepository.findByCpf("52998224725")).thenReturn(Optional.of(admin));
+        assertEquals("INVALID_CREDENTIALS", assertThrows(DomainException.class,
+                () -> authService.trocarSenha(new TrocarSenhaRequest("52998224725", "errada", "nova-senha", null))).getCode());
+        for (String fraca : new String[]{"12345", "admin123"}) {
+            assertEquals("SENHA_FRACA", assertThrows(DomainException.class,
+                    () -> authService.trocarSenha(new TrocarSenhaRequest("52998224725", "senha-boa", fraca, null))).getCode());
+        }
+        verify(adminRepository, never()).save(any());
+
+        authService.trocarSenha(new TrocarSenhaRequest("52998224725", "senha-boa", "nova-senha", " "));
+        assertEquals(PasswordHasher.hash("nova-senha"), admin.getSenha());
+        assertEquals(" Azul ", admin.getRespostaSecreta());
+        authService.trocarSenha(new TrocarSenhaRequest("52998224725", "nova-senha", "outra-senha", "gato"));
+        assertEquals("gato", admin.getRespostaSecreta());
     }
 
     // ---------- redefinirSenha ----------

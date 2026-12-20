@@ -41,7 +41,7 @@ Vitest fixa `TZ=America/Sao_Paulo` em `vitest.config.ts` e resolve `@contracts` 
 
 ## Testes pulados sem banco
 
-`@TesteComBanco` marca a classe que precisa de banco. Sem `CPMA_TEST_DB_URL` ela e pulada; com a variavel errada ou o banco fora do ar, ela falha. Usuario e senha: `CPMA_TEST_DB_USER` e `CPMA_TEST_DB_PASS` (padrao do Postgres descartavel). Hoje sao: `PostgresIntegrationTest`, `E2EWorkflowIntegrationTest`, `TotemConcurrencyTest`, `PenaIdempotenciaTest`, `ExclusaoDeRegistroTest` e `MigracaoDatasTest`. Suite verde com esses pulados nao prova nada sobre banco, migracao ou concorrencia: confira a contagem de pulados na saida do Maven. Os demais testes (`@WebMvcTest`, unitarios) nao usam banco.
+`@TesteComBanco` marca a classe que precisa de banco. Sem `CPMA_TEST_DB_URL` ela e pulada; com a variavel errada ou o banco fora do ar, ela falha. Usuario e senha: `CPMA_TEST_DB_USER` e `CPMA_TEST_DB_PASS` (padrao do Postgres descartavel). Hoje sao: `PostgresIntegrationTest`, `E2EWorkflowIntegrationTest`, `TotemConcurrencyTest`, `PenaIdempotenciaTest`, `ExclusaoDeRegistroTest`, `AcessoDoPainelTest` e `MigracaoDatasTest`. Suite verde com esses pulados nao prova nada sobre banco, migracao ou concorrencia: confira a contagem de pulados na saida do Maven. Os demais testes (`@WebMvcTest`, unitarios) nao usam banco.
 
 ## O que os testes importantes provam
 
@@ -52,6 +52,7 @@ Vitest fixa `TZ=America/Sao_Paulo` em `vitest.config.ts` e resolve `@contracts` 
 | `ReconhecimentoFacialSecurityTest` | `/totem/reconhecer` recusa sem token (401) e com token de apenado (403) |
 | `TotemServiceTest`, `TotemConcurrencyTest` | etapas 1 e 2; codigo de uso unico sob concorrencia |
 | `RegistroTrabalhoServiceTest`, `JornadaTest` | minutos exatos, dia futuro ou anterior a pena, sobreposicao |
+| `AcessoDoPainelTest` | login so da propria maquina; conta antiga precisa trocar a senha |
 | `ExclusaoDeRegistroTest` | apagar registro tira as horas do total, deixa um evento e aguenta dois pedidos simultaneos |
 | `PenaServiceTest`, `PenaIdempotenciaTest` | edicao com nulo mantendo; mesma chave cria uma pena so |
 | `CalculadoraExecucaoPenalTest`, `CodigoPenaCalculatorTest` | limites da LEP, termino estimado, codigo `1a`, `1z`, `2a` |

@@ -49,7 +49,7 @@ flowchart TB
 
 ### Nível 2: Contêineres
 
-O sistema roda em rede local. O **PC do Delegado** hospeda o banco, a API e o serviço biométrico; cada **Terminal Totem** acessa a API pela LAN (porta `8080`) e executa uma instância local do serviço facial apenas para controlar a câmera. O PostgreSQL (`5432`) e o serviço facial (`8001`) escutam só em `127.0.0.1`.
+Tudo roda em **um único PC**: banco, API, serviço biométrico, painel e totem. O PostgreSQL (`5432`), a API (`8080`) e o serviço facial (`8001`) escutam só em `127.0.0.1`, sem porta aberta na rede. Para separar o totem em outra máquina, veja `docs/ia/seguranca.md`.
 
 ```mermaid
 flowchart TB
@@ -58,12 +58,12 @@ flowchart TB
 
     subgraph PCDelegado["PC do Delegado (servidor)"]
         Painel["cpma-desktop-delegado<br><b>Electron 34 + React 18 + TypeScript</b><br><i>Painel administrativo</i>"]
-        API["cpma-backend<br><b>Java 17 + Spring Boot 3.3</b><br><i>API REST em 0.0.0.0:8080/api/v1</i>"]
+        API["cpma-backend<br><b>Java 17 + Spring Boot 3.3</b><br><i>API REST em 127.0.0.1:8080/api/v1</i>"]
         Facial["cpma-facial-service<br><b>Python + FastAPI</b><br><i>Comparação facial em 127.0.0.1:8001<br>(OpenCV, YuNet, FaceNet ONNX)</i>"]
         DB[("PostgreSQL 16<br><b>Docker: cpma-postgres</b><br><i>127.0.0.1:5432, banco cpma</i>")]
     end
 
-    subgraph Totem["Terminal Totem (LAN)"]
+    subgraph Totem["Terminal Totem"]
         Kiosk["cpma-desktop-totem<br><b>Electron 34 + React 18 (modo kiosk)</b><br><i>Autoatendimento do apenado</i>"]
         Sidecar["cpma-facial-service (sidecar)<br><b>Python + FastAPI</b><br><i>Stream e captura da câmera em 127.0.0.1:8001</i>"]
     end
@@ -72,7 +72,7 @@ flowchart TB
     Apenado --> Kiosk
 
     Painel -->|"HTTP/JSON + Bearer JWT"| API
-    Kiosk -->|"HTTP/JSON pela LAN<br>X-Totem-Terminal-Key + JWT"| API
+    Kiosk -->|"HTTP/JSON local<br>X-Totem-Terminal-Key + JWT"| API
     Kiosk -->|"Inicia o processo e lê<br>/camera/stream e /camera/capture"| Sidecar
     API -->|"POST /compare"| Facial
     API -->|"JDBC (Spring Data JPA / Hibernate)"| DB
@@ -380,6 +380,8 @@ Ou via npm:
 ```bash
 npm run start:admin
 ```
+
+Na primeira vez, o painel pede para criar a conta do administrador.
 
 ### 3. Iniciar o Terminal Totem (Autoatendimento do Apenado)
 

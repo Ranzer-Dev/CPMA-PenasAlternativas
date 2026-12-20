@@ -21,6 +21,13 @@ Cada entrada diz o que vale hoje, por que, e o que nao refazer. Decisao nova ent
 - **Prova:** teste ou arquivo
 ```
 
+## 2026-12-20: um PC so, sem conta de fabrica
+- **Contexto:** o servidor escutava na rede inteira e criava um administrador com senha e resposta secreta publicadas no codigo.
+- **Escolha:** painel, servidor e totem rodam no mesmo PC, entao a API escuta so em `127.0.0.1`. O primeiro administrador e criado na tela de primeiro acesso.
+- **Descartado:** CPF e senha iniciais em variavel de ambiente, porque ficariam gravados em texto no PC.
+- **Quem decidiu:** a pessoa responsavel (um PC so); a forma do primeiro acesso foi escolha tecnica.
+- **Prova:** `AcessoDoPainelTest`. Detalhes em [seguranca](seguranca.md).
+
 ## 2026-12-20: registro de trabalho errado se apaga, nao se edita
 - **Contexto:** nao havia como corrigir uma jornada lancada errada; a saida era excluir a pena inteira, com as horas certas.
 - **Escolha:** excluir a linha e lancar de novo. Quem apagou e o que havia no registro ficam em `evento_administrativo`, sem vinculo com as outras tabelas.

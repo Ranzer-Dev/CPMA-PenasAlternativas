@@ -27,10 +27,14 @@ Legenda de acesso: ANON sem credencial; ADMIN token `ADMIN`; APENADO token de se
 
 ## Rotas
 
+PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA_DA_REDE`, que vale tambem para token `ADMIN`). As rotas `/auth/*` com senha ou resposta respondem 429 `TOO_MANY_ATTEMPTS` depois de 5 erros no mesmo CPF em 5 minutos.
+
 | Metodo e caminho | Acesso | Corpo e resposta |
 |---|---|---|
-| POST `/auth/login` | ANON | `LoginRequest` -> `LoginResponse` com token; 401 `INVALID_CREDENTIALS` |
-| POST `/auth/redefinir-senha` | ANON | `RedefinirSenhaRequest`; 404 `ADMIN_NOT_FOUND`, 401 `INVALID_SECRET_ANSWER` |
+| POST `/auth/login` | PAINEL | `LoginRequest` -> `LoginResponse` com token; 401 `INVALID_CREDENTIALS`; 403 `SENHA_PADRAO` (a conta ainda usa a senha publicada: so `/auth/trocar-senha` resolve) |
+| GET e POST `/auth/primeiro-acesso` | PAINEL | GET `{pendente}`; POST `PrimeiroAcessoRequest` -> 201 `LoginResponse`; 409 `ADMIN_JA_EXISTE` se ja houver administrador |
+| POST `/auth/trocar-senha` | PAINEL | `TrocarSenhaRequest` (com a senha atual); 401 `INVALID_CREDENTIALS`; 422 `SENHA_FRACA` |
+| POST `/auth/redefinir-senha` | PAINEL | `RedefinirSenhaRequest`; 404 `ADMIN_NOT_FOUND`, 401 `INVALID_SECRET_ANSWER` |
 | POST `/usuarios` | ADMIN | `CadastroUsuarioRequest` -> 201 `UsuarioResponse`; 409 `CPF_ALREADY_EXISTS`, `CODIGO_ALREADY_EXISTS`; 404 `ADMIN_NOT_FOUND` |
 | GET `/usuarios` | ADMIN | lista de `UsuarioResponse` (com `foto`) |
 | GET `/usuarios/{id}` | ADMIN; APENADO se for o proprio id | `UsuarioResponse`; 404 `USER_NOT_FOUND` |

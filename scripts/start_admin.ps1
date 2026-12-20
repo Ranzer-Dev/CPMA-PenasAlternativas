@@ -6,29 +6,8 @@ Write-Host "==========================================================" -Foregro
 
 $root = Split-Path -Parent $PSScriptRoot
 
-$lanIp = (Get-NetIPAddress -AddressFamily IPv4 | Where-Object { 
-    $_.IPAddress -like "192.168.*" -or $_.IPAddress -like "10.*" -or $_.IPAddress -like "172.*" -or $_.IPAddress -like "169.254.*"
-} | Select-Object -First 1).IPAddress
-
-if (-not $lanIp) {
-    $lanIp = "127.0.0.1"
-}
-
-Set-Content -Path (Join-Path $root "cpma-server-ip.txt") -Value $lanIp -Force
-
-# Tenta garantir regra de Firewall no Windows apenas para a porta 8080 (API REST) na rede local (Cabo),
-# mantendo a porta do banco (5432) e facial (8001) estritamente fechadas para a rede externa.
-try {
-    $ruleExists = Get-NetFirewallRule -DisplayName "CPMA Backend API (LAN 8080)" -ErrorAction SilentlyContinue
-    if (-not $ruleExists) {
-        New-NetFirewallRule -DisplayName "CPMA Backend API (LAN 8080)" `
-            -Direction Inbound -Protocol TCP -LocalPort 8080 `
-            -Action Allow -Profile Private,Domain -ErrorAction SilentlyContinue | Out-Null
-        Write-Host "[Firewall] Porta 8080 liberada para o cabo de rede (Banco 5432 permanece blindado em 127.0.0.1)." -ForegroundColor Green
-    }
-} catch {
-    # Caso não esteja rodando como Administrador, segue normalmente
-}
+# Painel, servidor e totem no mesmo PC: a API escuta so em 127.0.0.1 e nao abre porta na rede.
+Set-Content -Path (Join-Path $root "cpma-server-ip.txt") -Value "127.0.0.1" -Force
 
 Write-Host "[1/4] Verificando Banco de Dados PostgreSQL Local (127.0.0.1:5432)..." -ForegroundColor Yellow
 $pgCheck = Test-NetConnection -ComputerName "127.0.0.1" -Port 5432 -InformationLevel Quiet -WarningAction SilentlyContinue
@@ -46,7 +25,7 @@ if (Test-Path $facialBat) {
     Start-Process "cmd.exe" -ArgumentList "/c `"$facialBat`"" -WindowStyle Minimized
 }
 
-Write-Host "[3/4] Iniciando Backend REST API (Spring Boot: 0.0.0.0:8080)..." -ForegroundColor Yellow
+Write-Host "[3/4] Iniciando Backend REST API (Spring Boot: 127.0.0.1:8080)..." -ForegroundColor Yellow
 $backendBat = Join-Path $root "run_backend.bat"
 if (Test-Path $backendBat) {
     Start-Process "cmd.exe" -ArgumentList "/c `"$backendBat`"" -WindowStyle Minimized
@@ -69,12 +48,8 @@ while (-not $apiReady -and $tentativas -lt 35) {
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Green
 Write-Host "   SERVIDOR CPMA PRONTO E EM OPERACAO!                    " -ForegroundColor Green
-Write-Host "   IP DO PC DO DELEGADO (CABO LAN): $lanIp                " -ForegroundColor Green
-Write-Host "   PORTA DA API PARA O TOTEM      : 8080                  " -ForegroundColor Green
-Write-Host "   BANCO DE DADOS                 : Blindado (127.0.0.1)  " -ForegroundColor Green
-Write-Host "                                                          " -ForegroundColor Green
-Write-Host "   NO COMPUTADOR DO TOTEM (Maquina B via cabo de rede):   " -ForegroundColor White
-Write-Host "   Execute: .\start_totem.bat (ou informe o IP $lanIp)    " -ForegroundColor White
+Write-Host "   API E BANCO DE DADOS: so neste PC (127.0.0.1)          " -ForegroundColor Green
+Write-Host "   TOTEM: execute .\start_totem.bat neste mesmo PC        " -ForegroundColor White
 Write-Host "==========================================================" -ForegroundColor Green
 Write-Host ""
 

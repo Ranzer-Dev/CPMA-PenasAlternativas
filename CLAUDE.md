@@ -1,6 +1,6 @@
 # CPMA - Penas Alternativas
 
-O CPMA gerencia penas alternativas: o delegado cadastra apenados, instituicoes, penas e frequencia em um painel desktop. O apenado consulta o proprio prontuario em um totem, depois de digitar um codigo de 6 digitos e passar por reconhecimento facial. Tudo roda em rede local, com um backend REST, um servico biometrico e o PostgreSQL. Termos do dominio: `docs/glossario.md` (se divergir de `docs/ia/`, vale `docs/ia/`, conferido no codigo).
+O CPMA gerencia penas alternativas: o delegado cadastra apenados, instituicoes, penas e frequencia em um painel desktop. O apenado consulta o proprio prontuario em um totem, depois de digitar um codigo de 6 digitos e passar por reconhecimento facial. Tudo roda em um PC so, sem porta aberta na rede, com um backend REST, um servico biometrico e o PostgreSQL. Termos do dominio: `docs/glossario.md` (se divergir de `docs/ia/`, vale `docs/ia/`, conferido no codigo).
 
 ## Modulos
 
@@ -18,7 +18,7 @@ O banco oficial sobe pelo `docker-compose.yml` (container `cpma-postgres`, porta
 
 - Nao suba o backend apontando para a porta 5432 para experimentar. O padrao de `CPMA_DB_URL` e esse banco, que pode ser o real, e subir aplica as migracoes do Flyway nele. Os testes usam so `CPMA_TEST_DB_URL`, um Postgres descartavel em outra porta (comando em [testes](docs/ia/testes.md)), e recusam a 5432.
 - Nao abra `db.properties`, `.env` nem arquivos de credenciais, e nao copie senhas, chaves ou tokens do `application.properties` para codigo, teste ou documento. Cite so o nome da propriedade.
-- Nao edite uma migracao ja aplicada (`V1` a `V4` em `cpma-backend/src/main/resources/db/migration/`). Mudanca de esquema e uma `V5__*.sql` nova ([banco-e-migracoes](docs/ia/banco-e-migracoes.md)).
+- Nao edite uma migracao ja aplicada (`V1` a `V5` em `cpma-backend/src/main/resources/db/migration/`). Mudanca de esquema e uma `V6__*.sql` nova ([banco-e-migracoes](docs/ia/banco-e-migracoes.md)).
 - Nao mude `contracts/*.json` sem rodar todos os testes que o leem (tabela em [testes](docs/ia/testes.md)).
 
 ## Comandos verificados

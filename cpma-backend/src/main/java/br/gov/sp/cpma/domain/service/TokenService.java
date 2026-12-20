@@ -26,7 +26,9 @@ public class TokenService {
             @Value("${cpma.security.jwt.secret}") String secret,
             @Value("${cpma.security.jwt.expiration-hours:24}") long expirationHours) {
         byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
-        if (secretBytes.length < 32) {
+        if (secret.isBlank()) {
+            this.key = Jwts.SIG.HS256.key().build();
+        } else if (secretBytes.length < 32) {
             byte[] padded = new byte[32];
             System.arraycopy(secretBytes, 0, padded, 0, Math.min(secretBytes.length, 32));
             this.key = Keys.hmacShaKeyFor(padded);
