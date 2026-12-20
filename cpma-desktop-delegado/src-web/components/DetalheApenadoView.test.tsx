@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DetalheApenadoView } from './DetalheApenadoView';
 
@@ -63,9 +63,9 @@ describe('excluir um registro de trabalho', () => {
   it('apaga o registro escolhido e o total de horas cai', async () => {
     vi.stubGlobal('confirm', () => true);
     abrir();
-    await screen.findByText(/14h cumpridas de 100h/);
+    await screen.findByText(/^14h cumpridas de 100h/);
     fireEvent.click(screen.getByLabelText('Excluir registro de 11/01/2026'));
-    await screen.findByText(/4h cumpridas de 100h/, { exact: true });
+    await screen.findByText(/^4h cumpridas de 100h/);
     expect(apagados).toEqual([30]);
     expect(screen.queryByLabelText('Excluir registro de 11/01/2026')).toBeNull();
     expect(screen.getByLabelText('Excluir registro de 12/01/2026')).toBeTruthy();
@@ -79,4 +79,58 @@ describe('excluir um registro de trabalho', () => {
     await screen.findByText('Falha no servidor');
     expect(screen.getByLabelText('Excluir registro de 11/01/2026')).toBeTruthy();
   });
+});
+
+describe('apenado com duas penas', () => {
+  const seletor = () => screen.getByLabelText<HTMLSelectElement>(/tem 2 penas/);
+  beforeEach(() => {
+    penas = [pena(8, '2026-02-01', 50), pena(7, '2026-01-10', 100)];
+  });
+
+  it('abre na mais recente e mostra as horas e os registros da que o delegado escolher', async () => {
+    abrir();
+    await screen.findByText(/^0h cumpridas de 50h/);
+    expect(seletor().value).toBe('8');
+
+    fireEvent.change(seletor(), { target: { value: '7' } });
+    await screen.findByText(/^14h cumpridas de 100h/);
+    expect(screen.getByText('2 registros')).toBeTruthy();
+
+    fireEvent.click(screen.getByText('Lançar Ponto'));
+    expect(onNovoPonto).toHaveBeenCalledWith(10, 7);
+  });
+
+  it('enquanto carrega ou se falhar, mostra "—" e nao as horas da outra pena nem zero', async () => {
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) =>
+      String(url).endsWith('/registros-trabalho/pena/7/resumo') ? json(500, { message: 'Resumo indisponivel' }) : original(url, init));
+    abrir();
+    await screen.findByText(/^0h cumpridas de 50h/);
+    fireEvent.change(seletor(), { target: { value: '7' } });
+    expect(screen.getByText(/cumpridas de 100h/).textContent).toMatch(/^—/);
+    await screen.findByText('Resumo indisponivel');
+    expect(screen.getByText(/cumpridas de 100h/).textContent).toMatch(/^—/);
+    expect(screen.getByText('Registros ainda não carregados.')).toBeTruthy();
+  });
+
+  it('resposta atrasada da pena anterior nao troca os numeros da atual', async () => {
+    let responder!: () => void;
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (String(url).endsWith('/pena/8/resumo')) await new Promise<void>((ok) => { responder = ok; });
+      return original(url, init);
+    });
+    abrir();
+    fireEvent.change(await screen.findByLabelText(/tem 2 penas/), { target: { value: '7' } });
+    await screen.findByText(/^14h cumpridas de 100h/);
+    responder();
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.getByText(/^14h cumpridas de 100h/)).toBeTruthy();
+  });
+});
+
+it('com uma pena so nao ha seletor', async () => {
+  abrir();
+  await screen.findByText(/^14h cumpridas de 100h/);
+  expect(screen.queryByLabelText(/penas/)).toBeNull();
 });

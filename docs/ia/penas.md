@@ -43,11 +43,10 @@ Painel (`CadastroPenaView`):
 4. Salvar: `POST /penas` com a chave, ou `PUT /penas/{id}` ao editar. O POST nao e repetido sozinho.
 5. Em `PENA_JA_CADASTRADA` a tela recarrega a lista e mostra a mensagem.
 
-Qual pena cada tela mostra: `GET /penas/usuario/{id}` vem ordenado por `dataInicio` decrescente, e o primeiro item e "a pena" em:
-- `DetalheApenadoView.tsx` (progresso, registros, resumo);
-- `carregarProntuarioApenado` em `cpma-desktop-totem/src-web/services/totemApi.ts` (`penaPrincipal`);
-Na folha de ponto (`CadastroRegistroDeTrabalhoView.tsx`), a pena unica vem escolhida; com mais de uma, o delegado escolhe, ou vale a que estava aberta na ficha. A instituicao acompanha a pena.
-Com datas de inicio iguais a ordem entre elas nao e definida.
+Qual pena cada tela mostra: `GET /penas/usuario/{id}` vem por `dataInicio` decrescente e, no empate, pela cadastrada por ultimo. Com mais de uma pena, nenhuma tela decide sozinha sem deixar as outras a vista:
+- Ficha (`DetalheApenadoView.tsx`): abre na mais recente e mostra um seletor. Resumo e registros sao os da pena escolhida; enquanto carregam ou se falharem aparece "—", nunca zero.
+- Totem (`EtapaProntuario.tsx`): um botao por pena. `carregarProntuarioApenado` ja traz resumo e registros de todas (`PenaDoProntuario`).
+- Folha de ponto (`CadastroRegistroDeTrabalhoView.tsx`): a pena unica vem escolhida; com mais de uma, o delegado escolhe, ou vale a que estava aberta na ficha. A instituicao acompanha a pena.
 
 ## Armadilhas
 
@@ -67,4 +66,4 @@ Com datas de inicio iguais a ordem entre elas nao e definida.
 - Rotas e JSON: `cpma-backend/src/test/java/br/gov/sp/cpma/PenaControllerTest.java`.
 - Termino, meses, dias: `cpma-backend/src/test/java/br/gov/sp/cpma/CalculadoraExecucaoPenalTest.java`; codigos: `cpma-backend/src/test/java/br/gov/sp/cpma/CodigoPenaCalculatorTest.java`.
 - Tela (chave reenviada, termino do servidor, estimativa atrasada): `cpma-desktop-delegado/src-web/components/CadastroPenaView.test.tsx`; montagem do pedido: `cpma-desktop-delegado/src-web/cadastros/formularios.test.ts`. Rode `npx vitest run` em `cpma-desktop-delegado`.
-- Qual pena o prontuario usa: `cpma-desktop-totem/src-web/services/totemApi.test.ts`. A escolha da pena em `DetalheApenadoView` e na folha de ponto: sem teste.
+- Mais de uma pena: `DetalheApenadoView.test.tsx` e `CadastroRegistroDeTrabalhoView.test.tsx` (painel), `TotemKioskView.test.tsx` e `cpma-desktop-totem/src-web/services/totemApi.test.ts` (totem).

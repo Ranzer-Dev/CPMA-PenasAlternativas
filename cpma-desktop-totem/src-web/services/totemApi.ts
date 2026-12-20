@@ -5,6 +5,7 @@ import {
   ValidarAcessoResponse,
   UsuarioResponse,
   PenaResponse,
+  PenaDoProntuario,
   RegistroTrabalhoResponse,
   ResumoCumprimentoResponse,
   ProntuarioApenado,
@@ -235,41 +236,33 @@ export const totemApi = {
       ),
     ]);
 
-    // O backend ja devolve as penas da mais recente para a mais antiga (data de inicio).
-    const penasOrdenadas = penas || [];
-    const penaPrincipal = penasOrdenadas[0] || null;
-
-    let resumo: ResumoCumprimentoResponse | null = null;
-    let registros: RegistroTrabalhoResponse[] = [];
-
-    if (penaPrincipal) {
-      const [resumoResp, registrosResp] = await Promise.all([
+    // Carrega todas de uma vez: trocar de pena na tela nao depende da rede nem guarda o token.
+    const carregarHoras = async (pena: PenaResponse): Promise<PenaDoProntuario> => {
+      const [resumo, registros] = await Promise.all([
         totemFetch<ResumoCumprimentoResponse>(
-          `/penas/${penaPrincipal.idPena}/resumo`,
+          `/penas/${pena.idPena}/resumo`,
           { method: 'GET' },
           { bearerToken: tokenSessao },
         ).catch(() => null),
         totemFetch<RegistroTrabalhoResponse[]>(
-          `/registros-trabalho/pena/${penaPrincipal.idPena}`,
+          `/registros-trabalho/pena/${pena.idPena}`,
           { method: 'GET' },
           { bearerToken: tokenSessao },
         ).catch(() => []),
       ]);
-      resumo = resumoResp;
-      registros = (registrosResp || []).sort((a, b) =>
-        (b.dataTrabalho || '').localeCompare(a.dataTrabalho || ''),
-      );
-    }
+      return {
+        pena,
+        resumo,
+        registros: (registros || []).sort((a, b) => (b.dataTrabalho || '').localeCompare(a.dataTrabalho || '')),
+      };
+    };
 
     return {
       usuario: {
         ...usuario,
         foto: normalizarFotoBase64(usuario.foto),
       },
-      penas: penasOrdenadas,
-      penaPrincipal,
-      resumo,
-      registros,
+      penas: await Promise.all((penas || []).map(carregarHoras)),
     };
   },
 };

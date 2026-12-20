@@ -122,7 +122,7 @@ public class PenaService {
         if (!usuarioRepository.existsById(usuarioId)) {
             throw new DomainException("USUARIO_NOT_FOUND", "Apenado nao encontrado", HttpStatus.NOT_FOUND);
         }
-        return penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDesc(usuarioId)
+        return penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(usuarioId)
                 .stream()
                 .map(PenaResponse::new)
                 .toList();

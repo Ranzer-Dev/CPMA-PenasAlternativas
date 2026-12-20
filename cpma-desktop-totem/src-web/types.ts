@@ -99,12 +99,16 @@ export interface ResumoCumprimentoResponse {
   status: 'CONCLUIDA' | 'EM_CUMPRIMENTO';
 }
 
-export interface ProntuarioApenado {
-  usuario: UsuarioResponse;
-  penas: PenaResponse[];
-  penaPrincipal: PenaResponse | null;
+export interface PenaDoProntuario {
+  pena: PenaResponse;
   resumo: ResumoCumprimentoResponse | null;
   registros: RegistroTrabalhoResponse[];
+}
+
+export interface ProntuarioApenado {
+  usuario: UsuarioResponse;
+  /** Todas as penas, da mais recente para a mais antiga. */
+  penas: PenaDoProntuario[];
 }
 
 declare global {

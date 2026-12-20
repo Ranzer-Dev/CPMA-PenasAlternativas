@@ -11,7 +11,7 @@ import java.util.UUID;
 @Repository
 public interface PenaRepository extends JpaRepository<Pena, Long> {
 
-    List<Pena> findByUsuario_IdUsuarioOrderByDataInicioDesc(Long usuarioId);
+    List<Pena> findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(Long usuarioId);
 
     Optional<Pena> findByChaveIdempotencia(UUID chaveIdempotencia);
 

@@ -20,12 +20,25 @@ import {
   Trash2,
 } from 'lucide-react';
 
+interface HorasDaPena {
+  registros: RegistroDeTrabalho[];
+  resumo: ResumoCumprimentoResponse;
+}
+
+async function buscarHoras(idPena: number): Promise<HorasDaPena> {
+  const [registros, resumo] = await Promise.all([
+    api.get<RegistroDeTrabalho[]>(`/registros-trabalho/pena/${idPena}`),
+    api.get<ResumoCumprimentoResponse>(`/registros-trabalho/pena/${idPena}/resumo`),
+  ]);
+  return { registros: registros || [], resumo };
+}
+
 interface DetalheApenadoViewProps {
   usuario: Usuario;
   adminId: number;
   onVoltar: () => void;
   onEditarUsuario: (u: Usuario) => void;
-  onNovoPonto: (idUsuario: number) => void;
+  onNovoPonto: (idUsuario: number, idPena?: number) => void;
   onNovaPena: (idUsuario: number) => void;
 }
 
@@ -37,52 +50,56 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
   onNovoPonto,
   onNovaPena,
 }) => {
-  const [penaAtiva, setPenaAtiva] = useState<Pena | null>(null);
-  const [registros, setRegistros] = useState<RegistroDeTrabalho[]>([]);
-  const [resumo, setResumo] = useState<ResumoCumprimentoResponse>({
-    penaId: 0,
-    horasCumpridas: 0,
-    horasTotais: 0,
-    horasRestantes: 0,
-    minutosCumpridos: 0,
-    minutosRestantes: 0,
-    percentualConcluido: 0,
-  });
+  // null: ainda nao carregou, ou falhou. Nunca vira zero na tela.
+  const [penas, setPenas] = useState<Pena[] | null>(null);
+  const [penaId, setPenaId] = useState<number | undefined>();
+  const [horas, setHoras] = useState<HorasDaPena | null>(null);
+  const penaAtiva = penas?.find((p) => p.idPena === penaId) ?? null;
+  const registros = horas?.registros ?? [];
+  const resumo = horas?.resumo;
 
   const [codigoTotemGerado, setCodigoTotemGerado] = useState<CodigoAcessoResponse | null>(null);
   const [gerandoCodigo, setGerandoCodigo] = useState(false);
   const [excluindoId, setExcluindoId] = useState<number | null>(null);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
 
-  const carregarDadosPena = async () => {
-    setErroAcao(null);
-    try {
-      const dataPenas = await api.get<Pena[]>(`/penas/usuario/${usuario.idUsuario}`);
-      if (dataPenas && dataPenas.length > 0) {
-        const ultimaPena = dataPenas[0];
-        setPenaAtiva(ultimaPena);
-
-        const [dataReg, dataResumo] = await Promise.all([
-          api.get<RegistroDeTrabalho[]>(`/registros-trabalho/pena/${ultimaPena.idPena}`),
-          api.get<ResumoCumprimentoResponse>(`/registros-trabalho/pena/${ultimaPena.idPena}/resumo`),
-        ]);
-
-        setRegistros(dataReg || []);
-        if (dataResumo) {
-          setResumo(dataResumo);
-        }
-      } else {
-        setPenaAtiva(null);
-        setRegistros([]);
-      }
-    } catch (e: any) {
-      setErroAcao(e?.message || 'Erro ao carregar dados de execução penal do apenado.');
-    }
-  };
+  useEffect(() => {
+    let cancelado = false;
+    api
+      .get<Pena[]>(`/penas/usuario/${usuario.idUsuario}`)
+      .then((lista) => {
+        if (cancelado) return;
+        setPenas(lista || []);
+        setPenaId(lista?.[0]?.idPena); // a mais recente; as outras ficam no seletor
+      })
+      .catch((e: any) => {
+        if (!cancelado) setErroAcao(e?.message || 'Erro ao carregar as penas do apenado.');
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [usuario.idUsuario]);
 
   useEffect(() => {
-    carregarDadosPena();
-  }, [usuario.idUsuario]);
+    setHoras(null);
+    if (!penaId) return;
+    let cancelado = false;
+    buscarHoras(penaId)
+      .then((dados) => {
+        if (!cancelado) setHoras(dados);
+      })
+      .catch((e: any) => {
+        if (!cancelado) setErroAcao(e?.message || 'Erro ao carregar as horas desta pena.');
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [penaId]);
+
+  const handleEscolherPena = (id: number) => {
+    setErroAcao(null);
+    setPenaId(id);
+  };
 
   const handleGerarCodigoTotem = async () => {
     setGerandoCodigo(true);
@@ -113,7 +130,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
     setErroAcao(null);
     try {
       await api.delete(`/registros-trabalho/${r.idRegistro}`);
-      await carregarDadosPena();
+      setHoras(await buscarHoras(r.penaId));
     } catch (e: any) {
       setErroAcao(e?.message || 'Erro ao excluir o registro de trabalho.');
     } finally {
@@ -154,7 +171,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           </button>
 
           <button
-            onClick={() => onNovoPonto(usuario.idUsuario)}
+            onClick={() => onNovoPonto(usuario.idUsuario, penaId)}
             className="flex items-center space-x-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
           >
             <Clock className="w-3.5 h-3.5" />
@@ -292,6 +309,27 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
         </div>
       </div>
 
+      {penas && penas.length > 1 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 text-xs">
+          <label htmlFor="pena-exibida" className="font-bold text-amber-900">
+            Este apenado tem {penas.length} penas. Exibindo:
+          </label>
+          <select
+            id="pena-exibida"
+            value={penaId}
+            disabled={excluindoId !== null}
+            onChange={(e) => handleEscolherPena(Number(e.target.value))}
+            className="flex-1 px-3 py-2 border border-amber-300 rounded-lg bg-white font-semibold text-slate-800"
+          >
+            {penas.map((p) => (
+              <option key={p.idPena} value={p.idPena}>
+                Início {formatarData(p.dataInicio)} • {p.horasTotais}h • {p.tipoPena}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* Penalty Execution & Progress Summary */}
       {penaAtiva ? (
         <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-6">
@@ -321,16 +359,16 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           <div className="space-y-3">
             <div className="flex justify-between text-xs font-bold text-slate-700">
               <span>
-                Progresso da Pena: {Number(resumo.percentualConcluido || 0).toFixed(1)}%
+                Progresso da Pena: {resumo ? `${Number(resumo.percentualConcluido || 0).toFixed(1)}%` : '—'}
               </span>
               <span>
-                {formatarMinutos(resumo.minutosCumpridos)} cumpridas de {resumo.horasTotais || penaAtiva.horasTotais}h totais
+                {resumo ? formatarMinutos(resumo.minutosCumpridos) : '—'} cumpridas de {penaAtiva.horasTotais}h totais
               </span>
             </div>
             <div className="w-full h-4 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
               <div
                 className="h-full bg-linear-to-r from-blue-600 to-emerald-500 transition-all duration-500 rounded-full"
-                style={{ width: `${Math.min(100, resumo.percentualConcluido || 0)}%` }}
+                style={{ width: `${Math.min(100, resumo?.percentualConcluido || 0)}%` }}
               ></div>
             </div>
           </div>
@@ -339,16 +377,16 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
               <label className="text-2xs font-bold text-slate-500 uppercase">Horas Totais</label>
               <p className="text-2xl font-black text-slate-900 mt-1">
-                {resumo.horasTotais || penaAtiva.horasTotais}h
+                {penaAtiva.horasTotais}h
               </p>
             </div>
             <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-200 text-center">
               <label className="text-2xs font-bold text-emerald-700 uppercase">Cumpridas</label>
-              <p className="text-2xl font-black text-emerald-700 mt-1">{formatarMinutos(resumo.minutosCumpridos)}</p>
+              <p className="text-2xl font-black text-emerald-700 mt-1">{resumo ? formatarMinutos(resumo.minutosCumpridos) : '—'}</p>
             </div>
             <div className="bg-amber-50 p-4 rounded-xl border border-amber-200 text-center">
               <label className="text-2xs font-bold text-amber-700 uppercase">Restantes</label>
-              <p className="text-2xl font-black text-amber-700 mt-1">{formatarMinutos(resumo.minutosRestantes)}</p>
+              <p className="text-2xl font-black text-amber-700 mt-1">{resumo ? formatarMinutos(resumo.minutosRestantes) : '—'}</p>
             </div>
             <div className="bg-blue-50 p-4 rounded-xl border border-blue-200 text-center">
               <label className="text-2xs font-bold text-blue-700 uppercase">Carga Semanal</label>
@@ -367,7 +405,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
             </div>
           )}
         </div>
-      ) : (
+      ) : penas && (
         <div className="bg-white rounded-2xl p-8 border border-slate-200 text-center space-y-4">
           <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
           <div>
@@ -395,7 +433,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
             <p className="text-xs text-slate-500">Folha de presença e controle de horas realizadas</p>
           </div>
           <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg">
-            {registros.length} registros
+            {horas ? `${registros.length} registros` : '—'}
           </span>
         </div>
 
@@ -450,7 +488,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           </div>
         ) : (
           <p className="text-center py-8 text-xs text-slate-400">
-            Nenhum registro de trabalho lançado ainda.
+            {horas || penas?.length === 0 ? 'Nenhum registro de trabalho lançado ainda.' : 'Registros ainda não carregados.'}
           </p>
         )}
       </div>

@@ -34,7 +34,7 @@ Maquina de estados pura em `cpma-desktop-totem/src-web/fluxo/fluxoTotem.ts` (`fl
 
 1. `ETAPA_1_PIN`: so digitos, ate `TAMANHO_CODIGO` (6); Backspace apaga, Escape limpa. O sexto digito envia sozinho. Recusa limpa o codigo e mostra a mensagem do servidor.
 2. `ETAPA_2_BIOMETRIA`: a camera so liga nesta etapa (`useCamera`). Captura, `validarBiometriaEtapa2` (prazo 20 s), e com o token carrega o prontuario. Recusa mantem o codigo para nova tentativa. Resposta de sucesso sem token ou sem apenado e tratada como recusa (`sessaoDaBiometria`). Cancelar volta ao inicio.
-3. `ETAPA_3_PRONTUARIO`: carrega `/usuarios/{id}`, `/penas/usuario/{id}`, e da pena mais recente o resumo e os registros (ver [penas](penas.md) e [jornada-e-datas](jornada-e-datas.md)). Falha em resumo ou registros nao derruba a tela; falha no usuario, sim.
+3. `ETAPA_3_PRONTUARIO`: carrega `/usuarios/{id}`, `/penas/usuario/{id}`, e o resumo e os registros de cada pena (ver [penas](penas.md) e [jornada-e-datas](jornada-e-datas.md)). Falha em resumo ou registros nao derruba a tela; falha no usuario, sim.
 4. Tempos: `TEMPO_SESSAO_SEGUNDOS` 45; "mais tempo" soma `TEMPO_EXTRA_SEGUNDOS` 30 ate `TEMPO_MAXIMO_SEGUNDOS` 90; em zero volta ao estado inicial e apaga o prontuario. O relogio so corre na etapa 3. Os outros prazos de rede: 12 s por padrao, 3,5 s no teste de status.
 
 Configuracao do terminal (`TotemConfig`: `serverIp`, `serverPort`, `terminalId`, `terminalKey`):

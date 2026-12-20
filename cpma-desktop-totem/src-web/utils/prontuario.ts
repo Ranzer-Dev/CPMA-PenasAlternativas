@@ -1,4 +1,4 @@
-import { PenaResponse, ProntuarioApenado, RegistroTrabalhoResponse } from '../types';
+import { PenaDoProntuario, PenaResponse, RegistroTrabalhoResponse } from '../types';
 
 export interface HorasDaPena {
   /** Horas inteiras da pena. */
@@ -10,7 +10,7 @@ export interface HorasDaPena {
 }
 
 /** Numeros do cartao de acompanhamento: vem do resumo do backend; sem resumo, so o total da pena. */
-export function horasDaPena(p: Pick<ProntuarioApenado, 'resumo'>, pena: PenaResponse): HorasDaPena {
+export function horasDaPena(p: Pick<PenaDoProntuario, 'resumo'>, pena: PenaResponse): HorasDaPena {
   return p.resumo ? horasDoResumo(p.resumo, pena) : horasSemResumo(pena);
 }
 
@@ -20,7 +20,7 @@ function horasSemResumo(pena: PenaResponse): HorasDaPena {
   return { total, minutosCumpridos: 0, minutosRestantes: total * 60, percentual: 0, concluida: false };
 }
 
-function horasDoResumo(r: NonNullable<ProntuarioApenado['resumo']>, pena: PenaResponse): HorasDaPena {
+function horasDoResumo(r: NonNullable<PenaDoProntuario['resumo']>, pena: PenaResponse): HorasDaPena {
   const total = r.horasTotais ?? pena.horasTotais ?? 0;
   const minutosCumpridos = r.minutosCumpridos || 0;
   return {

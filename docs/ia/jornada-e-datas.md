@@ -52,7 +52,7 @@ Resumo (`GET /penas/{id}/resumo` e `GET /registros-trabalho/pena/{id}/resumo`, m
 
 Onde cada tela mostra:
 - Folha de ponto: `cpma-desktop-delegado/src-web/components/CadastroRegistroDeTrabalhoView.tsx` mostra previa em `formatarMinutos` (ex.: 500 -> `8h20`) e envia so os horarios. A previa nao e gravada.
-- Detalhe do apenado: `DetalheApenadoView.tsx` tem o botao que exclui um registro e mostra progresso, cumpridas e restantes a partir do resumo do servidor, na pena mais recente (ver [penas](penas.md)).
+- Detalhe do apenado: `DetalheApenadoView.tsx` tem o botao que exclui um registro e mostra progresso, cumpridas e restantes a partir do resumo do servidor, na pena escolhida (ver [penas](penas.md)).
 - Totem: `cpma-desktop-totem/src-web/utils/prontuario.ts` (`horasDaPena`, `formatarMinutos`, `fimDoDia`) usa o resumo do servidor; sem resumo mostra so o total da pena como restante.
 
 ## Armadilhas

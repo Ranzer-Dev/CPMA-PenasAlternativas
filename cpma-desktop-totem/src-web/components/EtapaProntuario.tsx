@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { CheckCircle2, Clock, Building2, Calendar, FileText, Printer, LogOut, Award } from 'lucide-react';
 import { ProntuarioApenado } from '../types';
 import { fimDoDia, formatarDataBr, formatarMinutos, horasDaPena, inicioDoDia, mascararCpf, nomeDaInstituicao } from '../utils/prontuario';
@@ -12,6 +12,12 @@ export interface EtapaProntuarioProps {
 }
 
 export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, segundosRestantes, onMaisTempo, onImprimir, onFinalizar }) => {
+  const [escolhida, setEscolhida] = useState(0); // a mais recente
+  const atual = prontuario.penas[escolhida];
+  const pena = atual?.pena ?? null;
+  const registros = atual?.registros ?? [];
+  const horas = atual && horasDaPena(atual, atual.pena);
+
   return (
     <div className="space-y-6">
       {/* Barra de Sessão Temporária LGPD (Oculta na impressão) */}
@@ -68,6 +74,31 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
         </p>
       </div>
 
+      {prontuario.penas.length > 1 && (
+        <div className="no-print rounded-2xl border border-amber-500/40 bg-amber-950/25 p-4 space-y-3">
+          <p className="text-sm font-bold text-amber-200">
+            Você tem {prontuario.penas.length} penas. Toque para ver as horas de cada uma:
+          </p>
+          <div className="flex flex-wrap gap-3">
+            {prontuario.penas.map(({ pena: opcao }, i) => (
+              <button
+                key={opcao.idPena}
+                type="button"
+                aria-pressed={i === escolhida}
+                onClick={() => setEscolhida(i)}
+                className={`rounded-xl border px-4 py-3 text-sm font-bold transition ${
+                  i === escolhida
+                    ? 'border-blue-400 bg-blue-600 text-white'
+                    : 'border-slate-700 bg-slate-900 text-slate-200 hover:bg-slate-800'
+                }`}
+              >
+                Início {formatarDataBr(opcao.dataInicio)} • {opcao.horasTotais}h
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Cartão de Identificação + Progresso da Pena */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Perfil do Apenado */}
@@ -107,13 +138,13 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
             <div className="flex items-center justify-between">
               <span className="text-slate-400">Instituição Parceira:</span>
               <span className="font-semibold text-blue-300 text-right">
-                {nomeDaInstituicao(prontuario.penaPrincipal, 'A definir')}
+                {nomeDaInstituicao(pena, 'A definir')}
               </span>
             </div>
             <div className="flex items-center justify-between">
               <span className="text-slate-400">Início da Pena:</span>
               <span className="font-semibold text-slate-200">
-                {formatarDataBr(prontuario.penaPrincipal?.dataInicio)}
+                {formatarDataBr(pena?.dataInicio)}
               </span>
             </div>
           </div>
@@ -121,7 +152,7 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
 
         {/* Resumo de Horas e Barra de Progresso */}
         <div className="lg:col-span-8 rounded-3xl border border-slate-800 bg-slate-900/80 p-6 space-y-5">
-          {prontuario.penaPrincipal ? (
+          {pena && horas ? (
             <>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -130,18 +161,18 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
                   </span>
                   <h3 className="text-xl font-extrabold text-white flex items-center gap-2">
                     <Building2 className="h-5 w-5 text-blue-400" />
-                    {nomeDaInstituicao(prontuario.penaPrincipal, 'A definir')}
+                    {nomeDaInstituicao(pena, 'A definir')}
                   </h3>
                 </div>
 
                 <span
                   className={`rounded-full px-3.5 py-1 text-xs font-extrabold uppercase tracking-wider ${
-                    horasDaPena(prontuario, prontuario.penaPrincipal).concluida
+                    horas.concluida
                       ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-500/40'
                       : 'bg-blue-500/20 text-blue-300 border border-blue-500/40'
                   }`}
                 >
-                  {horasDaPena(prontuario, prontuario.penaPrincipal).concluida
+                  {horas.concluida
                     ? 'Pena Concluída'
                     : 'Em Cumprimento'}
                 </span>
@@ -152,7 +183,7 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
                 <div className="rounded-2xl border border-slate-800 bg-slate-950/70 p-4">
                   <span className="text-xs text-slate-400">Total a Cumprir</span>
                   <p className="text-2xl font-extrabold text-white mt-1">
-                    {horasDaPena(prontuario, prontuario.penaPrincipal).total}
+                    {horas.total}
                     h
                   </p>
                 </div>
@@ -160,14 +191,14 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
                 <div className="rounded-2xl border border-emerald-500/30 bg-emerald-950/25 p-4">
                   <span className="text-xs text-emerald-300">Horas Cumpridas</span>
                   <p className="text-2xl font-extrabold text-emerald-400 mt-1">
-                    {formatarMinutos(horasDaPena(prontuario, prontuario.penaPrincipal).minutosCumpridos)}
+                    {formatarMinutos(horas.minutosCumpridos)}
                   </p>
                 </div>
 
                 <div className="rounded-2xl border border-amber-500/30 bg-amber-950/25 p-4">
                   <span className="text-xs text-amber-300">Horas Restantes</span>
                   <p className="text-2xl font-extrabold text-amber-400 mt-1">
-                    {formatarMinutos(horasDaPena(prontuario, prontuario.penaPrincipal).minutosRestantes)}
+                    {formatarMinutos(horas.minutosRestantes)}
                   </p>
                 </div>
               </div>
@@ -180,7 +211,7 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
                     Progresso Total de Cumprimento
                   </span>
                   <span className="text-emerald-400 text-sm">
-                    {horasDaPena(prontuario, prontuario.penaPrincipal).percentual.toFixed(1)}%
+                    {horas.percentual.toFixed(1)}%
                   </span>
                 </div>
                 <div className="h-4 w-full overflow-hidden rounded-full bg-slate-800 p-0.5">
@@ -189,17 +220,17 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
                     style={{
                       width: `${Math.min(
                         100,
-                        Math.max(0, horasDaPena(prontuario, prontuario.penaPrincipal).percentual),
+                        Math.max(0, horas.percentual),
                       )}%`,
                     }}
                   />
                 </div>
               </div>
 
-              {prontuario.penaPrincipal.atividadesAcordadas && (
+              {pena.atividadesAcordadas && (
                 <div className="rounded-2xl border border-slate-800 bg-slate-950/50 p-3.5 text-xs text-slate-300">
                   <span className="font-bold text-slate-200">Atividades Acordadas: </span>
-                  {prontuario.penaPrincipal.atividadesAcordadas}
+                  {pena.atividadesAcordadas}
                 </div>
               )}
             </>
@@ -218,11 +249,11 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
         <div className="flex items-center justify-between">
           <h3 className="text-base font-extrabold text-white flex items-center gap-2">
             <Calendar className="h-5 w-5 text-blue-400" />
-            Histórico de Dias Trabalhados ({prontuario.registros.length} registros)
+            Histórico de Dias Trabalhados ({registros.length} registros)
           </h3>
         </div>
 
-        {prontuario.registros.length === 0 ? (
+        {registros.length === 0 ? (
           <p className="text-sm text-slate-400 py-4 text-center">
             Ainda não há registros de trabalho lançados para esta pena.
           </p>
@@ -238,7 +269,7 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80 bg-slate-900/40">
-                {prontuario.registros.map((reg) => (
+                {registros.map((reg) => (
                   <tr key={reg.idRegistro} className="hover:bg-slate-800/40">
                     <td className="px-4 py-2.5 font-semibold text-slate-200">
                       {formatarDataBr(reg.dataTrabalho)}

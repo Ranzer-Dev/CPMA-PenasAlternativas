@@ -27,10 +27,14 @@ const facial = vi.mocked(facialService);
 
 const PRONTUARIO: ProntuarioApenado = {
   usuario: { ...(contrato.usuario.corpo as any), foto: undefined },
-  penas: contrato.penas.corpo as any,
-  penaPrincipal: contrato.penas.corpo[0] as any,
-  resumo: contrato.resumo.corpo as any,
-  registros: contrato.registros.corpo as any,
+  penas: [
+    { pena: contrato.penas.corpo[0] as any, resumo: contrato.resumo.corpo as any, registros: contrato.registros.corpo as any },
+    {
+      pena: contrato.penas.corpo[1] as any,
+      resumo: { ...(contrato.resumo.corpo as any), penaId: 2, horasTotais: 120, minutosCumpridos: 3000, minutosRestantes: 4200, percentualConcluido: 41.67 },
+      registros: [],
+    },
+  ],
 };
 
 function renderizar() {
@@ -177,6 +181,28 @@ describe('Etapa 3: prontuario', () => {
     expect(screen.getByText('26.3%')).toBeTruthy();
     expect(screen.getByText(/2 registros/)).toBeTruthy();
     expect(screen.getByText('17:00')).toBeTruthy();
+  });
+
+  it('com duas penas, mostra as horas de cada uma', async () => {
+    await chegarNoProntuario();
+    expect(screen.getByText('52h30')).toBeTruthy();
+
+    fireEvent.click(botao('Início 10/01/2022 • 120h'));
+    expect(screen.getByText('50h')).toBeTruthy();
+    expect(screen.getAllByText('CRAS Centro').length).toBeGreaterThan(0);
+    expect(screen.getByText(/0 registros/)).toBeTruthy();
+    expect(screen.queryByText('52h30')).toBeNull();
+  });
+
+  it('com uma pena so nao pede escolha; sem pena, avisa', async () => {
+    api.carregarProntuarioApenado.mockResolvedValue({ ...PRONTUARIO, penas: PRONTUARIO.penas.slice(0, 1) });
+    await chegarNoProntuario();
+    expect(screen.queryByText(/Toque para ver/)).toBeNull();
+    cleanup();
+
+    api.carregarProntuarioApenado.mockResolvedValue({ ...PRONTUARIO, penas: [] });
+    await chegarNoProntuario();
+    expect(screen.getByText('Nenhuma pena ativa vinculada')).toBeTruthy();
   });
 
   it('finalizar volta ao inicio', async () => {

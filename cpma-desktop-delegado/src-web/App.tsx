@@ -162,6 +162,7 @@ export const App: React.FC = () => {
 
             {viewAtual === 'detalhe' && apenadoSelecionado && (
               <DetalheApenadoView
+                key={apenadoSelecionado.idUsuario}
                 usuario={apenadoSelecionado}
                 adminId={adminLogado.adminId}
                 onVoltar={() => setViewAtual('dashboard')}

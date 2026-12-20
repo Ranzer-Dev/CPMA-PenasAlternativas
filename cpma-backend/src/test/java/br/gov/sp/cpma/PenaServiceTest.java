@@ -361,6 +361,6 @@ public class PenaServiceTest {
         DomainException erro = assertThrows(DomainException.class, () -> penaService.listarPorUsuario(99L));
 
         assertEquals("USUARIO_NOT_FOUND", erro.getCode());
-        verify(penaRepository, never()).findByUsuario_IdUsuarioOrderByDataInicioDesc(any());
+        verify(penaRepository, never()).findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(any());
     }
 }

@@ -108,7 +108,7 @@ public class UsuarioService {
         Usuario usuario = buscar(id);
         logAcessoRepository.deleteByUsuario_IdUsuario(id);
         codigoAcessoRepository.deleteByUsuario_IdUsuario(id);
-        for (Pena pena : penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDesc(id)) {
+        for (Pena pena : penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(id)) {
             registroRepository.deleteByPena_IdPena(pena.getIdPena());
             pena.getInstituicoesVinculadas().clear();
             penaRepository.delete(pena);

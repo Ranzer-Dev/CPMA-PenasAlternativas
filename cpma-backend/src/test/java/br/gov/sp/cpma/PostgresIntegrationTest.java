@@ -125,6 +125,18 @@ public class PostgresIntegrationTest {
         Pena penaSalva = penaRepository.save(pena);
         assertNotNull(penaSalva.getIdPena());
 
+        Pena outraNoMesmoDia = new Pena();
+        outraNoMesmoDia.setUsuario(userSalvo);
+        outraNoMesmoDia.setInstituicaoPrincipal(instSalva);
+        outraNoMesmoDia.setTipoPena("PSC");
+        outraNoMesmoDia.setDataInicio(pena.getDataInicio());
+        outraNoMesmoDia.setHorasTotais(60);
+        outraNoMesmoDia.setHorasSemanais(8);
+        outraNoMesmoDia.setTempoPena(2.0);
+        penaRepository.save(outraNoMesmoDia);
+        assertEquals(List.of(outraNoMesmoDia.getIdPena(), penaSalva.getIdPena()),
+                penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(userSalvo.getIdUsuario()).stream().map(Pena::getIdPena).toList());
+
         RegistroDeTrabalho reg = new RegistroDeTrabalho();
         reg.setPena(penaSalva);
         reg.setInstituicao(instSalva);

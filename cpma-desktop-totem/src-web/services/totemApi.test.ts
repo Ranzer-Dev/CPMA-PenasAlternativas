@@ -139,21 +139,21 @@ describe('prontuario (contracts/prontuario-apenado.json)', () => {
     '/penas/usuario/10': () => resposta(200, prontuario.penas.corpo),
     '/penas/7/resumo': () => resposta(200, prontuario.resumo.corpo),
     '/registros-trabalho/pena/7': () => resposta(200, [...prontuario.registros.corpo].reverse()),
+    '/penas/2/resumo': () => resposta(200, { ...prontuario.resumo.corpo, penaId: 2, minutosCumpridos: 3000 }),
+    '/registros-trabalho/pena/2': () => resposta(200, []),
   });
 
-  it('usa a pena mais recente e busca resumo e registros dela, sempre com o token da sessao', async () => {
+  it('busca resumo e registros de cada pena, da mais recente para a mais antiga, sempre com o token da sessao', async () => {
     const chamadas = fetchFalso(rotasDoContrato());
     const p = await totemApi.carregarProntuarioApenado(10, 'jwt-sessao');
 
     expect(chamadas.map((c) => c.url.replace(BASE, '')).sort()).toEqual(
-      ['/penas/7/resumo', '/penas/usuario/10', '/registros-trabalho/pena/7', '/usuarios/10']);
+      ['/penas/2/resumo', '/penas/7/resumo', '/penas/usuario/10', '/registros-trabalho/pena/2', '/registros-trabalho/pena/7', '/usuarios/10']);
     for (const c of chamadas) {
       expect((c.init.headers as Record<string, string>).Authorization).toBe('Bearer jwt-sessao');
     }
-    expect(p.penaPrincipal?.idPena).toBe(7);
-    expect(p.penas.map((x) => x.idPena)).toEqual([7, 2]);
-    expect(p.resumo?.horasRestantes).toBe(147.5);
-    expect(p.registros.map((r) => r.idRegistro)).toEqual([31, 30]);
+    expect(p.penas.map((x) => [x.pena.idPena, x.resumo?.minutosCumpridos])).toEqual([[7, 3150], [2, 3000]]);
+    expect(p.penas[0].registros.map((r) => r.idRegistro)).toEqual([31, 30]);
     expect(p.usuario.foto).toBe('data:image/jpeg;base64,aGVsbG8=');
   });
 
@@ -164,14 +164,14 @@ describe('prontuario (contracts/prontuario-apenado.json)', () => {
       '/registros-trabalho/pena/7': () => resposta(500, {}),
     });
     const p = await totemApi.carregarProntuarioApenado(10, 'jwt');
-    expect(p.resumo).toBeNull();
-    expect(p.registros).toEqual([]);
+    expect(p.penas[0]).toMatchObject({ resumo: null, registros: [] });
+    expect(p.penas[1].resumo?.minutosCumpridos).toBe(3000);
   });
 
   it('sem penas nao busca resumo', async () => {
     const chamadas = fetchFalso({ ...rotasDoContrato(), '/penas/usuario/10': () => resposta(200, []) });
     const p = await totemApi.carregarProntuarioApenado(10, 'jwt');
-    expect(p.penaPrincipal).toBeNull();
+    expect(p.penas).toEqual([]);
     expect(chamadas).toHaveLength(2);
   });
 

@@ -224,7 +224,7 @@ public class UsuarioServiceTest {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
         Pena p1 = pena(10L);
         Pena p2 = pena(11L);
-        when(penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDesc(7L)).thenReturn(List.of(p1, p2));
+        when(penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(7L)).thenReturn(List.of(p1, p2));
 
         usuarioService.excluir(7L);
 
