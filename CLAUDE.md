@@ -30,7 +30,7 @@ O banco oficial sobe pelo `docker-compose.yml` (container `cpma-postgres`, porta
 | `cpma-facial-service` | `.venv/bin/python -m pytest -q` |
 | Documentacao para LLM | `node scripts/verificar-docs-ia.mjs` |
 
-Os scripts da raiz (`start_admin.bat`, `start_totem.bat`, `run_backend.bat`, `test_all.bat`) sao para Windows; `test_all.bat` para se faltar `CPMA_TEST_DB_URL`.
+Os scripts da raiz (`start_admin.bat`, `start_totem.bat`, `run_backend.bat`, `test_all.bat`) sao para Windows; `test_all.bat` para se faltar `CPMA_TEST_DB_URL`. Os dois `start_*` recompilam a tela a cada abertura (`scripts/preparar_tela.ps1`).
 
 ## Se for mexer em X, leia Y
 

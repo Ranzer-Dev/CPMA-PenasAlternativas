@@ -82,14 +82,13 @@ Write-Host "Abrindo Sistema do Delegado (cpma-desktop-delegado)..." -ForegroundC
 $delegadoDir = Join-Path $root "cpma-desktop-delegado"
 Set-Location $delegadoDir
 
-if (-not (Test-Path (Join-Path $delegadoDir "node_modules"))) {
-    Write-Host "Instalando dependencias do cpma-desktop-delegado..." -ForegroundColor Yellow
-    npm install
-}
-
-if (-not (Test-Path (Join-Path $delegadoDir "dist\index.html"))) {
-    Write-Host "Compilando interface do cpma-desktop-delegado..." -ForegroundColor Yellow
-    npm run build
+. (Join-Path $PSScriptRoot "preparar_tela.ps1")
+try {
+    Preparar-Tela $delegadoDir
+} catch {
+    Write-Host "[ERRO] $($_.Exception.Message)" -ForegroundColor Red
+    Read-Host "Pressione ENTER para fechar"
+    exit 1
 }
 
 $env:CPMA_API_URL = "http://127.0.0.1:8080/api/v1"

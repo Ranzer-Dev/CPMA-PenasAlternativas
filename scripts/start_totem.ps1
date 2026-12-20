@@ -97,14 +97,13 @@ Write-Host ""
 $totemDir = Join-Path $root "cpma-desktop-totem"
 Set-Location $totemDir
 
-if (-not (Test-Path (Join-Path $totemDir "node_modules"))) {
-    Write-Host "Instalando dependencias do cpma-desktop-totem..." -ForegroundColor Yellow
-    npm install
-}
-
-if (-not (Test-Path (Join-Path $totemDir "dist\index.html"))) {
-    Write-Host "Compilando interface do cpma-desktop-totem..." -ForegroundColor Yellow
-    npm run build
+. (Join-Path $PSScriptRoot "preparar_tela.ps1")
+try {
+    Preparar-Tela $totemDir
+} catch {
+    Write-Host "[ERRO] $($_.Exception.Message)" -ForegroundColor Red
+    Read-Host "Pressione ENTER para fechar"
+    exit 1
 }
 
 $env:CPMA_SERVER_IP = $serverIp
