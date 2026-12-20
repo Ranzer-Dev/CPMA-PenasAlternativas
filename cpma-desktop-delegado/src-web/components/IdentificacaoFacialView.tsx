@@ -111,7 +111,6 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
     try {
       const res = await api.post<ReconhecimentoFacialResponse>('/totem/reconhecer', {
         fotoCapturadaBase64: fotoParaEnviar,
-        threshold: 0.7,
       });
 
       if (res.sucesso && res.usuarioId) {

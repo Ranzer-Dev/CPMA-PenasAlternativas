@@ -68,7 +68,7 @@ public class TotemControllerTest {
     @Test
     @DisplayName("Deve autenticar e reconhecer face com sucesso retornando 200")
     void deveReconhecerFaceComSucesso() throws Exception {
-        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest("base64_capturada_valida", 0.75);
+        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest("base64_capturada_valida");
 
         ReconhecimentoFacialResponse response = new ReconhecimentoFacialResponse(
                 true,

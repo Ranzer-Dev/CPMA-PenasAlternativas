@@ -58,12 +58,10 @@ public class DtoJsonContratoTest {
         assertEquals("TOTEM_DEFAULT", etapa1.terminalId());
 
         ValidarBiometriaEtapa2Request etapa2 = mapper.readValue("{\"codigo\":\"1\",\"fotoCapturadaBase64\":\"x\"}", ValidarBiometriaEtapa2Request.class);
-        assertEquals(0.65, etapa2.threshold());
         assertEquals("TOTEM_DEFAULT", etapa2.terminalId());
 
-        ReconhecimentoFacialRequest reconhecer = mapper.readValue("{\"fotoBase64\":\"x\",\"threshold\":0}", ReconhecimentoFacialRequest.class);
+        ReconhecimentoFacialRequest reconhecer = mapper.readValue("{\"fotoBase64\":\"x\"}", ReconhecimentoFacialRequest.class);
         assertEquals("x", reconhecer.fotoCapturadaBase64());
-        assertEquals(0.70, reconhecer.threshold());
 
         GerarCodigoAcessoRequest gerar = mapper.readValue("{\"usuarioId\":7,\"adminId\":1,\"minutosValidade\":-5}", GerarCodigoAcessoRequest.class);
         assertEquals(60, gerar.minutosValidade());

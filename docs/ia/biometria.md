@@ -23,8 +23,8 @@ A foto e cadastrada no painel e guardada como texto em `Usuario.foto`. O Totem c
 - `imageA` e sempre a captura; `imageB` e sempre a foto cadastrada. `BiometricEngine.comparar` so avalia vivacidade de A.
 - Vivacidade reprovada, sem rosto em A ou sem rosto em B: `match = false` e `confidence = 0`. Para o backend isso e um rosto que nao confere (`BIOMETRIA_MISMATCH`); o motivo do spoof nao aparece para o apenado.
 - Limiar: `CompareFacesRequest.threshold` aceita de 0 (exclusivo) a 1; fora disso o servico responde 422. Sem limiar vale 0.65. Quem decide o limiar de cada fluxo:
-  - etapa 2 do Totem: `ValidarBiometriaEtapa2Request` assume 0.65 se faltar, mas `totemApi.ts` sempre envia 0.6;
-  - reconhecimento 1:N: `ReconhecimentoFacialRequest` assume 0.70; o painel envia 0.7.
+  - etapa 2 do Totem: `TotemService.LIMIAR_TOTEM` (0.6);
+  - reconhecimento 1:N: `TotemService.LIMIAR_IDENTIFICACAO` (0.7). As telas nao enviam limiar, e o servidor ignora o campo se vier.
 - Pontuacao: cosseno entre embeddings FaceNet normalizados, preso a [0, 1], 4 casas. Confere quando `pontuacao >= threshold`.
 - Cada limite numerico da deteccao e da vivacidade mora em `cpma-facial-service/app/regras.py` (funcoes puras, sem camera nem modelos). Mudou um limite: mude ali e em `cpma-facial-service/tests/test_regras.py`.
 - Foto aceita como base64 puro ou data URI (`bytes_do_base64`). O servico nunca grava imagem.

@@ -63,9 +63,9 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | GET `/auditoria/estatisticas` | ADMIN | `EstatisticasAuditoriaDTO` |
 | GET `/totem/status` | ANON, sem filtro de IP | `status`, `service`, `database` |
 | POST `/totem/codigo-temporario` | ADMIN | `GerarCodigoAcessoRequest` (`minutosValidade` ausente ou <=0 vale 60) -> 201 `CodigoAcessoResponse` |
-| POST `/totem/etapa1/validar-codigo` | TOTEM | `ValidarCodigoEtapa1Request`; 400 `INVALID_OR_EXPIRED_CODE`, `USER_PHOTO_NOT_REGISTERED` |
-| POST `/totem/etapa2/validar-biometria` | TOTEM | `ValidarBiometriaEtapa2Request` (`threshold` padrao 0.65) -> `ValidarAcessoResponse` com `tokenSessao`; 403 `BIOMETRIA_MISMATCH` |
-| POST `/totem/reconhecer` | ADMIN e TOTEM | `ReconhecimentoFacialRequest` (`threshold` ausente ou <=0 vale 0.70); 200 tambem quando nao reconhece |
+| POST `/totem/etapa1/validar-codigo` | TOTEM | `ValidarCodigoEtapa1Request`; 400 `INVALID_OR_EXPIRED_CODE`, `USER_PHOTO_NOT_REGISTERED`; 429 `TOO_MANY_ATTEMPTS` (tambem na etapa 2) |
+| POST `/totem/etapa2/validar-biometria` | TOTEM | `ValidarBiometriaEtapa2Request` -> `ValidarAcessoResponse` com `tokenSessao`; 403 `BIOMETRIA_MISMATCH` |
+| POST `/totem/reconhecer` | ADMIN e TOTEM | `ReconhecimentoFacialRequest`; 200 tambem quando nao reconhece |
 
 Erros de `POST /registros-trabalho`: 404 `PENA_NOT_FOUND`; 422 `DATA_FUTURA`, `DATA_ANTERIOR_A_PENA`, `HORARIOS_FORA_DE_ORDEM`, `JORNADA_SEM_HORAS`; 409 `JORNADA_SOBREPOSTA`. Etapa 2 e reconhecimento: 502 `BIOMETRIC_SERVICE_ERROR` e 503 `BIOMETRIC_SERVICE_UNAVAILABLE` vem de `BiometriaClientService`. Regras de jornada: [jornada-e-datas.md](jornada-e-datas.md). Fluxo do totem: [totem-e-acesso.md](totem-e-acesso.md).
 

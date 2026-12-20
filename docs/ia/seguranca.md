@@ -21,7 +21,7 @@ O backend nao usa Spring Security (o `pom.xml` nao o traz). A protecao e feita p
 
 - Quem fez a acao vem do token: `AdminAuthFilter` poe `AdminAutenticado` na requisicao, e o controller o recebe com `@RequestAttribute(AdminAutenticado.ATRIBUTO)`. Nao use `adminId` do corpo. Para deixar rastro de outra acao, acrescente um valor em `AcaoAdministrativa` e grave um `EventoAdministrativo` na mesma transacao. Nenhuma tela le essa tabela ainda.
 - Os padroes de URL do `AdminAuthFilter` ficam em `SecurityConfig.adminAuthFilterRegistration`, com e sem o prefixo `/api/v1`. Rota de controller nova que nao esteja nesses padroes fica sem token. Atualize a lista e prove com um teste de controller ou de seguranca.
-- `AdminAuthFilter` atua pelos padroes de URL registrados; `TotemSecurityFilter` recebe toda requisicao e decide pelo caminho, sem o prefixo, via `RotaApi.semPrefixo`. Mudanca nessa decisao pede teste com servidor embutido, porque o `MockMvc` nao passa pelo Tomcat.
+- `AdminAuthFilter` atua pelos padroes de URL registrados; `TotemSecurityFilter` recebe toda requisicao e decide pelo caminho que o Tomcat ja decodificou (`RotaApi.daRequisicao`), nunca pela URI crua, que aceita `%74otem` e `;x=1`. Mudanca nessa decisao pede teste com servidor embutido (`TotemSecurityFilterTomcatTest`), porque o `MockMvc` nao passa pelo Tomcat.
 - Quem pode o que:
 
 | Rota | Filtro que atua | Exige |

@@ -111,7 +111,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
     despachar({ tipo: 'ENVIANDO' });
     try {
       const foto = await camera.capturar();
-      const sessao = sessaoDaBiometria(await totemApi.validarBiometriaEtapa2(pin, foto, 0.6));
+      const sessao = sessaoDaBiometria(await totemApi.validarBiometriaEtapa2(pin, foto));
       if ('recusa' in sessao) {
         despachar({ tipo: 'BIOMETRIA_RECUSADA', mensagem: sessao.recusa });
         return;

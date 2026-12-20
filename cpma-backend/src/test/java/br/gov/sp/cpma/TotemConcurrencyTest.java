@@ -124,7 +124,7 @@ public class TotemConcurrencyTest {
             executor.submit(() -> {
                 try {
                     startLatch.await();
-                    ValidarBiometriaEtapa2Request req = new ValidarBiometriaEtapa2Request(codigoUnico, "foto_capturada_base64", null, null);
+                    ValidarBiometriaEtapa2Request req = new ValidarBiometriaEtapa2Request(codigoUnico, "foto_capturada_base64", null);
 
                     ValidarAcessoResponse resp = totemService.validarBiometriaEtapa2(req);
                     if (resp.isSucesso()) {

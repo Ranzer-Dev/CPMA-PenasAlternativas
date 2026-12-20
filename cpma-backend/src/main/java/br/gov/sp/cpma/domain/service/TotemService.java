@@ -12,11 +12,13 @@ import br.gov.sp.cpma.domain.repository.AdministradorRepository;
 import br.gov.sp.cpma.domain.repository.CodigoAcessoApenadoRepository;
 import br.gov.sp.cpma.domain.repository.LogAcessoApenadoRepository;
 import br.gov.sp.cpma.domain.repository.UsuarioRepository;
+import br.gov.sp.cpma.domain.util.LimiteDeTentativas;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.security.SecureRandom;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -24,6 +26,12 @@ import java.util.List;
 @Service
 public class TotemService {
 
+    /** Semelhanca minima entre o rosto e a foto cadastrada. Nunca vem do pedido: quem pede escolheria 0,01. */
+    private static final double LIMIAR_TOTEM = 0.6;
+    private static final double LIMIAR_IDENTIFICACAO = 0.7;
+    private static final String CODIGO_DO_TOTEM = "codigo";
+
+    private final LimiteDeTentativas limite = new LimiteDeTentativas(10, Duration.ofMinutes(5), Clock.systemUTC());
     private final TokenService tokenService;
     private final BiometriaClientService biometriaClientService;
     private final AdministradorRepository administradorRepository;
@@ -87,11 +95,13 @@ public class TotemService {
 
     @Transactional
     public ValidarCodigoEtapa1Response validarCodigoEtapa1(ValidarCodigoEtapa1Request request) {
+        limite.exigirLivre(CODIGO_DO_TOTEM);
         CodigoAcessoApenado codigoAcesso = codigoAcessoRepository
                 .findByCodigoAndStatus(request.codigo(), StatusCodigoAcesso.ATIVO)
                 .orElse(null);
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(Instant.now())) {
+            limite.registrarErro(CODIGO_DO_TOTEM);
             LogAcessoApenado logFalha = new LogAcessoApenado();
             logFalha.setMetodo(MetodoAcesso.ETAPA1_CODIGO);
             logFalha.setSucesso(false);
@@ -128,11 +138,13 @@ public class TotemService {
 
     @Transactional
     public ValidarAcessoResponse validarBiometriaEtapa2(ValidarBiometriaEtapa2Request request) {
+        limite.exigirLivre(CODIGO_DO_TOTEM);
         CodigoAcessoApenado codigoAcesso = codigoAcessoRepository
                 .findByCodigoAndStatusWithLock(request.codigo(), StatusCodigoAcesso.ATIVO)
                 .orElse(null);
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(Instant.now())) {
+            limite.registrarErro(CODIGO_DO_TOTEM);
             LogAcessoApenado logFalha = new LogAcessoApenado();
             logFalha.setMetodo(MetodoAcesso.ETAPA2_BIOMETRIA);
             logFalha.setSucesso(false);
@@ -159,7 +171,7 @@ public class TotemService {
         BiometriaClientService.BiometriaCompareResult result = biometriaClientService.compararFaces(
                 request.fotoCapturadaBase64(),
                 usuario.getFoto(),
-                request.threshold()
+                LIMIAR_TOTEM
         );
 
         if (!result.isMatch()) {
@@ -213,7 +225,7 @@ public class TotemService {
             BiometriaClientService.BiometriaCompareResult result = biometriaClientService.compararFaces(
                     request.fotoCapturadaBase64(),
                     u.getFoto(),
-                    request.threshold()
+                    LIMIAR_IDENTIFICACAO
             );
 
             if (result.isMatch()) {

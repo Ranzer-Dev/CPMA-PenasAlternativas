@@ -56,11 +56,11 @@ describe('etapas do 2FA', () => {
     expect((chamadas[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
-  it('etapa 2 envia codigo, foto, limiar 0,6 e terminal', async () => {
+  it('etapa 2 envia codigo, foto e terminal, e nao escolhe o limiar do rosto', async () => {
     const chamadas = fetchFalso({ '/totem/etapa2/validar-biometria': () => resposta(200, { sucesso: true }) });
     await totemApi.validarBiometriaEtapa2('123456', 'Zm90bw==');
     expect(JSON.parse(chamadas[0].init.body as string)).toEqual({
-      codigo: '123456', fotoCapturadaBase64: 'Zm90bw==', threshold: 0.6, terminalId: 'TOTEM-DELEGACIA-01',
+      codigo: '123456', fotoCapturadaBase64: 'Zm90bw==', terminalId: 'TOTEM-DELEGACIA-01',
     });
   });
 });

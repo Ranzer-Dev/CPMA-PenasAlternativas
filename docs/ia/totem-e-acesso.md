@@ -22,7 +22,8 @@ O apenado consulta o proprio prontuario no Totem: codigo de 6 digitos (etapa 1),
 - Codigo (`TotemService.gerarCodigoAcesso`, `POST /totem/codigo-temporario`, exige token de Delegado): 6 digitos de `SecureRandom`. `minutosValidade` ausente ou nao positivo vale 60 (`GerarCodigoAcessoRequest`); o painel pede 1440. Gerar outro cancela o `ATIVO` mais recente do mesmo apenado.
 - Estados (`StatusCodigoAcesso`): `ATIVO` (usavel), `USADO` (consumido pela etapa 2 com rosto conferido), `CANCELADO` (substituido). `EXPIRADO` e legado: o sistema nao o grava. Expirar e conferir `dataExpiracao` na hora de validar; o status segue `ATIVO`.
 - Etapa 1 (`validarCodigoEtapa1`, `POST /totem/etapa1/validar-codigo`): nao consome o codigo. Recusa com `INVALID_OR_EXPIRED_CODE` (400). Apenado sem foto: `USER_PHOTO_NOT_REGISTERED` (400). Sucesso nao grava log.
-- Etapa 2 (`validarBiometriaEtapa2`, `POST /totem/etapa2/validar-biometria`): busca o codigo com trava (`findByCodigoAndStatusWithLock`), compara a captura com `Usuario.foto` pelo servico facial, e so entao marca `USADO`, grava `dataUso` e log de sucesso. Rosto nao confere: `BIOMETRIA_MISMATCH` (403), codigo continua `ATIVO`. Servico facial fora: `BIOMETRIC_SERVICE_UNAVAILABLE` (503) ou `BIOMETRIC_SERVICE_ERROR` (502). Limiar ausente vale 0.65 no backend; o Totem envia 0.6 sempre.
+- Etapa 2 (`validarBiometriaEtapa2`, `POST /totem/etapa2/validar-biometria`): busca o codigo com trava (`findByCodigoAndStatusWithLock`), compara a captura com `Usuario.foto` pelo servico facial, e so entao marca `USADO`, grava `dataUso` e log de sucesso. Rosto nao confere: `BIOMETRIA_MISMATCH` (403), codigo continua `ATIVO`. Servico facial fora: `BIOMETRIC_SERVICE_UNAVAILABLE` (503) ou `BIOMETRIC_SERVICE_ERROR` (502). O limiar e fixo no servidor (`TotemService.LIMIAR_TOTEM`); o pedido nao o escolhe.
+- Dez codigos errados em 5 minutos, somando as duas etapas, bloqueiam o totem com `TOO_MANY_ATTEMPTS` (429) ate a janela terminar. O contador e um so e fica em memoria (`LimiteDeTentativas`).
 - Uso unico sob concorrencia depende da trava pessimista dessa busca. Nao troque por leitura sem trava.
 - Log de acesso (`LogAcessoApenado`): o sucesso da etapa 2 e as recusas de rede ou de chave ficam gravados. A recusa de codigo (etapas 1 e 2) ou de rosto (etapa 2) hoje nao persiste: veja Armadilhas. Nomes dos metodos: glossario.
 - Sessao do apenado: `TokenService.gerarTokenSessaoApenado`, tipo `APENADO_SESSION`, 30 minutos. So GET, so nas rotas de `PoliticaAcessoApenado` e so dos proprios dados. A tela de prontuario e outra conta: 45 s.
@@ -53,7 +54,6 @@ Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
 ## Armadilhas
 
 - `DomainException` desfaz a transacao. O que um metodo `@Transactional` grava antes de lanca-la some, inclusive o log de falha das etapas 1 e 2. `TotemServiceTest` usa dubles e nao percebe: gravacao que precisa sobreviver a recusa pede teste com banco e sem `@Transactional`.
-- O comentario de `validarBiometriaEtapa2` em `totemApi.ts` fala em 10 minutos; o codigo do token usa 30. Vale o codigo.
 - A sessao de 45 s e do estado da tela; o token continua valido no servidor ate vencer. O Totem descarta o token ao resetar.
 - O `X-Totem-Terminal-Key` do Totem sai do `terminalKey` da configuracao; o do painel (rotas `/totem/*` chamadas por ele) e fixo em `cpma-desktop-delegado/src-web/services/api.ts`.
 - Mudar tempos ou mensagens: edite `fluxoTotem.ts` e rode seus testes; `TotemKioskView.test.tsx` usa relogio falso.
@@ -68,7 +68,7 @@ Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
   - Camera e servico local: `cpma-desktop-totem/src-web/hooks/useCamera.test.tsx`, `cpma-desktop-totem/src-web/services/facialService.test.ts`.
 - Backend, com banco descartavel (`docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`, depois `cd cpma-backend && CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`):
   - Etapas, estados e logs: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemServiceTest.java`.
-  - Uso unico em paralelo (Postgres real): `cpma-backend/src/test/java/br/gov/sp/cpma/TotemConcurrencyTest.java`. Esse teste nao limpa o que cria.
+  - Uso unico em paralelo (Postgres real): `cpma-backend/src/test/java/br/gov/sp/cpma/TotemConcurrencyTest.java`.
   - Rotas: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemControllerTest.java`.
   - Rede e chave: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemSecurityFilterTest.java`.
   - Sessao so dos proprios dados: `cpma-backend/src/test/java/br/gov/sp/cpma/PoliticaAcessoApenadoTest.java`, `cpma-backend/src/test/java/br/gov/sp/cpma/SessaoApenadoSecurityTest.java`.

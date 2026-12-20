@@ -199,9 +199,9 @@ export const totemApi = {
 
   /**
    * Etapa 2: Valida a biometria facial contra a foto oficial no backend e consome o PIN,
-   * retornando o token JWT de escopo APENADO_SESSION (válido por 10 minutos).
+   * retornando o token JWT de escopo APENADO_SESSION (válido por 30 minutos).
    */
-  validarBiometriaEtapa2: (codigo: string, fotoCapturadaBase64: string, threshold = 0.6) =>
+  validarBiometriaEtapa2: (codigo: string, fotoCapturadaBase64: string) =>
     totemFetch<ValidarAcessoResponse>(
       '/totem/etapa2/validar-biometria',
       {
@@ -209,7 +209,6 @@ export const totemApi = {
         body: JSON.stringify({
           codigo: codigo.trim(),
           fotoCapturadaBase64,
-          threshold,
           terminalId: currentConfig.terminalId,
         }),
       },

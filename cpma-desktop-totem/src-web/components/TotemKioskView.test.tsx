@@ -129,7 +129,7 @@ describe('Etapa 1: codigo', () => {
 describe('Etapa 2: biometria', () => {
   it('captura pelo servico local, valida com o codigo e carrega o prontuario com o token', async () => {
     await chegarNoProntuario();
-    expect(api.validarBiometriaEtapa2).toHaveBeenCalledWith('123456', 'Zm90bw==', 0.6);
+    expect(api.validarBiometriaEtapa2).toHaveBeenCalledWith('123456', 'Zm90bw==');
     expect(api.carregarProntuarioApenado).toHaveBeenCalledWith(10, 'jwt');
     expect(screen.getByText('Jose Pereira')).toBeTruthy();
   });

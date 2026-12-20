@@ -128,9 +128,9 @@ public class E2EWorkflowIntegrationTest {
         assertTrue(etapa1Resp.isEtapaBiometriaObrigatoria());
         assertEquals(userSalvo.getNome(), etapa1Resp.getUsuarioNome());
 
-        when(biometriaClientService.compararFaces("foto_capturada_base64", "foto_cadastrada_base64", 0.65))
+        when(biometriaClientService.compararFaces("foto_capturada_base64", "foto_cadastrada_base64", 0.6))
                 .thenReturn(new BiometriaClientService.BiometriaCompareResult(true, 0.93));
-        ValidarBiometriaEtapa2Request etapa2 = new ValidarBiometriaEtapa2Request(codResp.codigo(), "foto_capturada_base64", null, null);
+        ValidarBiometriaEtapa2Request etapa2 = new ValidarBiometriaEtapa2Request(codResp.codigo(), "foto_capturada_base64", null);
         ValidarAcessoResponse valResp = totemService.validarBiometriaEtapa2(etapa2);
         assertTrue(valResp.isSucesso());
         assertEquals(userSalvo.getNome(), valResp.getUsuarioNome());
