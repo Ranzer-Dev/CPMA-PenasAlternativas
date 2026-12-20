@@ -68,12 +68,13 @@ export function getTotemConfig(): TotemConfig {
   return { ...currentConfig };
 }
 
+/** No Electron quem decide e o processo principal (PIN e dados validos): so o que ele aceitou passa a valer aqui. */
 export async function saveTotemConfig(partial: Partial<TotemConfig>): Promise<TotemConfig> {
-  currentConfig = normalizarConfig(currentConfig, partial);
+  const nova = normalizarConfig(currentConfig, partial);
+  const resposta = await window.electronAPI?.saveConfig?.(nova);
+  if (resposta && !resposta.ok) throw new Error(resposta.motivo || 'Não foi possível salvar a configuração.');
+  currentConfig = nova;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(currentConfig));
-  await window.electronAPI?.saveConfig?.(currentConfig).catch(() => {
-    // falha de IPC: a config do navegador ja foi salva
-  });
   return { ...currentConfig };
 }
 

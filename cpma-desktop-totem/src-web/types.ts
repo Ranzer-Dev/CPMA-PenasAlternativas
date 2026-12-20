@@ -111,6 +111,11 @@ export interface ProntuarioApenado {
   penas: PenaDoProntuario[];
 }
 
+export interface RespostaElectron {
+  ok: boolean;
+  motivo?: string;
+}
+
 declare global {
   interface Window {
     electronAPI?: {
@@ -118,11 +123,17 @@ declare global {
       platform: string;
       getVersion: () => Promise<string>;
       getConfig: () => Promise<TotemConfig>;
-      saveConfig: (config: Partial<TotemConfig>) => Promise<TotemConfig>;
+      saveConfig: (config: Partial<TotemConfig>) => Promise<RespostaElectron & { config?: TotemConfig }>;
       exitKiosk: () => void;
       enterKiosk: () => void;
       quitApp: () => void;
-      print: () => void;
+      print: () => Promise<RespostaElectron>;
+      operador: {
+        situacao: () => Promise<{ definido: boolean }>;
+        definirPin: (pin: string) => Promise<RespostaElectron>;
+        entrar: (pin: string) => Promise<RespostaElectron>;
+        sair: () => void;
+      };
     };
   }
 }

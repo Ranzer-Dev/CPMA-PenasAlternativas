@@ -1,0 +1,163 @@
+// @vitest-environment node
+import { EventEmitter } from 'node:events';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+/** Roda o main.cjs de verdade com um 'electron' falso, numa copia em pasta temporaria (ele grava na raiz do projeto). */
+const require = createRequire(import.meta.url);
+const Module = require('module');
+const carregarOriginal = Module._load;
+const CONFIG = { serverIp: '10.0.0.5', serverPort: 8080, terminalId: 'T1', terminalKey: 'k' };
+
+let pasta: string;
+let janela: any;
+let app: any;
+let atalhos: string[];
+let handlers: Record<string, (...args: any[]) => any>;
+
+async function abrir(ambiente: Record<string, string> = {}) {
+  for (const nome of ['CPMA_KIOSK', 'CPMA_ATALHOS_DEV', 'CPMA_API_URL', 'CPMA_SERVER_IP']) vi.stubEnv(nome, ambiente[nome]);
+  atalhos = [];
+  handlers = {};
+  app = Object.assign(new EventEmitter(), {
+    isPackaged: false, getPath: () => pasta, getVersion: () => '1', quit: vi.fn(), whenReady: () => Promise.resolve(),
+  });
+  class BrowserWindow extends EventEmitter {
+    quiosque: boolean;
+    webContents = Object.assign(new EventEmitter(), { print: vi.fn((_o: any, fim: any) => fim(false, 'sem impressora')) });
+    constructor(opcoes: any) { super(); this.quiosque = opcoes.kiosk; janela = this; }
+    static getAllWindows() { return [janela]; }
+    loadFile() {}
+    isKiosk() { return this.quiosque; }
+    setKiosk(v: boolean) { this.quiosque = v; }
+    setFullScreen() {}
+  }
+  const registrar = (canal: string, fn: any) => { handlers[canal] = (...args) => fn({}, ...args); };
+  const electron = {
+    app, BrowserWindow, Menu: { setApplicationMenu() {} }, ipcMain: { handle: registrar, on: registrar },
+    globalShortcut: { register: (tecla: string) => atalhos.push(tecla), unregisterAll() {} },
+  };
+  Module._load = function (nome: string, ...resto: any[]) {
+    if (nome === 'electron') return electron;
+    if (nome === 'http') return { get: (_url: string, fn: any) => { fn({ statusCode: 200 }); return { on() {}, setTimeout() {} }; } };
+    if (nome === 'os') return { networkInterfaces: () => ({ eth0: [{ address: '192.168.0.10' }], lo: [{ address: '127.0.0.1' }] }) };
+    return carregarOriginal.call(this, nome, ...resto);
+  };
+  const main = join(pasta, 'totem/electron/main.cjs');
+  delete require.cache[main];
+  require(main);
+  await new Promise((r) => setImmediate(r));
+}
+
+/** true se a janela aceitou fechar (Alt+F4, X). */
+function fechar(): boolean {
+  let aceitou = true;
+  janela.emit('close', { preventDefault: () => { aceitou = false; } });
+  return aceitou;
+}
+
+beforeEach(() => {
+  pasta = mkdtempSync(join(tmpdir(), 'totem-'));
+  mkdirSync(join(pasta, 'totem/electron'), { recursive: true });
+  for (const arquivo of ['main.cjs', 'operador.cjs']) copyFileSync(join(__dirname, arquivo), join(pasta, 'totem/electron', arquivo));
+  vi.spyOn(console, 'log').mockImplementation(() => {});
+});
+afterEach(() => {
+  Module._load = carregarOriginal;
+  vi.unstubAllEnvs();
+  vi.useRealTimers();
+  rmSync(pasta, { recursive: true, force: true });
+});
+
+describe('quiosque', () => {
+  it('sem PIN, nada muda a configuracao nem tira do quiosque, mesmo chamando os handlers direto', async () => {
+    await abrir();
+    expect(handlers['save-totem-config'](CONFIG)).toMatchObject({ ok: false });
+    handlers['totem-exit-kiosk']();
+    handlers['app-quit']();
+    expect(janela.isKiosk()).toBe(true);
+    expect(app.quit).not.toHaveBeenCalled();
+    expect(fechar()).toBe(false);
+    expect(atalhos).toEqual([]);
+  });
+
+  it('com o PIN, o operador salva, sai do quiosque e fecha; ao terminar, volta a pedir', async () => {
+    await abrir();
+    expect(handlers['operador-situacao']()).toEqual({ definido: false });
+    expect(handlers['operador-definir-pin']('12345')).toMatchObject({ ok: false });
+    expect(handlers['operador-definir-pin']('246810')).toEqual({ ok: true });
+    expect(handlers['save-totem-config'](CONFIG)).toMatchObject({ ok: false });
+
+    expect(handlers['operador-entrar']('246810')).toEqual({ ok: true });
+    expect(handlers['save-totem-config'](CONFIG)).toMatchObject({ ok: true, config: CONFIG });
+    expect(handlers['get-totem-config']()).toMatchObject(CONFIG);
+    for (const invalida of [{ serverIp: 'http://mal' }, { serverPort: 0 }, { serverPort: 70000 }]) {
+      expect(handlers['save-totem-config']({ ...CONFIG, ...invalida })).toMatchObject({ ok: false });
+    }
+
+    handlers['operador-sair']();
+    expect(handlers['save-totem-config'](CONFIG)).toMatchObject({ ok: false });
+
+    handlers['operador-entrar']('246810');
+    handlers['totem-exit-kiosk']();
+    expect(fechar()).toBe(true);
+    handlers['totem-enter-kiosk']();
+    handlers['app-quit']();
+    expect(app.quit).toHaveBeenCalledTimes(1);
+    expect(fechar()).toBe(true);
+  });
+
+  it('o PIN vale depois de reabrir, fica so o resumo no disco, e so o operador o troca', async () => {
+    await abrir();
+    handlers['operador-definir-pin']('246810');
+    expect(readFileSync(join(pasta, 'totem-pin.json'), 'utf8')).not.toContain('246810');
+
+    await abrir();
+    expect(handlers['operador-situacao']()).toEqual({ definido: true });
+    expect(handlers['operador-definir-pin']('111111')).toMatchObject({ ok: false });
+    handlers['operador-entrar']('246810');
+    expect(handlers['operador-definir-pin']('135790')).toEqual({ ok: true });
+    expect(handlers['operador-entrar']('246810')).toMatchObject({ ok: false });
+    expect(handlers['operador-entrar']('135790')).toEqual({ ok: true });
+
+    writeFileSync(join(pasta, 'totem-pin.json'), 'estragado');
+    await abrir();
+    expect(handlers['operador-situacao']()).toEqual({ definido: true });
+    expect(handlers['operador-definir-pin']('111111')).toMatchObject({ ok: false });
+    expect(handlers['operador-entrar']('135790')).toMatchObject({ ok: false });
+  });
+
+  it('cinco erros bloqueiam por um minuto; a area liberada fecha em cinco', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    await abrir();
+    handlers['operador-definir-pin']('246810');
+    for (let i = 0; i < 5; i++) expect(handlers['operador-entrar']('000000').motivo).toBe('PIN incorreto.');
+    expect(handlers['operador-entrar']('246810').motivo).toBe('Muitas tentativas. Aguarde 60 segundos.');
+    vi.setSystemTime(Date.now() + 60_000);
+    expect(handlers['operador-entrar']('246810')).toEqual({ ok: true });
+    vi.setSystemTime(Date.now() + 5 * 60_000);
+    expect(handlers['save-totem-config'](CONFIG)).toMatchObject({ ok: false });
+  });
+
+  it('imprime direto, sem a janela do sistema, e informa quando falha', async () => {
+    await abrir();
+    expect(await handlers['window-print']()).toEqual({ ok: false, motivo: 'sem impressora' });
+    expect(janela.webContents.print.mock.calls[0][0].silent).toBe(true);
+  });
+
+  it('o IP de rede do proprio PC, salvo por versao antiga, vira 127.0.0.1', async () => {
+    writeFileSync(join(pasta, 'totem-config.json'), JSON.stringify({ ...CONFIG, serverIp: '192.168.0.10' }));
+    await abrir();
+    expect(handlers['get-totem-config']().serverIp).toBe('127.0.0.1');
+  });
+
+  it('atalhos de desenvolvimento so com a variavel; desligar o Windows fecha a janela', async () => {
+    await abrir({ CPMA_ATALHOS_DEV: 'true' });
+    expect(atalhos).toHaveLength(3);
+    janela.emit('query-session-end');
+    expect(fechar()).toBe(true);
+  });
+});

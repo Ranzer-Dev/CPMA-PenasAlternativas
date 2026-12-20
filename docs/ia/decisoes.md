@@ -28,6 +28,13 @@ Cada entrada diz o que vale hoje, por que, e o que nao refazer. Decisao nova ent
 - **Quem decidiu:** a pessoa responsavel (um PC so); a forma do primeiro acesso foi escolha tecnica.
 - **Prova:** `AcessoDoPainelTest`. Detalhes em [seguranca](seguranca.md).
 
+## 2026-12-20: PIN do operador no totem
+- **Contexto:** um toque abria a configuracao, e dali se trocava o servidor, saia do quiosque ou fechava o programa.
+- **Escolha:** PIN de 6 numeros criado na primeira abertura e conferido no processo principal do Electron, digitado na tela ou no teclado.
+- **Descartado:** esconder so o botao (os handlers continuariam abertos) e `app.isPackaged` para os atalhos (o totem instalado roda por `npm run electron`, que nunca e empacotado).
+- **Quem decidiu:** a pessoa responsavel (um PC, com ou sem teclado); o formato do PIN foi escolha tecnica.
+- **Prova:** `cpma-desktop-totem/electron/main.test.ts`. Detalhes em [totem-e-acesso](totem-e-acesso.md).
+
 ## 2026-12-20: quem tem jornada nao se exclui
 - **Contexto:** excluir um apenado ou uma pena apagava as horas cumpridas e os registros de acesso, sem rastro.
 - **Escolha:** com jornada lancada, o servidor recusa (409). Sem jornada, exclui, guarda quem excluiu em `evento_administrativo` e mantem os registros de acesso, sem o vinculo.

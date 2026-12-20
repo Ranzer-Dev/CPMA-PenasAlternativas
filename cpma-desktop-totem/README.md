@@ -45,10 +45,7 @@ O Electron do Totem atua como gerenciador do microserviço Python local (`cpma-f
      taskkill /pid <PID> /f /t
      ```
      Isso garante que a webcam e a porta `8001` sejam liberadas sem processos órfãos.
-3. **Atalhos de Emergência do Operador**:
-   - `Ctrl+Shift+Q`: Encerra o Totem e o processo Python imediatamente.
-   - `F11`: Alterna entre tela cheia Kiosk e janela normal.
-   - `F12`: Abre o Console do Desenvolvedor (DevTools) para diagnóstico.
+3. **Área do Operador**: o botão de status (ou `Ctrl+Shift+C`) pede o PIN de 6 números, criado na primeira abertura. Dali se troca o servidor, sai do quiosque e fecha o totem. PIN esquecido e atalhos de desenvolvimento: `docs/ia/totem-e-acesso.md`.
 
 ---
 

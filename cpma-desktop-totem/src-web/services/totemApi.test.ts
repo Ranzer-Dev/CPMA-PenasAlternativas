@@ -225,13 +225,15 @@ describe('origem da configuracao', () => {
     delete window.electronAPI;
   });
 
-  it('salvar grava no navegador e no Electron; erro de IPC nao impede', async () => {
+  it('salvar: o que o Electron aceita vale aqui tambem; o que ele recusa nao muda nada', async () => {
     const modulo = await carregar();
-    const gravado = vi.fn(async () => { throw new Error('ipc'); });
+    const gravado = vi.fn().mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false, motivo: 'Digite o PIN do operador.' });
     window.electronAPI = { saveConfig: gravado } as any;
-    const cfg = await modulo.saveTotemConfig({ serverIp: ' ', serverPort: 0, terminalId: ' T9 ' });
-    expect(cfg).toMatchObject({ serverIp: '127.0.0.1', serverPort: 8080, terminalId: 'T9' });
-    expect(gravado).toHaveBeenCalledWith(cfg);
+    await modulo.saveTotemConfig({ serverIp: ' 10.1.1.1 ', terminalId: ' T9 ' });
+    expect(gravado).toHaveBeenCalledWith(expect.objectContaining({ serverIp: '10.1.1.1', terminalId: 'T9' }));
+    await expect(modulo.saveTotemConfig({ serverIp: '10.9.9.9' })).rejects.toThrow('Digite o PIN do operador.');
+    expect(modulo.getTotemConfig().serverIp).toBe('10.1.1.1');
+    expect(JSON.parse(localStorage.getItem('cpma_totem_config_v1')!).serverIp).toBe('10.1.1.1');
     delete window.electronAPI;
     localStorage.clear();
   });

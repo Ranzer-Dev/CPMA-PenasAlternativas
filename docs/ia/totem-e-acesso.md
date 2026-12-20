@@ -11,6 +11,7 @@ fontes:
   - cpma-desktop-totem/src-web/services/totemApi.ts
   - cpma-desktop-totem/src-web/components/TotemKioskView.tsx
   - cpma-desktop-totem/electron/main.cjs
+  - cpma-desktop-totem/electron/operador.cjs
 ---
 
 # Totem e acesso do apenado
@@ -39,16 +40,20 @@ Maquina de estados pura em `cpma-desktop-totem/src-web/fluxo/fluxoTotem.ts` (`fl
 4. Tempos: `TEMPO_SESSAO_SEGUNDOS` 45; "mais tempo" soma `TEMPO_EXTRA_SEGUNDOS` 30 ate `TEMPO_MAXIMO_SEGUNDOS` 90; em zero volta ao estado inicial e apaga o prontuario. O relogio so corre na etapa 3. Os outros prazos de rede: 12 s por padrao, 3,5 s no teste de status.
 
 Configuracao do terminal (`TotemConfig`: `serverIp`, `serverPort`, `terminalId`, `terminalKey`):
-- Ctrl+Shift+C abre `ConfigServidorModal` (testa a conexao e grava). `App.tsx` consulta `/totem/status` a cada 15 s.
+- O botao de status do cabecalho, "Configurar IP" e Ctrl+Shift+C abrem a area do operador: primeiro `PinOperador`, depois `ConfigServidorModal` (testa a conexao e grava). `App.tsx` consulta `/totem/status` a cada 15 s.
 - Gravada no navegador (`cpma_totem_config_v1`) e, no Electron, em `totem-config.json` na pasta do app. Ao iniciar, o arquivo do Electron prevalece e e copiado para o navegador.
-- No Electron, `loadTotemConfig` aplica, do mais fraco ao mais forte: variaveis `CPMA_SERVER_IP`, `CPMA_SERVER_PORT`, `CPMA_TERMINAL_ID`, `CPMA_TERMINAL_KEY`; `CPMA_API_URL` (so host e porta); arquivo `cpma-server-ip.txt`; `totem-config.json`.
+- No Electron, `loadTotemConfig` aplica, do mais fraco ao mais forte: variaveis `CPMA_SERVER_IP`, `CPMA_SERVER_PORT`, `CPMA_TERMINAL_ID`, `CPMA_TERMINAL_KEY`; `CPMA_API_URL` (so host e porta); arquivo `cpma-server-ip.txt`; `totem-config.json`. IP de rede do proprio PC vira `127.0.0.1`, onde o servidor escuta.
 - Chave vazia ou a antiga vira a chave oficial em `normalizeTerminalKey`. IP vazio, porta 0 e terminal vazio voltam ao padrao. Valores padrao: nao copie para documentos; leia `DEFAULT_TOTEM_CONFIG`.
 - Backend: propriedades `cpma.totem.terminal-key`, `cpma.totem.ip-filter-enabled`, `cpma.totem.allowed-ips`. Bloqueios: `UNAUTHORIZED_NETWORK_IP` e `UNAUTHORIZED_TERMINAL_DEVICE` (403), ambos registrados como falha no log.
 
 Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
 - Janela em tela cheia e kiosk, menu removido, salvo `CPMA_KIOSK=false`. `contextIsolation` ligado, `nodeIntegration` desligado; a ponte e `cpma-desktop-totem/electron/preload.cjs` (`electronAPI`: config, kiosk, sair, imprimir).
-- Ctrl/Cmd+Shift+Q sai; F11 alterna o quiosque. O modal de configuracao tem sair do quiosque, voltar e encerrar.
-- Inicio normal: `start_totem.bat` chama `scripts/start_totem.ps1`, que define as variaveis `CPMA_*`, compila se faltar `dist` e roda `npm run electron`. Portas de dev: 3001 (Vite).
+- PIN do operador (`cpma-desktop-totem/electron/operador.cjs`): 6 numeros, criado na primeira abertura, antes de qualquer uso. Quem confere e o processo principal: `save-totem-config`, `totem-exit-kiosk` e `app-quit` so agem com a area liberada, que dura 5 minutos ou ate a tela fechar. Cinco erros bloqueiam por 1 minuto. O disco guarda so o resumo, em `totem-pin.json`, na pasta de dados do app.
+- PIN esquecido: fora do quiosque, apague `totem-pin.json` (no Windows, `%APPDATA%\cpma-desktop-totem`) e reabra o totem. Arquivo estragado conta como PIN definido.
+- Com ou sem teclado: `TecladoNumerico` digita o PIN, o IP e a porta na tela, e o teclado fisico tambem funciona. Terminal e chave so com teclado fisico.
+- Alt+F4 nao fecha a janela em quiosque. Nao ha atalho de saida; os de desenvolvimento (F11, F12, Ctrl+Shift+Q) so existem com `CPMA_ATALHOS_DEV=true`. Teclas do proprio Windows (tecla Windows, Alt+Tab, Ctrl+Alt+Del) o programa nao bloqueia: com teclado fisico, use o acesso atribuido do Windows.
+- Impressao em quiosque vai direto para a impressora padrao, sem janela do sistema. Se falhar, a tela avisa.
+- Inicio normal: `start_totem.bat` chama `scripts/start_totem.ps1`, que define as variaveis `CPMA_*`, compila a tela e roda `npm run electron`. Portas de dev: 3001 (Vite).
 - Servico facial local: ao abrir, `startPythonFacialService` consulta `http://127.0.0.1:8001/health`; se ninguem responde e acha a pasta `cpma-facial-service`, sobe `python app/main.py` escondido e o encerra ao sair. Sem a pasta, o Totem usa a webcam do navegador (`getUserMedia`). `useCamera` prefere o servico local quando `/health` responde em 1,2 s.
 
 ## Armadilhas
@@ -64,6 +69,7 @@ Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
 - Frontend do Totem: em `cpma-desktop-totem` rode `npx tsc --noEmit`, `npx vitest run`, `npx vite build`.
   - Estados e tempos: `cpma-desktop-totem/src-web/fluxo/fluxoTotem.test.ts`.
   - Tela de ponta a ponta (6 digitos, recusas, 45 s e 90 s): `cpma-desktop-totem/src-web/components/TotemKioskView.test.tsx`.
+  - PIN, quiosque, impressao e atalhos, com o `main.cjs` real e um Electron falso: `cpma-desktop-totem/electron/main.test.ts`. Telas do operador, por toque e por teclado: `cpma-desktop-totem/src-web/App.test.tsx`.
   - API, erros, prazos, origem da configuracao: `cpma-desktop-totem/src-web/services/totemApi.test.ts`.
   - Camera e servico local: `cpma-desktop-totem/src-web/hooks/useCamera.test.tsx`, `cpma-desktop-totem/src-web/services/facialService.test.ts`.
 - Backend, com banco descartavel (`docker run -d --rm --name cpma-test -p 127.0.0.1:55432:5432 -e POSTGRES_PASSWORD=postgres -e POSTGRES_DB=cpma postgres:16-alpine`, depois `cd cpma-backend && CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`):
@@ -72,4 +78,4 @@ Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
   - Rotas: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemControllerTest.java`.
   - Rede e chave: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemSecurityFilterTest.java`.
   - Sessao so dos proprios dados: `cpma-backend/src/test/java/br/gov/sp/cpma/PoliticaAcessoApenadoTest.java`, `cpma-backend/src/test/java/br/gov/sp/cpma/SessaoApenadoSecurityTest.java`.
-- Duracao de 30 minutos do token: sem teste. Electron (`main.cjs`, kiosk, sidecar): sem teste.
+- Duracao de 30 minutos do token: sem teste. Servico facial iniciado pelo Electron: sem teste.

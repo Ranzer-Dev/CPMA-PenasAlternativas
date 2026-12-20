@@ -15,6 +15,8 @@ import {
 } from 'lucide-react';
 import { TotemConfig, TotemStatusResponse } from '../types';
 import { getTotemConfig, saveTotemConfig, totemApi } from '../services/totemApi';
+import { PinOperador } from './PinOperador';
+import { TecladoNumerico } from './TecladoNumerico';
 
 interface ConfigServidorModalProps {
   isOpen: boolean;
@@ -29,6 +31,8 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
 }) => {
   const [formData, setFormData] = useState<TotemConfig>(getTotemConfig());
   const [testing, setTesting] = useState(false);
+  const [campo, setCampo] = useState<'serverIp' | 'serverPort'>('serverIp');
+  const [trocandoPin, setTrocandoPin] = useState(false);
   const [testResult, setTestResult] = useState<{
     ok: boolean;
     message: string;
@@ -39,10 +43,22 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
     if (isOpen) {
       setFormData(getTotemConfig());
       setTestResult(null);
+      setCampo('serverIp');
+      setTrocandoPin(false);
     }
   }, [isOpen]);
 
   if (!isOpen) return null;
+
+  // Teclado na tela: escreve no campo tocado por ultimo (IP ou porta).
+  const editarCampo = (mudar: (texto: string) => string) => {
+    setTestResult(null);
+    setFormData((atual) =>
+      campo === 'serverIp'
+        ? { ...atual, serverIp: mudar(atual.serverIp) }
+        : { ...atual, serverPort: Number(mudar(atual.serverPort ? String(atual.serverPort) : '').replace(/\D/g, '').slice(0, 5)) },
+    );
+  };
 
   const handleTestConnection = async () => {
     setTesting(true);
@@ -67,7 +83,14 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
     setTesting(true);
-    const saved = await saveTotemConfig(formData);
+    let saved: TotemConfig;
+    try {
+      saved = await saveTotemConfig(formData);
+    } catch (err: any) {
+      setTesting(false);
+      setTestResult({ ok: false, message: err?.message || 'Não foi possível salvar a configuração.' });
+      return;
+    }
     let statusResp: TotemStatusResponse | null = null;
     try {
       statusResp = await totemApi.verificarStatusServidor(saved);
@@ -87,7 +110,7 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
       onKeyDown={(e) => e.stopPropagation()}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/85 backdrop-blur-md p-4 no-print select-text"
     >
-      <div className="w-full max-w-xl rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl overflow-hidden text-slate-100">
+      <div className="w-full max-w-xl max-h-full overflow-y-auto rounded-2xl border border-slate-700 bg-slate-900 shadow-2xl text-slate-100">
         {/* Cabeçalho */}
         <div className="flex items-center justify-between border-b border-slate-800 bg-slate-950/60 px-6 py-4">
           <div className="flex items-center gap-3">
@@ -96,10 +119,10 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
             </div>
             <div>
               <h2 className="text-lg font-bold text-white">
-                Configuração de Rede do Terminal (Cabo LAN)
+                Configuração do Totem
               </h2>
               <p className="text-xs text-slate-400">
-                Conexão com o Backend no PC do Delegado (Porta 8080)
+                Endereço do servidor e controle da janela
               </p>
             </div>
           </div>
@@ -116,12 +139,14 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div className="sm:col-span-2">
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-300 mb-1.5">
-                IP do PC do Delegado (Rede Local / Cabo)
+                IP do servidor
               </label>
               <input
                 type="text"
                 required
                 autoFocus
+                aria-label="IP do servidor"
+                onFocus={() => setCampo('serverIp')}
                 placeholder="Ex: 192.168.0.10 ou 127.0.0.1"
                 value={formData.serverIp}
                 onChange={(e) => setFormData({ ...formData, serverIp: e.target.value })}
@@ -138,6 +163,8 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
                 required
                 min={1}
                 max={65535}
+                aria-label="Porta do servidor"
+                onFocus={() => setCampo('serverPort')}
                 value={formData.serverPort || ''}
                 onChange={(e) =>
                   setFormData({
@@ -154,6 +181,16 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
               />
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setFormData((atual) => ({ ...atual, serverIp: '127.0.0.1', serverPort: 8080 }))}
+            className="w-full rounded-xl border border-blue-500/40 bg-blue-950/40 px-4 py-2.5 text-sm font-semibold text-blue-300 hover:bg-blue-900/50"
+          >
+            O servidor está neste PC (127.0.0.1:8080)
+          </button>
+
+          <TecladoNumerico ponto onTecla={(t) => editarCampo((texto) => texto + t)} onApagar={() => editarCampo((texto) => texto.slice(0, -1))} />
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -227,6 +264,13 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  onClick={() => setTrocandoPin(true)}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
+                >
+                  Trocar PIN
+                </button>
+                <button
+                  type="button"
                   onClick={() => window.electronAPI?.exitKiosk()}
                   className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-700"
                 >
@@ -263,7 +307,7 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
               ) : (
                 <Wifi className="h-4 w-4" />
               )}
-              Testar Conexão LAN
+              Testar Conexão
             </button>
 
             <div className="flex items-center gap-2">
@@ -286,6 +330,7 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
           </div>
         </form>
       </div>
+      {trocandoPin && <PinOperador modo="definir" onPronto={() => setTrocandoPin(false)} onCancelar={() => setTrocandoPin(false)} />}
     </div>
   );
 };

@@ -2,10 +2,18 @@ const { app, BrowserWindow, ipcMain, Menu, globalShortcut } = require('electron'
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const net = require('net');
+const os = require('os');
 const { spawn, exec } = require('child_process');
+const { criarOperador } = require('./operador.cjs');
 
 let mainWindow = null;
 let pythonProcess = null;
+let encerrando = false;
+let operador = null;
+
+const EM_QUIOSQUE = process.env.CPMA_KIOSK !== 'false';
+const SEM_PERMISSAO = { ok: false, motivo: 'Digite o PIN do operador.' };
 
 const DEFAULT_CONFIG = {
   serverIp: process.env.CPMA_SERVER_IP || '127.0.0.1',
@@ -69,7 +77,21 @@ function loadTotemConfig() {
     console.warn('[Totem Config] Aviso ao ler totem-config.json:', err.message);
   }
 
+  // O servidor escuta so em 127.0.0.1: o IP de rede deste mesmo PC, salvo por versao antiga, nao responderia.
+  if (ipsDestePc().includes(config.serverIp)) {
+    config.serverIp = '127.0.0.1';
+  }
   return config;
+}
+
+function ipsDestePc() {
+  return Object.values(os.networkInterfaces()).flatMap((placa) => (placa || []).map((endereco) => endereco.address));
+}
+
+function configInvalida({ serverIp, serverPort } = {}) {
+  if (serverIp !== 'localhost' && !net.isIPv4(String(serverIp))) return 'IP do servidor inválido.';
+  if (!Number.isInteger(serverPort) || serverPort < 1 || serverPort > 65535) return 'Porta inválida.';
+  return null;
 }
 
 function saveTotemConfig(newConfig) {
@@ -193,13 +215,11 @@ function stopPythonFacialService() {
 }
 
 function createWindow() {
-  const isKiosk = process.env.CPMA_KIOSK !== 'false';
-
   mainWindow = new BrowserWindow({
     width: 1280,
     height: 800,
-    fullscreen: isKiosk,
-    kiosk: isKiosk,
+    fullscreen: EM_QUIOSQUE,
+    kiosk: EM_QUIOSQUE,
     autoHideMenuBar: true,
     title: 'CPMA Totem - Autoatendimento Biométrico do Apenado',
     icon: path.join(__dirname, '../public/images/logoSP.png'),
@@ -231,6 +251,16 @@ function createWindow() {
   // Oculta menu no Totem Kiosk
   Menu.setApplicationMenu(null);
 
+  // Alt+F4 nao fecha o quiosque. O operador fecha pela tela dele; o Windows, ao desligar.
+  mainWindow.on('close', (evento) => {
+    if (!encerrando && mainWindow.isKiosk()) evento.preventDefault();
+  });
+  const aoDesligar = () => {
+    encerrando = true;
+  };
+  mainWindow.on('query-session-end', aoDesligar);
+  mainWindow.on('session-end', aoDesligar);
+
   mainWindow.on('closed', () => {
     mainWindow = null;
   });
@@ -239,10 +269,19 @@ function createWindow() {
 // IPC Handlers
 ipcMain.handle('get-app-version', () => app.getVersion());
 ipcMain.handle('get-totem-config', () => loadTotemConfig());
-ipcMain.handle('save-totem-config', (_event, newConfig) => saveTotemConfig(newConfig));
+ipcMain.handle('save-totem-config', (_event, newConfig) => {
+  if (!operador.liberado()) return SEM_PERMISSAO;
+  const motivo = configInvalida(newConfig);
+  return motivo ? { ok: false, motivo } : { ok: true, config: saveTotemConfig(newConfig) };
+});
+
+ipcMain.handle('operador-situacao', () => ({ definido: operador.definido() }));
+ipcMain.handle('operador-definir-pin', (_event, pin) => operador.definir(pin));
+ipcMain.handle('operador-entrar', (_event, pin) => operador.entrar(pin));
+ipcMain.on('operador-sair', () => operador.sair());
 
 ipcMain.on('totem-exit-kiosk', () => {
-  if (mainWindow) {
+  if (mainWindow && operador.liberado()) {
     mainWindow.setKiosk(false);
     mainWindow.setFullScreen(false);
   }
@@ -255,43 +294,37 @@ ipcMain.on('totem-enter-kiosk', () => {
   }
 });
 
-ipcMain.on('window-print', () => {
-  if (mainWindow) {
-    mainWindow.webContents.print({ silent: false, printBackground: true });
-  }
-});
+// No quiosque vai direto para a impressora padrao: a janela de impressao do sistema seria uma saida.
+ipcMain.handle('window-print', () => new Promise((resolver) => {
+  if (!mainWindow) return resolver({ ok: false });
+  mainWindow.webContents.print({ silent: EM_QUIOSQUE, printBackground: true }, (ok, motivo) => resolver({ ok, motivo }));
+}));
 
-ipcMain.on('app-quit', () => {
+function encerrar() {
+  encerrando = true;
   stopPythonFacialService();
   app.quit();
+}
+
+ipcMain.on('app-quit', () => {
+  if (operador.liberado()) encerrar();
 });
 
 // Ciclo de Vida da Aplicação
 app.whenReady().then(() => {
+  operador = criarOperador({ arquivo: path.join(app.getPath('userData'), 'totem-pin.json') });
+
   // Inicia o Sidecar Python automaticamente se presente
   startPythonFacialService();
 
   createWindow();
 
-  // Atalhos de administração
-  globalShortcut.register('CommandOrControl+Shift+Q', () => {
-    stopPythonFacialService();
-    app.quit();
-  });
-
-  globalShortcut.register('F11', () => {
-    if (mainWindow) {
-      const isFull = mainWindow.isFullScreen();
-      mainWindow.setFullScreen(!isFull);
-      mainWindow.setKiosk(!isFull);
-    }
-  });
-
-  globalShortcut.register('F12', () => {
-    if (mainWindow) {
-      mainWindow.webContents.toggleDevTools();
-    }
-  });
+  // Atalhos so para quem desenvolve. Nao use app.isPackaged: o totem instalado roda por "npm run electron".
+  if (process.env.CPMA_ATALHOS_DEV === 'true') {
+    globalShortcut.register('CommandOrControl+Shift+Q', encerrar);
+    globalShortcut.register('F11', () => mainWindow?.setKiosk(!mainWindow.isKiosk()));
+    globalShortcut.register('F12', () => mainWindow?.webContents.toggleDevTools());
+  }
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

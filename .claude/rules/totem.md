@@ -15,5 +15,6 @@ Detalhes: [totem-e-acesso](../../docs/ia/totem-e-acesso.md), [biometria](../../d
 - Os campos do prontuario seguem `contracts/prontuario-apenado.json`; mude o contrato e o backend junto (`ProntuarioContratoTest`).
 - A foto de captura vai em base64 puro; foto com `data:image/...;base64,` tambem e aceita pelo servico facial.
 - Camera: `cpma-desktop-totem/src-web/hooks/useCamera.ts` usa o MJPEG do sidecar quando ele responde e cai na webcam do navegador.
+- Sair do quiosque, fechar e mudar a configuracao exigem o PIN do operador, conferido em `cpma-desktop-totem/electron/operador.cjs`. Handler novo desse tipo em `main.cjs` precisa checar `operador.liberado()`. A tela tem de funcionar sem teclado fisico.
 - E um terminal publico: dado pessoal nao pode sobrar na tela nem na memoria para a pessoa seguinte.
 - Prova: `npx tsc --noEmit`, `npx vitest run` e `npx vite build` em `cpma-desktop-totem`.
