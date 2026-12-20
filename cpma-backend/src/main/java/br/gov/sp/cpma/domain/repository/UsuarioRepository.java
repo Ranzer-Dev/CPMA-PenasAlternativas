@@ -20,6 +20,11 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     @Query("SELECT u FROM Usuario u WHERE u.idUsuario = :id")
     Optional<Usuario> findByIdWithLock(@Param("id") Long id);
 
+    /** A mesma trava, a partir da pena. Chame antes de ler a pena: o que ela tem so vale lido depois da trava. */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT u FROM Usuario u WHERE u.idUsuario = (SELECT p.usuario.idUsuario FROM Pena p WHERE p.idPena = :penaId)")
+    Optional<Usuario> findByPenaWithLock(@Param("penaId") Long penaId);
+
     boolean existsByCpf(String cpf);
 
     boolean existsByCodigo(String codigo);

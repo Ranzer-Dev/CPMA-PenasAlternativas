@@ -96,9 +96,14 @@ const PENA: FormPena = {
 
 describe('pena', () => {
   it('recusa sem apenado e sem instituicao', () => {
-    expect(recusaDaPena({ usuarioId: 0, instituicaoId: 3 })).toEqual({ erro: 'Selecione um apenado.', campos: {} });
-    expect(recusaDaPena({ usuarioId: 10, instituicaoId: 0 })).toEqual({ erro: 'Selecione uma instituição parceira.', campos: {} });
+    expect(recusaDaPena({ ...PENA, usuarioId: 0 })).toEqual({ erro: 'Selecione um apenado.', campos: {} });
+    expect(recusaDaPena({ ...PENA, instituicaoId: 0 })).toEqual({ erro: 'Selecione uma instituição parceira.', campos: {} });
     expect(recusaDaPena(PENA)).toBeNull();
+  });
+
+  it('recusa termino antes do inicio; no mesmo dia pode', () => {
+    expect(recusaDaPena({ ...PENA, dataTermino: '2024-02-29' })?.erro).toBe('O término não pode ser antes do início.');
+    expect(recusaDaPena({ ...PENA, dataTermino: '2024-03-01' })).toBeNull();
   });
 
   it('monta o pedido; termino em branco vai como null', () => {

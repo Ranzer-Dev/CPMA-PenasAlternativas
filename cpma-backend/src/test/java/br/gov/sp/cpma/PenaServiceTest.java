@@ -136,7 +136,7 @@ public class PenaServiceTest {
         assertEquals(CalculadoraExecucaoPenal.calcularDataTerminoEstimada(INICIO, 200, 10), pena.getDataTermino());
         verify(instituicaoRepository, never()).findById(any());
         verify(instituicaoRepository, never()).findAllById(anyList());
-        verifyNoInteractions(usuarioRepository);
+        verify(usuarioRepository, never()).save(any());
     }
 
     @Test

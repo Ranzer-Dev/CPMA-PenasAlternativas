@@ -79,6 +79,14 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
     carregarDados();
   }, []);
 
+  // O servidor recusa jornada em instituicao que nao e da pena.
+  const penaEscolhida = penas.find((p) => p.idPena === penaId);
+  const instituicoesDaPena = instituicoes.filter(
+    (i) =>
+      i.idInstituicao === penaEscolhida?.instituicaoPrincipalId ||
+      penaEscolhida?.instituicoesVinculadasIds?.includes(i.idInstituicao)
+  );
+
   const escolherPena = (pena?: Pena) => {
     setPenaId(pena?.idPena ?? 0);
     setInstituicaoId(pena?.instituicaoPrincipalId ?? 0);
@@ -120,7 +128,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
   };
 
   const handleAdicionarMes = () => {
-    const inicioDaPena = penas.find((p) => p.idPena === penaId)?.dataInicio;
+    const inicioDaPena = penaEscolhida?.dataInicio;
     const novas: RowTemp[] = diasDaGradeMensal(new Date(), inicioDaPena).map((data) => ({
       id: `mes-${data}`,
       data,
@@ -306,7 +314,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
           >
             <option value={0}>Selecione a instituição...</option>
-            {instituicoes.map((i) => (
+            {instituicoesDaPena.map((i) => (
               <option key={i.idInstituicao} value={i.idInstituicao}>
                 {i.nome}
               </option>

@@ -14,6 +14,7 @@ import br.gov.sp.cpma.domain.repository.EventoAdministrativoRepository;
 import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.repository.RegistroDeTrabalhoRepository;
+import br.gov.sp.cpma.domain.repository.UsuarioRepository;
 import br.gov.sp.cpma.domain.util.Jornada;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -24,7 +25,6 @@ import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.List;
-import java.util.Optional;
 
 @Service
 public class RegistroTrabalhoService {
@@ -33,31 +33,33 @@ public class RegistroTrabalhoService {
 
     private final RegistroDeTrabalhoRepository registroRepository;
     private final PenaRepository penaRepository;
+    private final UsuarioRepository usuarioRepository;
     private final InstituicaoRepository instituicaoRepository;
     private final EventoAdministrativoRepository eventoRepository;
     private final Clock relogio;
 
     public RegistroTrabalhoService(RegistroDeTrabalhoRepository registroRepository,
                                   PenaRepository penaRepository,
+                                  UsuarioRepository usuarioRepository,
                                   InstituicaoRepository instituicaoRepository,
                                   EventoAdministrativoRepository eventoRepository,
                                   Clock relogio) {
         this.registroRepository = registroRepository;
         this.penaRepository = penaRepository;
+        this.usuarioRepository = usuarioRepository;
         this.instituicaoRepository = instituicaoRepository;
         this.eventoRepository = eventoRepository;
         this.relogio = relogio;
     }
 
+    /** Trava o apenado: dois lancamentos, ou um lancamento e uma edicao da pena, acontecem um por vez. */
     @Transactional
     public RegistroTrabalhoResponse registrar(CadastroRegistroTrabalhoRequest req) {
+        usuarioRepository.findByPenaWithLock(req.getPenaId());
         Pena pena = penaRepository.findById(req.getPenaId())
                 .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
 
-        // Instituicao informada e existente; senao, a principal da pena.
-        Instituicao instituicao = Optional.ofNullable(req.getInstituicaoId())
-                .flatMap(instituicaoRepository::findById)
-                .orElse(pena.getInstituicaoPrincipal());
+        Instituicao instituicao = instituicaoDaPena(req.getInstituicaoId(), pena);
 
         Jornada jornada = new Jornada(horario(req.getHorarioInicio()), horario(req.getHorarioAlmoco()),
                 horario(req.getHorarioVolta()), horario(req.getHorarioSaida()));
@@ -77,6 +79,21 @@ public class RegistroTrabalhoService {
 
         RegistroDeTrabalho salvo = registroRepository.save(reg);
         return new RegistroTrabalhoResponse(salvo);
+    }
+
+    /** Sem informar, vale a principal; informada, tem de ser a principal ou uma das vinculadas. */
+    private Instituicao instituicaoDaPena(Long id, Pena pena) {
+        Instituicao principal = pena.getInstituicaoPrincipal();
+        if (id == null || id.equals(principal.getIdInstituicao())) {
+            return principal;
+        }
+        return pena.getInstituicoesVinculadas().stream()
+                .filter(i -> id.equals(i.getIdInstituicao()))
+                .findFirst()
+                .orElseThrow(() -> instituicaoRepository.existsById(id)
+                        ? recusa("INSTITUICAO_FORA_DA_PENA", "Esta instituicao nao faz parte da pena. Para usa-la, altere a instituicao no cadastro da pena.",
+                                HttpStatus.UNPROCESSABLE_ENTITY)
+                        : recusa("INSTITUICAO_NOT_FOUND", "Instituicao nao encontrada", HttpStatus.NOT_FOUND));
     }
 
     /** Apaga um registro lancado errado e guarda quem apagou e o que havia nele. Para corrigir, lanca-se de novo. */
@@ -165,12 +182,16 @@ public class RegistroTrabalhoService {
             throw recusa("JORNADA_SEM_HORAS", "Informe a entrada e a saida de ao menos um turno em " + DIA.format(data) + ".",
                     HttpStatus.UNPROCESSABLE_ENTITY);
         }
-        boolean sobreposta = registroRepository.findByPena_IdPenaAndDataTrabalho(pena.getIdPena(), data).stream()
-                .anyMatch(r -> r.jornada().sobrepoe(jornada));
-        if (sobreposta) {
-            throw recusa("JORNADA_SOBREPOSTA", "Ja existe registro em " + DIA.format(data) + " que coincide com estes horarios.",
-                    HttpStatus.CONFLICT);
-        }
+        // Em qualquer pena do apenado: a mesma hora de trabalho nao conta duas vezes.
+        registroRepository.findByPena_Usuario_IdUsuarioAndDataTrabalho(pena.getUsuario().getIdUsuario(), data).stream()
+                .filter(r -> r.jornada().sobrepoe(jornada))
+                .findFirst()
+                .ifPresent(r -> {
+                    boolean mesmaPena = r.getPena().getIdPena().equals(pena.getIdPena());
+                    throw recusa("JORNADA_SOBREPOSTA", "Ja existe registro em " + DIA.format(data)
+                            + (mesmaPena ? "" : ", em outra pena deste apenado (" + r.getPena().getTipoPena() + "),")
+                            + " que coincide com estes horarios.", HttpStatus.CONFLICT);
+                });
     }
 
     private static DomainException recusa(String codigo, String mensagem, HttpStatus status) {

@@ -32,13 +32,13 @@ public record Jornada(LocalTime inicio, LocalTime almoco, LocalTime volta, Local
 
     /** Os horarios informados seguem a ordem do dia; so o almoco e a volta podem coincidir. */
     public boolean emOrdem() {
+        LocalTime voltaDepoisDoAlmoco = volta != null && volta.equals(almoco) ? null : volta;
         LocalTime anterior = null;
-        for (LocalTime horario : new LocalTime[]{inicio, almoco, volta, saida}) {
+        for (LocalTime horario : new LocalTime[]{inicio, almoco, voltaDepoisDoAlmoco, saida}) {
             if (horario == null) {
                 continue;
             }
-            boolean semIntervalo = horario == volta && volta.equals(almoco);
-            if (anterior != null && !horario.isAfter(anterior) && !semIntervalo) {
+            if (anterior != null && !horario.isAfter(anterior)) {
                 return false;
             }
             anterior = horario;

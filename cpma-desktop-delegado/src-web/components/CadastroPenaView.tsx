@@ -129,7 +129,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
     setFieldErrors({});
     setSucesso(null);
 
-    const recusa = recusaDaPena({ usuarioId, instituicaoId });
+    const recusa = recusaDaPena({ usuarioId, instituicaoId, dataInicio, dataTermino });
     if (recusa) {
       setErro(recusa.erro);
       return;

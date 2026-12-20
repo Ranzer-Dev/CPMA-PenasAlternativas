@@ -20,7 +20,9 @@ A pena liga um apenado a uma instituicao principal, com carga total e semanal. O
 ## Regras
 
 - Cadastro (`POST /penas`, `PenaService.cadastrar`) exige `usuarioId`, `instituicaoId`, `tipoPena`, `dataInicio`, `horasSemanais` e `horasTotais` (minimo 1 cada). Resposta sempre `201`, inclusive no reenvio.
-- Edicao (`PUT /penas/{id}`, `PenaService.atualizar`) nao tem `@Valid`: as validacoes de campo valem so no cadastro.
+- Edicao (`PUT /penas/{id}`, `PenaService.atualizar`) nao tem `@Valid`, porque campo ausente mantem o valor.
+- Limites, no cadastro e na edicao (`recalcularPrazo`): 1 a 5000 horas totais e 1 a 44 semanais (`HORAS_INVALIDAS`, 422); termino nao anterior ao inicio (`TERMINO_ANTES_DO_INICIO`, 422).
+- A edicao respeita as jornadas (`recusarContraJornadas`): nao reduz o total abaixo do cumprido (`HORAS_ABAIXO_DO_CUMPRIDO`, 409) nem adia o inicio para depois do primeiro dia trabalhado (`INICIO_DEPOIS_DE_JORNADA`, 409). So barra a mudanca: pena que ja estava assim no banco continua editavel nos outros campos. Trava o apenado, como o lancamento de jornada.
 - Chave de idempotencia: `chaveIdempotencia` (UUID, opcional) em `CadastroPenaRequest`, coluna `pena.chave_idempotencia` com restricao UNIQUE (`V3__pena_chave_idempotencia.sql`). So vale no cadastro; a edicao nao a altera.
 - Trava: `UsuarioRepository.findByIdWithLock` (`PESSIMISTIC_WRITE`) e a primeira coisa do cadastro. Dois envios do mesmo apenado correm um por vez; a busca pela chave acontece depois da trava. Nao mova a busca para antes.
 - Reenvio com a mesma chave: devolve a pena ja criada, sem nova pena e sem avancar o codigo do apenado. Se qualquer dado diferir, `PENA_JA_CADASTRADA` (409). `dataTermino` e `outrasInstituicoesIds` ausentes no reenvio nao contam na comparacao (`mesmosDados`).
@@ -46,7 +48,7 @@ Painel (`CadastroPenaView`):
 Qual pena cada tela mostra: `GET /penas/usuario/{id}` vem por `dataInicio` decrescente e, no empate, pela cadastrada por ultimo. Com mais de uma pena, nenhuma tela decide sozinha sem deixar as outras a vista:
 - Ficha (`DetalheApenadoView.tsx`): abre na mais recente e mostra um seletor. Resumo e registros sao os da pena escolhida; enquanto carregam ou se falharem aparece "—", nunca zero.
 - Totem (`EtapaProntuario.tsx`): um botao por pena. `carregarProntuarioApenado` ja traz resumo e registros de todas (`PenaDoProntuario`).
-- Folha de ponto (`CadastroRegistroDeTrabalhoView.tsx`): a pena unica vem escolhida; com mais de uma, o delegado escolhe, ou vale a que estava aberta na ficha. A instituicao acompanha a pena.
+- Folha de ponto (`CadastroRegistroDeTrabalhoView.tsx`): a pena unica vem escolhida; com mais de uma, o delegado escolhe, ou vale a que estava aberta na ficha. A instituicao acompanha a pena, e a lista so traz as da pena (principal e vinculadas). O painel nao tem campo para vincular outras: para lancar em outro lugar, muda-se a instituicao da pena.
 
 ## Armadilhas
 

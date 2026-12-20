@@ -67,7 +67,7 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | POST `/totem/etapa2/validar-biometria` | TOTEM | `ValidarBiometriaEtapa2Request` -> `ValidarAcessoResponse` com `tokenSessao`; 403 `BIOMETRIA_MISMATCH` |
 | POST `/totem/reconhecer` | ADMIN e TOTEM | `ReconhecimentoFacialRequest`; 200 tambem quando nao reconhece |
 
-Erros de `POST /registros-trabalho`: 404 `PENA_NOT_FOUND`; 422 `DATA_FUTURA`, `DATA_ANTERIOR_A_PENA`, `HORARIOS_FORA_DE_ORDEM`, `JORNADA_SEM_HORAS`; 409 `JORNADA_SOBREPOSTA`. Etapa 2 e reconhecimento: 502 `BIOMETRIC_SERVICE_ERROR` e 503 `BIOMETRIC_SERVICE_UNAVAILABLE` vem de `BiometriaClientService`. Regras de jornada: [jornada-e-datas.md](jornada-e-datas.md). Fluxo do totem: [totem-e-acesso.md](totem-e-acesso.md).
+Erros de `POST /registros-trabalho`: 404 `PENA_NOT_FOUND`; 422 `DATA_FUTURA`, `DATA_ANTERIOR_A_PENA`, `HORARIOS_FORA_DE_ORDEM`, `JORNADA_SEM_HORAS`; 409 `JORNADA_SOBREPOSTA`; 422 `INSTITUICAO_FORA_DA_PENA`. `POST` e `PUT /penas`: 422 `HORAS_INVALIDAS`, `TERMINO_ANTES_DO_INICIO`; so no `PUT`, 409 `HORAS_ABAIXO_DO_CUMPRIDO`, `INICIO_DEPOIS_DE_JORNADA`. Etapa 2 e reconhecimento: 502 `BIOMETRIC_SERVICE_ERROR` e 503 `BIOMETRIC_SERVICE_UNAVAILABLE` vem de `BiometriaClientService`. Regras de jornada: [jornada-e-datas.md](jornada-e-datas.md). Fluxo do totem: [totem-e-acesso.md](totem-e-acesso.md).
 
 Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/health`, GET `/camera/stream`, GET `/camera/capture`, POST `/camera/release`, POST `/detect`, POST `/compare`. O backend chama so `/compare`, contrato em `contracts/facial-compare.json`.
 
@@ -94,7 +94,7 @@ Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/h
 ## Armadilhas
 
 - A semantica de nulo muda por recurso. Antes de mexer num PUT ou num formulario, leia esta tabela e o teste do service.
-- `PUT /penas` nao passa por `@Valid`: limites de `horasSemanais` e `horasTotais` so valem no POST.
+- `PUT /penas` nao passa por `@Valid`; limites de horas e datas sao conferidos em `PenaService`, no cadastro e na edicao.
 - `terminalId` das etapas 1 e 2 e aceito e nao e gravado em lugar nenhum.
 - `GET /usuarios` devolve a `foto` de todos; o painel chama essa rota em varias telas.
 - O prontuario que o totem consome tem contrato em `contracts/prontuario-apenado.json`; mudar `UsuarioResponse` ou `PenaResponse` exige rodar `ProntuarioContratoTest` e os testes do totem.

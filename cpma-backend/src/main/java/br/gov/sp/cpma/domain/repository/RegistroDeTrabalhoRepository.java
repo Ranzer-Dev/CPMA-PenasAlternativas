@@ -18,7 +18,10 @@ public interface RegistroDeTrabalhoRepository extends JpaRepository<RegistroDeTr
 
     List<RegistroDeTrabalho> findByPena_IdPenaAndDataTrabalhoBetweenOrderByDataTrabalhoAsc(Long penaId, java.time.LocalDate inicio, java.time.LocalDate fim);
 
-    List<RegistroDeTrabalho> findByPena_IdPenaAndDataTrabalho(Long penaId, java.time.LocalDate dataTrabalho);
+    List<RegistroDeTrabalho> findByPena_Usuario_IdUsuarioAndDataTrabalho(Long usuarioId, java.time.LocalDate dataTrabalho);
+
+    @Query("SELECT MIN(r.dataTrabalho) FROM RegistroDeTrabalho r WHERE r.pena.idPena = :penaId")
+    Optional<java.time.LocalDate> primeiroDiaTrabalhado(@Param("penaId") Long penaId);
 
     @Query("SELECT COALESCE(SUM(r.minutosCumpridos), 0) FROM RegistroDeTrabalho r WHERE r.pena.idPena = :penaId")
     long somarMinutosCumpridosPorPena(@Param("penaId") Long penaId);

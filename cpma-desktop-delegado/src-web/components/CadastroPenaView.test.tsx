@@ -14,7 +14,7 @@ let pedidos: any[];
 let penas: any[];
 
 beforeEach(() => {
-  estimar = async () => json(200, { tempoEstimadoMeses: 3.75, dataTerminoEstimada: '2026-06-01' });
+  estimar = async () => json(200, { tempoEstimadoMeses: 3.75, dataTerminoEstimada: '2099-06-01' });
   salvar = async () => json(201, { idPena: 1 });
   pedidos = [];
   penas = [];
@@ -84,7 +84,7 @@ describe('cadastro de pena', () => {
 
   it('mostra o termino calculado pelo backend', async () => {
     const tela = await abrir();
-    await waitFor(() => expect(termino(tela).value).toBe('2026-06-01'));
+    await waitFor(() => expect(termino(tela).value).toBe('2099-06-01'));
     expect(screen.queryByText(/calculado pelo servidor ao salvar/)).toBeNull();
   });
 
@@ -101,10 +101,18 @@ describe('cadastro de pena', () => {
     let responder!: (r: Response) => void;
     estimar = () => new Promise((ok) => { responder = ok; });
     const tela = await abrir();
-    fireEvent.change(termino(tela), { target: { value: '2026-12-24' } });
-    responder(json(200, { tempoEstimadoMeses: 9, dataTerminoEstimada: '2026-06-01' }));
+    fireEvent.change(termino(tela), { target: { value: '2099-12-24' } });
+    responder(json(200, { tempoEstimadoMeses: 9, dataTerminoEstimada: '2099-06-01' }));
     await screen.findByText(/9 meses/);
-    expect(termino(tela).value).toBe('2026-12-24');
+    expect(termino(tela).value).toBe('2099-12-24');
+  });
+
+  it('termino antes do inicio e recusado sem enviar', async () => {
+    const tela = await abrir();
+    fireEvent.change(termino(tela), { target: { value: '2020-01-01' } });
+    fireEvent.submit(tela.querySelector('form')!);
+    await screen.findByText('O término não pode ser antes do início.');
+    expect(pedidos).toEqual([]);
   });
 
   it('abre sem apenado nem instituicao, e salvar assim e recusado', async () => {

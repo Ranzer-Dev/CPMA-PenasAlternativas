@@ -33,13 +33,13 @@ O servidor e a unica fonte dos minutos cumpridos. Os horarios entram como texto 
 
 `POST /registros-trabalho` -> `RegistroTrabalhoService.registrar`:
 
-1. Pena inexistente: `PENA_NOT_FOUND` (404). Instituicao ausente ou inexistente cai na principal da pena.
+1. Trava o apenado (`UsuarioRepository.findByPenaWithLock`) antes de ler a pena: lancamentos e edicao da pena dele acontecem um por vez. Nao leia a pena antes da trava. Pena inexistente: `PENA_NOT_FOUND` (404). Instituicao ausente vale a principal; informada, tem de ser a principal ou uma vinculada: `INSTITUICAO_FORA_DA_PENA` (422) ou `INSTITUICAO_NOT_FOUND` (404).
 2. `@Pattern` de `FormatoHorario` no DTO: horario fora de `HH:mm` (00:00 a 23:59) -> `VALIDATION_FAILED` (422). Vazio equivale a nao informado. Data impossivel (2026-02-30) -> `MALFORMED_REQUEST` (400).
 3. `validarData`: depois de hoje -> `DATA_FUTURA` (422); antes de `Pena.dataInicio` -> `DATA_ANTERIOR_A_PENA` (422). O dia de hoje e o primeiro dia da pena valem.
-4. `validarJornada`: fora de ordem -> `HORARIOS_FORA_DE_ORDEM` (422); zero minutos -> `JORNADA_SEM_HORAS` (422); coincide com outro registro da mesma pena no mesmo dia -> `JORNADA_SOBREPOSTA` (409).
+4. `validarJornada`: fora de ordem -> `HORARIOS_FORA_DE_ORDEM` (422); zero minutos -> `JORNADA_SEM_HORAS` (422); coincide com outro registro do apenado no mesmo dia, em qualquer pena dele -> `JORNADA_SOBREPOSTA` (409).
 5. Grava `minutosCumpridos = jornada.minutos()`.
 
-Ordem (`Jornada.emOrdem`): os horarios informados seguem entrada, almoco, volta, saida, estritamente crescentes. So almoco e volta podem ser iguais. Nao ha turno noturno (22:00 a 02:00 e recusado). Sem volta, a tarde nao conta (so o primeiro turno soma).
+Ordem (`Jornada.emOrdem`): os horarios informados seguem entrada, almoco, volta, saida, estritamente crescentes. So almoco e volta podem ser iguais, e nesse caso contam como um horario so. Nao ha turno noturno (22:00 a 02:00 e recusado). Sem volta, a tarde nao conta (so o primeiro turno soma).
 
 Sobreposicao (`Jornada.sobrepoe`): compara turnos; encostar (fim de um = inicio do outro) e permitido.
 
@@ -71,6 +71,7 @@ Onde cada tela mostra:
   `cd cpma-backend && CPMA_TEST_DB_URL=jdbc:postgresql://127.0.0.1:55432/cpma mvn -o -q test`
   Subir o backend aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes usam so `CPMA_TEST_DB_URL`.
 - Minutos e contrato: `cpma-backend/src/test/java/br/gov/sp/cpma/JornadaTest.java`; painel: `cpma-desktop-delegado/src-web/utils/formatters.test.ts`.
+- Envios simultaneos, duas penas, instituicao e edicao da pena, com banco: `cpma-backend/src/test/java/br/gov/sp/cpma/RegrasDasHorasTest.java`.
 - Validacoes, sobreposicao, resumo exato: `cpma-backend/src/test/java/br/gov/sp/cpma/RegistroTrabalhoServiceTest.java`.
 - Conversao de horas e percentual: `cpma-backend/src/test/java/br/gov/sp/cpma/CalculadoraExecucaoPenalTest.java`.
 - Migracao V2: `cpma-backend/src/test/java/br/gov/sp/cpma/MigracaoDatasTest.java`.

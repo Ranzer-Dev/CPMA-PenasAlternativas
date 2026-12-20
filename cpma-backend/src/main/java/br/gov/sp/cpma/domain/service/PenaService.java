@@ -24,6 +24,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -32,6 +33,10 @@ import java.util.Set;
 
 @Service
 public class PenaService {
+
+    private static final int MAXIMO_HORAS_TOTAIS = 5000;
+    private static final int MAXIMO_HORAS_SEMANAIS = 44;
+    private static final DateTimeFormatter DIA = DateTimeFormatter.ofPattern("dd/MM/yyyy");
 
     private final PenaRepository penaRepository;
     private final UsuarioRepository usuarioRepository;
@@ -135,18 +140,41 @@ public class PenaService {
         return new PenaResponse(p);
     }
 
+    /** Trava o apenado, como o lancamento de jornada: o que ja foi cumprido nao muda durante a conferencia. */
     @Transactional
     public PenaResponse atualizar(Long idPena, CadastroPenaRequest req) {
+        usuarioRepository.findByPenaWithLock(idPena);
         Pena pena = penaRepository.findById(idPena)
                 .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
         if (req.getInstituicaoId() != null) {
             pena.setInstituicaoPrincipal(instituicaoRepository.findById(req.getInstituicaoId())
                     .orElseThrow(() -> new DomainException("INSTITUICAO_NOT_FOUND", "Instituicao principal nao encontrada", HttpStatus.NOT_FOUND)));
         }
+        recusarContraJornadas(pena, req);
         mesclarDados(pena, req);
         recalcularPrazo(pena, req.getDataTermino());
         vincularOutras(pena, req.getOutrasInstituicoesIds());
         return new PenaResponse(penaRepository.save(pena));
+    }
+
+    /** So barra a mudanca que contraria as jornadas; uma pena que ja estava assim continua editavel. */
+    private void recusarContraJornadas(Pena pena, CadastroPenaRequest req) {
+        Integer total = req.getHorasTotais();
+        if (total != null && total < pena.getHorasTotais()) {
+            long cumpridos = registroRepository.somarMinutosCumpridosPorPena(pena.getIdPena());
+            if (total * 60L < cumpridos) {
+                throw new DomainException("HORAS_ABAIXO_DO_CUMPRIDO", String.format(
+                        "O apenado ja cumpriu %dh%02d nesta pena. O total de horas nao pode ser menor do que isso.", cumpridos / 60, cumpridos % 60),
+                        HttpStatus.CONFLICT);
+            }
+        }
+        LocalDate inicio = req.getDataInicio();
+        if (inicio != null && pena.getDataInicio() != null && inicio.isAfter(pena.getDataInicio())) {
+            registroRepository.primeiroDiaTrabalhado(pena.getIdPena()).filter(inicio::isAfter).ifPresent(dia -> {
+                throw new DomainException("INICIO_DEPOIS_DE_JORNADA",
+                        "Ha registro de trabalho em " + DIA.format(dia) + ". O inicio da pena nao pode ser depois desse dia.", HttpStatus.CONFLICT);
+            });
+        }
     }
 
     /** Aplica os campos informados no pedido; campo nulo (ou tipo em branco) mantem o valor atual. */
@@ -164,9 +192,17 @@ public class PenaService {
 
     /**
      * Tempo estimado em meses e data de termino. O termino informado vale; sem ele, e estimado a partir
-     * do inicio e das horas; sem inicio, fica vazio.
+     * do inicio e das horas; sem inicio, fica vazio. Recusa horas fora do limite e termino antes do inicio.
      */
     private static void recalcularPrazo(Pena pena, LocalDate terminoInformado) {
+        if (foraDoLimite(pena.getHorasTotais(), MAXIMO_HORAS_TOTAIS) || foraDoLimite(pena.getHorasSemanais(), MAXIMO_HORAS_SEMANAIS)) {
+            throw new DomainException("HORAS_INVALIDAS", "Use de 1 a " + MAXIMO_HORAS_TOTAIS + " horas totais e de 1 a "
+                    + MAXIMO_HORAS_SEMANAIS + " horas por semana.", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
+        if (terminoInformado != null && pena.getDataInicio() != null && terminoInformado.isBefore(pena.getDataInicio())) {
+            throw new DomainException("TERMINO_ANTES_DO_INICIO", "O termino nao pode ser antes do inicio da pena ("
+                    + DIA.format(pena.getDataInicio()) + ").", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
         pena.setTempoPena(CalculadoraExecucaoPenal.estimarMeses(pena.getHorasTotais(), pena.getHorasSemanais()));
         LocalDate termino = terminoInformado;
         if (termino == null && pena.getDataInicio() != null) {
@@ -174,6 +210,10 @@ public class PenaService {
                     pena.getDataInicio(), pena.getHorasTotais(), pena.getHorasSemanais());
         }
         pena.setDataTermino(termino);
+    }
+
+    private static boolean foraDoLimite(int horas, int maximo) {
+        return horas < 1 || horas > maximo;
     }
 
     /** Lista nula mantem os vinculos; lista informada (mesmo vazia) os substitui. */

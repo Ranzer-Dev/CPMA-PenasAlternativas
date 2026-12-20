@@ -15,6 +15,7 @@ import br.gov.sp.cpma.domain.repository.EventoAdministrativoRepository;
 import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.repository.RegistroDeTrabalhoRepository;
+import br.gov.sp.cpma.domain.repository.UsuarioRepository;
 import br.gov.sp.cpma.domain.service.RegistroTrabalhoService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -53,6 +54,8 @@ public class RegistroTrabalhoServiceTest {
     @Mock
     private PenaRepository penaRepository;
     @Mock
+    private UsuarioRepository usuarioRepository;
+    @Mock
     private InstituicaoRepository instituicaoRepository;
     @Mock
     private EventoAdministrativoRepository eventoRepository;
@@ -74,6 +77,10 @@ public class RegistroTrabalhoServiceTest {
         pena.setIdPena(50L);
         pena.setDataInicio(LocalDate.of(2026, 3, 2));
         pena.setInstituicaoPrincipal(principal);
+        pena.setInstituicoesVinculadas(List.of(instituicao(2L)));
+        Usuario usuario = new Usuario();
+        usuario.setIdUsuario(7L);
+        pena.setUsuario(usuario);
         lenient().when(penaRepository.findById(50L)).thenReturn(Optional.of(pena));
         lenient().when(registroRepository.save(any(RegistroDeTrabalho.class))).thenAnswer(inv -> inv.getArgument(0));
     }
@@ -97,6 +104,9 @@ public class RegistroTrabalhoServiceTest {
             "08:00, ,      ,      08:00, HORARIOS_FORA_DE_ORDEM",
             "08:00, 07:00, 13:00, 17:00, HORARIOS_FORA_DE_ORDEM",
             "08:00, 13:00, 12:00, 17:00, HORARIOS_FORA_DE_ORDEM",
+            "13:00, 12:00, 12:00, 17:00, HORARIOS_FORA_DE_ORDEM",
+            "08:00, 12:00, 12:00, 12:00, HORARIOS_FORA_DE_ORDEM",
+            "12:00, 12:00, 12:00, 17:00, HORARIOS_FORA_DE_ORDEM",
             "08:00, 12:00, 13:00, 12:30, HORARIOS_FORA_DE_ORDEM",
             "22:00, ,      ,      02:00, HORARIOS_FORA_DE_ORDEM",
             "08:00, ,      ,      ,      JORNADA_SEM_HORAS",
@@ -135,7 +145,7 @@ public class RegistroTrabalhoServiceTest {
         RegistroDeTrabalho existente = registro();
         existente.setHorarioInicio(LocalTime.of(8, 0));
         existente.setHorarioSaida(LocalTime.of(12, 0));
-        when(registroRepository.findByPena_IdPenaAndDataTrabalho(50L, LocalDate.of(2026, 3, 2))).thenReturn(List.of(existente));
+        when(registroRepository.findByPena_Usuario_IdUsuarioAndDataTrabalho(7L, LocalDate.of(2026, 3, 2))).thenReturn(List.of(existente));
 
         assertRecusa("JORNADA_SOBREPOSTA", pedido("11:59", null, null, "15:00"));
         assertEquals(180, registroService.registrar(pedido("12:00", null, null, "15:00")).getMinutosCumpridos());
@@ -170,9 +180,8 @@ public class RegistroTrabalhoServiceTest {
     }
 
     @Test
-    @DisplayName("Instituicao informada e existente e a do registro")
+    @DisplayName("Instituicao informada e vinculada a pena e a do registro")
     void instituicaoInformada() {
-        when(instituicaoRepository.findById(2L)).thenReturn(Optional.of(instituicao(2L)));
         CadastroRegistroTrabalhoRequest req = manha();
         req.setInstituicaoId(2L);
 
@@ -180,13 +189,14 @@ public class RegistroTrabalhoServiceTest {
     }
 
     @Test
-    @DisplayName("Instituicao inexistente ou ausente cai na instituicao principal da pena")
-    void instituicaoCaiNaPrincipal() {
-        when(instituicaoRepository.findById(9L)).thenReturn(Optional.empty());
-        CadastroRegistroTrabalhoRequest inexistente = manha();
-        inexistente.setInstituicaoId(9L);
+    @DisplayName("Sem instituicao no pedido vale a principal; inexistente ou de fora da pena e recusada")
+    void instituicaoAusenteOuDeFora() {
+        CadastroRegistroTrabalhoRequest outra = manha();
+        outra.setInstituicaoId(9L);
 
-        assertEquals(1L, registroService.registrar(inexistente).getInstituicaoId());
+        assertRecusa("INSTITUICAO_NOT_FOUND", outra);
+        when(instituicaoRepository.existsById(9L)).thenReturn(true);
+        assertRecusa("INSTITUICAO_FORA_DA_PENA", outra);
         assertEquals(1L, registroService.registrar(manha()).getInstituicaoId());
     }
 

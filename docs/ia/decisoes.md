@@ -28,6 +28,13 @@ Cada entrada diz o que vale hoje, por que, e o que nao refazer. Decisao nova ent
 - **Quem decidiu:** a pessoa responsavel (um PC so); a forma do primeiro acesso foi escolha tecnica.
 - **Prova:** `AcessoDoPainelTest`. Detalhes em [seguranca](seguranca.md).
 
+## 2026-12-20: a mesma hora nao conta em duas penas
+- **Contexto:** o mesmo horario podia ser lancado nas duas penas do apenado, ou duas vezes por envio simultaneo, e somava em dobro.
+- **Escolha:** a sobreposicao e conferida em todas as penas do apenado, com ele travado.
+- **Descartado:** restricao no banco (a regra e por turno, com horarios que podem faltar).
+- **Quem decidiu:** a pessoa responsavel aprovou a correcao; a forma e tecnica. O limite de 8 h por dia segue sem decisao.
+- **Prova:** `cpma-backend/src/test/java/br/gov/sp/cpma/RegrasDasHorasTest.java`. Detalhes em [jornada-e-datas](jornada-e-datas.md).
+
 ## 2026-12-20: PIN do operador no totem
 - **Contexto:** um toque abria a configuracao, e dali se trocava o servidor, saia do quiosque ou fechava o programa.
 - **Escolha:** PIN de 6 numeros criado na primeira abertura e conferido no processo principal do Electron, digitado na tela ou no teclado.

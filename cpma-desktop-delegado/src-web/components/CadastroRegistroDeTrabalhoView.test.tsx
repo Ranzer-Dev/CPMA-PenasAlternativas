@@ -106,6 +106,18 @@ describe('ninguem e escolhido pelo delegado', () => {
     expect(outra.instituicao.value).toBe('4');
   });
 
+  it('a lista so traz as instituicoes da pena escolhida', async () => {
+    penasDe[10] = [PENA_A, { ...PENA_B, instituicoesVinculadasIds: [3] }];
+    const tela = await abrir({ idUsuarioPreSelecionado: 10 });
+    await screen.findByRole('option', { name: /01\/01\/2021/ });
+    const opcoes = () => Array.from(tela.instituicao.options).slice(1).map((o) => o.text);
+    expect(opcoes()).toEqual([]);
+    fireEvent.change(tela.pena, { target: { value: '7' } });
+    expect(opcoes()).toEqual(['Escola']);
+    fireEvent.change(tela.pena, { target: { value: '8' } });
+    expect(opcoes()).toEqual(['Escola', 'Creche']);
+  });
+
   it('a pena aberta na ficha vem escolhida', async () => {
     penasDe[10] = [PENA_B, PENA_A];
     const tela = await abrir({ idUsuarioPreSelecionado: 10, idPenaPreSelecionada: 7 });

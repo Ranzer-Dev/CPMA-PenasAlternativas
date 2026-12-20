@@ -151,9 +151,10 @@ export interface FormPena {
   horasTotais: number;
 }
 
-export function recusaDaPena(f: Pick<FormPena, 'usuarioId' | 'instituicaoId'>): Recusa | null {
+export function recusaDaPena(f: Pick<FormPena, 'usuarioId' | 'instituicaoId' | 'dataInicio' | 'dataTermino'>): Recusa | null {
   if (!f.usuarioId) return { erro: 'Selecione um apenado.', campos: {} };
   if (!f.instituicaoId) return { erro: 'Selecione uma instituição parceira.', campos: {} };
+  if (f.dataTermino.trim() && f.dataTermino < f.dataInicio) return { erro: 'O término não pode ser antes do início.', campos: {} };
   return null;
 }
 
