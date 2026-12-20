@@ -28,5 +28,7 @@ public interface RegistroDeTrabalhoRepository extends JpaRepository<RegistroDeTr
     @Query("SELECT r FROM RegistroDeTrabalho r WHERE r.idRegistro = :id")
     Optional<RegistroDeTrabalho> findByIdWithLock(@Param("id") Long id);
 
-    void deleteByPena_IdPena(Long penaId);
+    boolean existsByPena_IdPena(Long penaId);
+
+    boolean existsByPena_Usuario_IdUsuario(Long usuarioId);
 }

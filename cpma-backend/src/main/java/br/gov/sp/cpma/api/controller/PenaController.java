@@ -4,6 +4,7 @@ import br.gov.sp.cpma.api.dto.CadastroPenaRequest;
 import br.gov.sp.cpma.api.dto.EstimativaPenaRequest;
 import br.gov.sp.cpma.api.dto.EstimativaPenaResponse;
 import br.gov.sp.cpma.api.dto.PenaResponse;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
 import br.gov.sp.cpma.domain.service.PenaService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -56,8 +57,9 @@ public class PenaController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> excluir(@PathVariable Long id) {
-        penaService.excluir(id);
+    public ResponseEntity<Void> excluir(@PathVariable Long id,
+                                        @RequestAttribute(AdminAutenticado.ATRIBUTO) AdminAutenticado admin) {
+        penaService.excluir(id, admin);
         return ResponseEntity.noContent().build();
     }
 

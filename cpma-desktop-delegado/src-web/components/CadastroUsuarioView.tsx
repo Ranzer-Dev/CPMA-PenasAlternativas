@@ -216,7 +216,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   };
 
   const handleExcluir = async (id: number) => {
-    if (!confirm('Deseja realmente excluir este apenado e seus vínculos do sistema?')) return;
+    if (!confirm('Excluir este apenado, com as penas e os códigos de acesso dele? Não dá para desfazer. Quem já tem horas lançadas não pode ser excluído.')) return;
     setErro(null);
     setSucesso(null);
     try {

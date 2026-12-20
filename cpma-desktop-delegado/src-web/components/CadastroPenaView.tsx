@@ -181,7 +181,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
   };
 
   const handleExcluir = async (id: number) => {
-    if (!confirm('Deseja excluir esta pena e seus registros de trabalho vinculados?')) return;
+    if (!confirm('Excluir esta pena? Não dá para desfazer. Pena com horas lançadas não pode ser excluída.')) return;
     setErro(null);
     setSucesso(null);
     try {

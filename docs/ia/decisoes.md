@@ -28,6 +28,13 @@ Cada entrada diz o que vale hoje, por que, e o que nao refazer. Decisao nova ent
 - **Quem decidiu:** a pessoa responsavel (um PC so); a forma do primeiro acesso foi escolha tecnica.
 - **Prova:** `AcessoDoPainelTest`. Detalhes em [seguranca](seguranca.md).
 
+## 2026-12-20: quem tem jornada nao se exclui
+- **Contexto:** excluir um apenado ou uma pena apagava as horas cumpridas e os registros de acesso, sem rastro.
+- **Escolha:** com jornada lancada, o servidor recusa (409). Sem jornada, exclui, guarda quem excluiu em `evento_administrativo` e mantem os registros de acesso, sem o vinculo.
+- **Descartado por ora:** arquivar em vez de excluir. Pede tela e filtro novos.
+- **Quem decidiu:** a pessoa responsavel pelo projeto.
+- **Prova:** `ExclusaoDeRegistroTest`, `PenaServiceTest`, `UsuarioServiceTest`.
+
 ## 2026-12-20: registro de trabalho errado se apaga, nao se edita
 - **Contexto:** nao havia como corrigir uma jornada lancada errada; a saida era excluir a pena inteira, com as horas certas.
 - **Escolha:** excluir a linha e lancar de novo. Quem apagou e o que havia no registro ficam em `evento_administrativo`, sem vinculo com as outras tabelas.

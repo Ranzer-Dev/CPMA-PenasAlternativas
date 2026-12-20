@@ -39,7 +39,7 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | GET `/usuarios` | ADMIN | lista de `UsuarioResponse` (com `foto`) |
 | GET `/usuarios/{id}` | ADMIN; APENADO se for o proprio id | `UsuarioResponse`; 404 `USER_NOT_FOUND` |
 | PUT `/usuarios/{id}` | ADMIN | mesmo corpo do POST; 409 se CPF ou codigo for de outro apenado |
-| DELETE `/usuarios/{id}` | ADMIN | 204 |
+| DELETE `/usuarios/{id}` | ADMIN | 204; 409 `APENADO_COM_JORNADA`; apaga penas e codigos, solta os logs de acesso e grava `evento_administrativo` |
 | POST `/instituicoes` | ADMIN | `CadastroInstituicaoRequest` (com `disponibilidades`) -> 201 `InstituicaoResponse`; 404 `TIPO_INSTITUICAO_NOT_FOUND` |
 | GET `/instituicoes` | ADMIN | lista ordenada por nome |
 | GET `/instituicoes/{id}` | ADMIN | `InstituicaoResponse`; 404 `INSTITUICAO_NOT_FOUND` |
@@ -50,7 +50,7 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | GET `/penas` | ADMIN | todas as penas |
 | GET `/penas/{id}` | ADMIN | 404 `PENA_NOT_FOUND` |
 | PUT `/penas/{id}` | ADMIN | `CadastroPenaRequest` sem `@Valid`; ver "Edicoes" |
-| DELETE `/penas/{id}` | ADMIN | 204; apaga os registros de trabalho e os vinculos |
+| DELETE `/penas/{id}` | ADMIN | 204; 409 `PENA_COM_JORNADA`; grava `evento_administrativo` |
 | GET `/penas/usuario/{usuarioId}` | ADMIN; APENADO se for o proprio id | lista por `dataInicio` decrescente |
 | GET `/penas/{id}/resumo` | ADMIN; APENADO se for dono da pena | `ResumoCumprimentoResponse` |
 | POST `/penas/estimativa` | ADMIN | `EstimativaPenaRequest` -> `EstimativaPenaResponse` |

@@ -2,6 +2,9 @@ package br.gov.sp.cpma;
 
 import br.gov.sp.cpma.api.dto.CadastroUsuarioRequest;
 import br.gov.sp.cpma.api.exception.DomainException;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
+import br.gov.sp.cpma.domain.entity.AcaoAdministrativa;
+import br.gov.sp.cpma.domain.repository.EventoAdministrativoRepository;
 import br.gov.sp.cpma.domain.entity.Administrador;
 import br.gov.sp.cpma.domain.entity.Instituicao;
 import br.gov.sp.cpma.domain.entity.Pena;
@@ -34,6 +37,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -55,6 +59,11 @@ public class UsuarioServiceTest {
     private CodigoAcessoApenadoRepository codigoAcessoRepository;
     @Mock
     private LogAcessoApenadoRepository logAcessoRepository;
+
+    @Mock
+    private EventoAdministrativoRepository eventoRepository;
+
+    private static final AdminAutenticado ADMIN = new AdminAutenticado(1L, "Delegada");
 
     @InjectMocks
     private UsuarioService usuarioService;
@@ -219,25 +228,34 @@ public class UsuarioServiceTest {
     // ---------- excluir ----------
 
     @Test
-    @DisplayName("excluir: apaga logs, codigos, e cada pena com seus registros, antes do apenado")
-    void excluirApagaEmOrdem() {
+    @DisplayName("excluir sem jornada: registra quem excluiu, solta os logs e apaga codigos e penas antes do apenado")
+    void excluirSemJornada() {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
         Pena p1 = pena(10L);
-        Pena p2 = pena(11L);
-        when(penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(7L)).thenReturn(List.of(p1, p2));
+        when(penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(7L)).thenReturn(List.of(p1));
 
-        usuarioService.excluir(7L);
+        usuarioService.excluir(7L, ADMIN);
 
         assertTrue(p1.getInstituicoesVinculadas().isEmpty());
-        assertTrue(p2.getInstituicoesVinculadas().isEmpty());
-        InOrder ordem = inOrder(logAcessoRepository, codigoAcessoRepository, registroRepository, penaRepository, usuarioRepository);
-        ordem.verify(logAcessoRepository).deleteByUsuario_IdUsuario(7L);
+        InOrder ordem = inOrder(eventoRepository, logAcessoRepository, codigoAcessoRepository, penaRepository, usuarioRepository);
+        ordem.verify(eventoRepository).save(argThat(e -> e.getAcao() == AcaoAdministrativa.APENADO_EXCLUIDO
+                && e.getAdminNome().equals("Delegada") && e.getIdUsuario() == 7L && e.getDetalhes().contains("Pena 10")));
+        ordem.verify(logAcessoRepository).desvincularDoUsuario(7L);
         ordem.verify(codigoAcessoRepository).deleteByUsuario_IdUsuario(7L);
-        ordem.verify(registroRepository).deleteByPena_IdPena(10L);
         ordem.verify(penaRepository).delete(p1);
-        ordem.verify(registroRepository).deleteByPena_IdPena(11L);
-        ordem.verify(penaRepository).delete(p2);
         ordem.verify(usuarioRepository).delete(usuario);
+    }
+
+    @Test
+    @DisplayName("excluir: com jornada responde APENADO_COM_JORNADA (409) e nao apaga nada")
+    void excluirComJornada() {
+        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
+        when(registroRepository.existsByPena_Usuario_IdUsuario(7L)).thenReturn(true);
+
+        DomainException ex = assertThrows(DomainException.class, () -> usuarioService.excluir(7L, ADMIN));
+
+        assertEquals("APENADO_COM_JORNADA", ex.getCode());
+        verifyNoInteractions(logAcessoRepository, codigoAcessoRepository, penaRepository, eventoRepository);
     }
 
     @Test
@@ -245,7 +263,7 @@ public class UsuarioServiceTest {
     void excluirInexistente() {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.empty());
 
-        DomainException ex = assertThrows(DomainException.class, () -> usuarioService.excluir(7L));
+        DomainException ex = assertThrows(DomainException.class, () -> usuarioService.excluir(7L, ADMIN));
 
         assertEquals("USER_NOT_FOUND", ex.getCode());
         verifyNoInteractions(logAcessoRepository, codigoAcessoRepository, penaRepository, registroRepository);

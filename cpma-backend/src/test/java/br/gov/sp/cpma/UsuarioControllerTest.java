@@ -5,6 +5,7 @@ import br.gov.sp.cpma.api.dto.CadastroUsuarioRequest;
 import br.gov.sp.cpma.api.dto.UsuarioResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.api.exception.GlobalExceptionHandler;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
 import br.gov.sp.cpma.domain.entity.Usuario;
 import br.gov.sp.cpma.domain.service.UsuarioService;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -118,12 +119,12 @@ public class UsuarioControllerTest {
     @Test
     @DisplayName("Deve excluir apenado com sucesso retornando status 204")
     void deveExcluirApenadoComSucesso() throws Exception {
-        doNothing().when(usuarioService).excluir(1L);
+        doNothing().when(usuarioService).excluir(1L, new AdminAutenticado(1L, "a"));
 
-        mockMvc.perform(delete("/usuarios/1"))
+        mockMvc.perform(delete("/usuarios/1").requestAttr(AdminAutenticado.ATRIBUTO, new AdminAutenticado(1L, "a")))
                 .andExpect(status().isNoContent());
 
-        verify(usuarioService).excluir(1L);
+        verify(usuarioService).excluir(1L, new AdminAutenticado(1L, "a"));
     }
 
     @Test

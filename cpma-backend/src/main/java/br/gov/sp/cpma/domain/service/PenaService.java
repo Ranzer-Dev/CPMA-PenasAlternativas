@@ -5,20 +5,24 @@ import br.gov.sp.cpma.api.dto.EstimativaPenaRequest;
 import br.gov.sp.cpma.api.dto.EstimativaPenaResponse;
 import br.gov.sp.cpma.api.dto.PenaResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
+import br.gov.sp.cpma.domain.entity.AcaoAdministrativa;
+import br.gov.sp.cpma.domain.entity.EventoAdministrativo;
 import br.gov.sp.cpma.domain.entity.Instituicao;
 import br.gov.sp.cpma.domain.entity.Pena;
 import br.gov.sp.cpma.domain.entity.Usuario;
+import br.gov.sp.cpma.domain.repository.EventoAdministrativoRepository;
 import br.gov.sp.cpma.domain.repository.InstituicaoRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.repository.RegistroDeTrabalhoRepository;
 import br.gov.sp.cpma.domain.repository.UsuarioRepository;
 import br.gov.sp.cpma.domain.util.CalculadoraExecucaoPenal;
 import br.gov.sp.cpma.domain.util.CodigoPenaCalculator;
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -33,22 +37,18 @@ public class PenaService {
     private final UsuarioRepository usuarioRepository;
     private final InstituicaoRepository instituicaoRepository;
     private final RegistroDeTrabalhoRepository registroRepository;
+    private final EventoAdministrativoRepository eventoRepository;
 
-    public PenaService(PenaRepository penaRepository,
-                       UsuarioRepository usuarioRepository,
-                       InstituicaoRepository instituicaoRepository) {
-        this(penaRepository, usuarioRepository, instituicaoRepository, null);
-    }
-
-    @Autowired
     public PenaService(PenaRepository penaRepository,
                        UsuarioRepository usuarioRepository,
                        InstituicaoRepository instituicaoRepository,
-                       RegistroDeTrabalhoRepository registroRepository) {
+                       RegistroDeTrabalhoRepository registroRepository,
+                       EventoAdministrativoRepository eventoRepository) {
         this.penaRepository = penaRepository;
         this.usuarioRepository = usuarioRepository;
         this.instituicaoRepository = instituicaoRepository;
         this.registroRepository = registroRepository;
+        this.eventoRepository = eventoRepository;
     }
 
     @Transactional
@@ -183,16 +183,29 @@ public class PenaService {
         }
     }
 
+    /** So exclui pena sem jornada: com horas lancadas, ela e a prova do que foi cumprido. */
     @Transactional
-    public void excluir(Long idPena) {
+    public void excluir(Long idPena, AdminAutenticado admin) {
         Pena pena = penaRepository.findById(idPena)
                 .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
-
-        if (registroRepository != null) {
-            registroRepository.deleteByPena_IdPena(idPena);
+        if (registroRepository.existsByPena_IdPena(idPena)) {
+            throw new DomainException("PENA_COM_JORNADA",
+                    "Esta pena tem registros de trabalho e nao pode ser excluida. Se algum foi lancado errado, exclua o registro na ficha do apenado.",
+                    HttpStatus.CONFLICT);
         }
+        Usuario usuario = pena.getUsuario();
+        eventoRepository.save(new EventoAdministrativo(Instant.now(), AcaoAdministrativa.PENA_EXCLUIDA, admin.id(), admin.nome(),
+                usuario != null ? usuario.getIdUsuario() : null, idPena, descricao(pena)));
         pena.getInstituicoesVinculadas().clear();
         penaRepository.delete(pena);
+    }
+
+    static String descricao(Pena pena) {
+        Usuario usuario = pena.getUsuario();
+        Instituicao instituicao = pena.getInstituicaoPrincipal();
+        return "Pena " + pena.getIdPena() + " de " + (usuario != null ? usuario.getNome() : "-") + ": " + pena.getTipoPena()
+                + ", inicio " + pena.getDataInicio() + ", " + pena.getHorasTotais() + "h no total, " + pena.getHorasSemanais()
+                + "h por semana, instituicao " + (instituicao != null ? instituicao.getNome() : "-");
     }
 
     @Transactional(readOnly = true)

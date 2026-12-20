@@ -53,7 +53,7 @@ Vitest fixa `TZ=America/Sao_Paulo` em `vitest.config.ts` e resolve `@contracts` 
 | `TotemServiceTest`, `TotemConcurrencyTest` | etapas 1 e 2; codigo de uso unico sob concorrencia |
 | `RegistroTrabalhoServiceTest`, `JornadaTest` | minutos exatos, dia futuro ou anterior a pena, sobreposicao |
 | `AcessoDoPainelTest` | login so da propria maquina; conta antiga precisa trocar a senha |
-| `ExclusaoDeRegistroTest` | apagar registro tira as horas do total, deixa um evento e aguenta dois pedidos simultaneos |
+| `ExclusaoDeRegistroTest` | apagar registro tira as horas do total e deixa um evento; com jornada, pena e apenado nao saem; sem jornada, a auditoria de acesso fica |
 | `PenaServiceTest`, `PenaIdempotenciaTest` | edicao com nulo mantendo; mesma chave cria uma pena so |
 | `CalculadoraExecucaoPenalTest`, `CodigoPenaCalculatorTest` | limites da LEP, termino estimado, codigo `1a`, `1z`, `2a` |
 | `MigracaoDatasTest` | `V2` converte dados antigos e manda o ilegivel para revisao |

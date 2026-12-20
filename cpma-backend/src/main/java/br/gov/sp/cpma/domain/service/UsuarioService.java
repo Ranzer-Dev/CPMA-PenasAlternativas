@@ -3,7 +3,10 @@ package br.gov.sp.cpma.domain.service;
 import br.gov.sp.cpma.api.dto.CadastroUsuarioRequest;
 import br.gov.sp.cpma.api.dto.UsuarioResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
+import br.gov.sp.cpma.domain.entity.AcaoAdministrativa;
 import br.gov.sp.cpma.domain.entity.Administrador;
+import br.gov.sp.cpma.domain.entity.EventoAdministrativo;
 import br.gov.sp.cpma.domain.entity.Pena;
 import br.gov.sp.cpma.domain.entity.Usuario;
 import br.gov.sp.cpma.domain.repository.*;
@@ -11,6 +14,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.Collectors;
 
@@ -23,19 +27,22 @@ public class UsuarioService {
     private final RegistroDeTrabalhoRepository registroRepository;
     private final CodigoAcessoApenadoRepository codigoAcessoRepository;
     private final LogAcessoApenadoRepository logAcessoRepository;
+    private final EventoAdministrativoRepository eventoRepository;
 
     public UsuarioService(UsuarioRepository usuarioRepository,
                           AdministradorRepository administradorRepository,
                           PenaRepository penaRepository,
                           RegistroDeTrabalhoRepository registroRepository,
                           CodigoAcessoApenadoRepository codigoAcessoRepository,
-                          LogAcessoApenadoRepository logAcessoRepository) {
+                          LogAcessoApenadoRepository logAcessoRepository,
+                          EventoAdministrativoRepository eventoRepository) {
         this.usuarioRepository = usuarioRepository;
         this.administradorRepository = administradorRepository;
         this.penaRepository = penaRepository;
         this.registroRepository = registroRepository;
         this.codigoAcessoRepository = codigoAcessoRepository;
         this.logAcessoRepository = logAcessoRepository;
+        this.eventoRepository = eventoRepository;
     }
 
     @Transactional
@@ -103,13 +110,23 @@ public class UsuarioService {
                 .orElseThrow(() -> new DomainException("USER_NOT_FOUND", "Apenado nao encontrado com o ID fornecido: " + id, HttpStatus.NOT_FOUND));
     }
 
+    /** So exclui quem nao tem jornada. Os registros de acesso ficam na auditoria, sem o vinculo. */
     @Transactional
-    public void excluir(Long id) {
+    public void excluir(Long id, AdminAutenticado admin) {
         Usuario usuario = buscar(id);
-        logAcessoRepository.deleteByUsuario_IdUsuario(id);
+        if (registroRepository.existsByPena_Usuario_IdUsuario(id)) {
+            throw new DomainException("APENADO_COM_JORNADA",
+                    "Este apenado tem registros de trabalho e nao pode ser excluido: eles sao a prova das horas cumpridas.",
+                    HttpStatus.CONFLICT);
+        }
+        List<Pena> penas = penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(id);
+        eventoRepository.save(new EventoAdministrativo(Instant.now(), AcaoAdministrativa.APENADO_EXCLUIDO, admin.id(), admin.nome(), id, null,
+                "Apenado " + id + ": " + usuario.getNome() + ", codigo " + usuario.getCodigo()
+                        + penas.stream().map(p -> "; " + PenaService.descricao(p)).collect(Collectors.joining())));
+
+        logAcessoRepository.desvincularDoUsuario(id);
         codigoAcessoRepository.deleteByUsuario_IdUsuario(id);
-        for (Pena pena : penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(id)) {
-            registroRepository.deleteByPena_IdPena(pena.getIdPena());
+        for (Pena pena : penas) {
             pena.getInstituicoesVinculadas().clear();
             penaRepository.delete(pena);
         }

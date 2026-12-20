@@ -6,6 +6,7 @@ import br.gov.sp.cpma.api.dto.EstimativaPenaRequest;
 import br.gov.sp.cpma.api.dto.EstimativaPenaResponse;
 import br.gov.sp.cpma.api.dto.PenaResponse;
 import br.gov.sp.cpma.api.exception.GlobalExceptionHandler;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
 import br.gov.sp.cpma.domain.entity.Instituicao;
 import br.gov.sp.cpma.domain.entity.Pena;
 import br.gov.sp.cpma.domain.entity.Usuario;
@@ -174,11 +175,11 @@ public class PenaControllerTest {
     @Test
     @DisplayName("Deve excluir pena com sucesso retornando status 204")
     void deveExcluirPenaComSucesso() throws Exception {
-        doNothing().when(penaService).excluir(100L);
+        doNothing().when(penaService).excluir(100L, new AdminAutenticado(1L, "a"));
 
-        mockMvc.perform(delete("/penas/100"))
+        mockMvc.perform(delete("/penas/100").requestAttr(AdminAutenticado.ATRIBUTO, new AdminAutenticado(1L, "a")))
                 .andExpect(status().isNoContent());
 
-        verify(penaService).excluir(100L);
+        verify(penaService).excluir(100L, new AdminAutenticado(1L, "a"));
     }
 }

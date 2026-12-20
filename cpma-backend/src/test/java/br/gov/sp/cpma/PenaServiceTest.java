@@ -3,6 +3,9 @@ package br.gov.sp.cpma;
 import br.gov.sp.cpma.api.dto.CadastroPenaRequest;
 import br.gov.sp.cpma.api.dto.PenaResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
+import br.gov.sp.cpma.domain.entity.AcaoAdministrativa;
+import br.gov.sp.cpma.domain.repository.EventoAdministrativoRepository;
 import br.gov.sp.cpma.domain.entity.Instituicao;
 import br.gov.sp.cpma.domain.entity.Pena;
 import br.gov.sp.cpma.domain.entity.Usuario;
@@ -38,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -55,6 +59,11 @@ public class PenaServiceTest {
     private InstituicaoRepository instituicaoRepository;
     @Mock
     private RegistroDeTrabalhoRepository registroRepository;
+
+    @Mock
+    private EventoAdministrativoRepository eventoRepository;
+
+    private static final AdminAutenticado ADMIN = new AdminAutenticado(1L, "Delegada");
 
     @InjectMocks
     private PenaService penaService;
@@ -299,16 +308,29 @@ public class PenaServiceTest {
     // ---------- excluir ----------
 
     @Test
-    @DisplayName("excluir: apaga registros, desfaz vinculos e apaga a pena, nessa ordem")
-    void excluirApagaEmOrdem() {
+    @DisplayName("excluir sem jornada: registra quem excluiu, desfaz vinculos e apaga a pena")
+    void excluirSemJornada() {
         when(penaRepository.findById(50L)).thenReturn(Optional.of(pena));
 
-        penaService.excluir(50L);
+        penaService.excluir(50L, ADMIN);
 
         assertTrue(pena.getInstituicoesVinculadas().isEmpty());
-        InOrder ordem = inOrder(registroRepository, penaRepository);
-        ordem.verify(registroRepository).deleteByPena_IdPena(50L);
+        InOrder ordem = inOrder(eventoRepository, penaRepository);
+        ordem.verify(eventoRepository).save(argThat(e -> e.getAcao() == AcaoAdministrativa.PENA_EXCLUIDA && e.getIdPena() == 50L && e.getIdAdmin() == 1L));
         ordem.verify(penaRepository).delete(pena);
+    }
+
+    @Test
+    @DisplayName("excluir: com jornada responde PENA_COM_JORNADA (409) e nao apaga")
+    void excluirComJornada() {
+        when(penaRepository.findById(50L)).thenReturn(Optional.of(pena));
+        when(registroRepository.existsByPena_IdPena(50L)).thenReturn(true);
+
+        DomainException ex = assertThrows(DomainException.class, () -> penaService.excluir(50L, ADMIN));
+
+        assertEquals("PENA_COM_JORNADA", ex.getCode());
+        verify(penaRepository, never()).delete(any());
+        verifyNoInteractions(eventoRepository);
     }
 
     @Test
@@ -316,7 +338,7 @@ public class PenaServiceTest {
     void excluirPenaInexistente() {
         when(penaRepository.findById(50L)).thenReturn(Optional.empty());
 
-        DomainException ex = assertThrows(DomainException.class, () -> penaService.excluir(50L));
+        DomainException ex = assertThrows(DomainException.class, () -> penaService.excluir(50L, ADMIN));
 
         assertEquals("PENA_NOT_FOUND", ex.getCode());
         verifyNoInteractions(registroRepository);

@@ -32,7 +32,7 @@ A pena liga um apenado a uma instituicao principal, com carga total e semanal. O
 - Edicao com campo nulo mantem o valor (`mesclarDados`): `tipoPena` nulo ou em branco, datas, horas, textos, `instituicaoId`. Para limpar `descricao`, `atividadesAcordadas` ou `diasSemanaEHorariosDisponivel`, o pedido manda `""`. `outrasInstituicoesIds` nulo mantem os vinculos; lista informada, mesmo vazia, substitui. Mas o termino e recalculado em toda edicao: sem `dataTermino` no pedido, o termino volta a ser o estimado (o informado antes se perde).
 - Codigo da pena: `CodigoPenaCalculator.calcularProximoCodigo(quantidade)` com a quantidade de penas do apenado antes de gravar: `1a`, `1b`, ... `1z`, `2a`. Exemplos no glossario.
 - Codigo do apenado e a mesma coluna: `Usuario.codigo`. O apenado nasce com o codigo informado no cadastro (o painel sugere `PENA-001`, `proximoCodigoApenado`); cada pena cadastrada o sobrescreve com o codigo dela. `PenaResponse.codigoAtualUsuario` le essa coluna. Excluir pena nao recalcula o codigo.
-- Exclusao (`DELETE /penas/{id}`): apaga primeiro os registros de trabalho da pena e limpa as instituicoes vinculadas; `PENA_NOT_FOUND` (404) se nao existe. Excluir o apenado (`UsuarioService.excluir`) apaga logs, codigos de acesso, penas e registros dele.
+- Exclusao (`DELETE /penas/{id}`): so de pena sem jornada; com registro de trabalho, `PENA_COM_JORNADA` (409). Grava `PENA_EXCLUIDA` em `evento_administrativo` e limpa as instituicoes vinculadas; `PENA_NOT_FOUND` (404) se nao existe. Excluir o apenado (`UsuarioService.excluir`) segue a mesma regra (`APENADO_COM_JORNADA`), leva junto penas e codigos de acesso e mantem os registros de acesso, sem o vinculo (`desvincularDoUsuario`).
 
 ## Fluxo
 

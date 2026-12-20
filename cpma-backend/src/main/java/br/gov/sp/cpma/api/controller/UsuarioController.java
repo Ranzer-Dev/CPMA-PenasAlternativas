@@ -2,6 +2,7 @@ package br.gov.sp.cpma.api.controller;
 
 import br.gov.sp.cpma.api.dto.CadastroUsuarioRequest;
 import br.gov.sp.cpma.api.dto.UsuarioResponse;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
 import br.gov.sp.cpma.domain.service.UsuarioService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -47,8 +48,9 @@ public class UsuarioController {
     }
 
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> excluir(@PathVariable Long id) {
-        usuarioService.excluir(id);
+    public ResponseEntity<Void> excluir(@PathVariable Long id,
+                                        @RequestAttribute(AdminAutenticado.ATRIBUTO) AdminAutenticado admin) {
+        usuarioService.excluir(id, admin);
         return ResponseEntity.noContent().build();
     }
 }
