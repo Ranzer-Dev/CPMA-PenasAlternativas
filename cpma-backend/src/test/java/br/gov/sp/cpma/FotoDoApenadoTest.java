@@ -61,4 +61,12 @@ class FotoDoApenadoTest {
         assertEquals(HttpStatus.UNPROCESSABLE_ENTITY, ex.getStatus());
         verifyNoInteractions(biometria);
     }
+
+    @Test
+    @DisplayName("Foto exatamente no tamanho maximo ainda passa")
+    void noLimite() {
+        String limite = "A".repeat(FotoDoApenado.TAMANHO_MAXIMO);
+        when(biometria.verificarRosto(limite)).thenReturn(RostoNaFoto.COM_ROSTO);
+        assertNull(foto.conferir(limite));
+    }
 }

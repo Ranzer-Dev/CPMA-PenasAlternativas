@@ -388,4 +388,62 @@ public class PenaServiceTest {
         assertEquals("USUARIO_NOT_FOUND", erro.getCode());
         verify(penaRepository, never()).findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(any());
     }
+
+    // ---------- evento do que o administrador fez (B19) ----------
+
+    static Stream<Consumer<CadastroPenaRequest>> camposDeTexto() {
+        return Stream.of(
+                req -> req.setDescricao("mudou"),
+                req -> req.setDiasSemanaEHorariosDisponivel("mudou"),
+                req -> req.setAtividadesAcordadas("mudou"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("camposDeTexto")
+    @DisplayName("evento: mudar so a descricao, os dias ou as atividades tambem fica registrado")
+    void eventoCamposDeTexto(Consumer<CadastroPenaRequest> alteracao) {
+        String depois = depoisDaEdicao(alteracao);
+
+        assertTrue(depois.contains("mudou"), depois);
+    }
+
+    @Test
+    @DisplayName("evento: mudar so as outras instituicoes fica registrado")
+    void eventoOutrasInstituicoes() {
+        Instituicao horta = instituicao(4L);
+        horta.setNome("Horta");
+        when(instituicaoRepository.findAllById(List.of(4L))).thenReturn(List.of(horta));
+
+        String depois = depoisDaEdicao(req -> req.setOutrasInstituicoesIds(List.of(4L)));
+
+        assertTrue(depois.contains("Horta"), depois);
+    }
+
+    @Test
+    @DisplayName("evento: salvar sem mudar nada nao grava edicao")
+    void eventoSemMudanca() {
+        stubPenaExistenteESave();
+        penaService.atualizar(50L, new CadastroPenaRequest());
+        org.mockito.Mockito.clearInvocations(eventos);
+
+        penaService.atualizar(50L, new CadastroPenaRequest());
+
+        verifyNoInteractions(eventos);
+    }
+
+    /** Edita so o que {@code alteracao} muda (o termino ja estava calculado) e devolve o "Depois" do evento. */
+    private String depoisDaEdicao(Consumer<CadastroPenaRequest> alteracao) {
+        stubPenaExistenteESave();
+        penaService.atualizar(50L, new CadastroPenaRequest());
+        org.mockito.Mockito.clearInvocations(eventos);
+        CadastroPenaRequest req = new CadastroPenaRequest();
+        alteracao.accept(req);
+
+        penaService.atualizar(50L, req);
+
+        org.mockito.ArgumentCaptor<String> detalhes = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(eventos).registrar(org.mockito.ArgumentMatchers.eq(AcaoAdministrativa.PENA_EDITADA), any(),
+                org.mockito.ArgumentMatchers.eq(50L), detalhes.capture());
+        return detalhes.getValue().split("Depois: ")[1];
+    }
 }

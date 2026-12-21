@@ -5,6 +5,7 @@ import br.gov.sp.cpma.api.dto.TrocarSenhaRequest;
 import br.gov.sp.cpma.domain.service.AuthService;
 import br.gov.sp.cpma.domain.service.TokenService;
 import br.gov.sp.cpma.domain.util.PasswordHasher;
+import io.jsonwebtoken.Jwts;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -13,7 +14,12 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.servlet.MockMvc;
+
+import javax.crypto.SecretKey;
+import java.time.Instant;
+import java.util.Date;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -74,5 +80,18 @@ class SessaoDoAdminTest {
         banco.update("DELETE FROM administrador WHERE id_admin = ?", admin);
 
         assertEquals(401, lista(token));
+    }
+
+    @Test
+    @DisplayName("Token de antes da V8, sem versao, vale ate a primeira troca de senha")
+    void tokenSemVersao() throws Exception {
+        SecretKey chave = (SecretKey) ReflectionTestUtils.getField(tokens, "key");
+        String semVersao = Jwts.builder().subject(String.valueOf(admin)).claim("type", "ADMIN").claim("nome", "Delegado")
+                .expiration(Date.from(Instant.now().plusSeconds(600))).signWith(chave).compact();
+        assertEquals(200, lista(semVersao));
+
+        auth.trocarSenha(new TrocarSenhaRequest(CPF, "senha-antiga-1", "senha-nova-22", null));
+
+        assertEquals(401, lista(semVersao));
     }
 }

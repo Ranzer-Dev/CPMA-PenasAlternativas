@@ -98,11 +98,11 @@ public class UsuarioService {
         return new UsuarioResponse(salvo);
     }
 
-    /** Campos cuja troca fica no evento. O CPF entra so mascarado e a foto so como trocada ou removida. */
+    /** Campos cuja troca fica no evento. O CPF vem inteiro para a comparacao; quem escreve o evento o mascara. */
     private static Map<String, Object> camposDoEvento(Usuario u) {
         Map<String, Object> campos = new LinkedHashMap<>();
         campos.put("nome", u.getNome());
-        campos.put("cpf", u.getCpf() == null ? null : "****" + u.getCpf().substring(Math.max(0, u.getCpf().length() - 2)));
+        campos.put("cpf", u.getCpf());
         campos.put("codigo", u.getCodigo());
         campos.put("nascimento", u.getDataNascimento());
         campos.put("endereco", u.getEndereco());
@@ -120,13 +120,21 @@ public class UsuarioService {
         List<String> partes = new ArrayList<>();
         antes.forEach((campo, valor) -> {
             if (!Objects.equals(valor, depois.get(campo))) {
-                partes.add(campo + " " + (valor == null ? "-" : valor) + " -> " + (depois.get(campo) == null ? "-" : depois.get(campo)));
+                partes.add(campo + " " + paraOEvento(campo, valor) + " -> " + paraOEvento(campo, depois.get(campo)));
             }
         });
         if (!Objects.equals(fotoAntes, fotoDepois)) {
             partes.add(fotoDepois == null ? "foto removida" : fotoAntes == null ? "foto incluida" : "foto trocada");
         }
         return String.join("; ", partes);
+    }
+
+    /** Do CPF, so os dois ultimos digitos vao para o evento. */
+    private static String paraOEvento(String campo, Object valor) {
+        if (valor == null) {
+            return "-";
+        }
+        return campo.equals("cpf") ? valor.toString().replaceFirst(".*(?=..$)", "****") : valor.toString();
     }
 
     /** Na troca de CPF, o novo nao pode ser de outro apenado. */

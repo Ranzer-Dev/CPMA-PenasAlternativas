@@ -114,7 +114,51 @@ public class TotemServiceTest {
         assertTrue(response.isSucesso());
         assertEquals("Apenado Silva", response.getUsuarioNome());
         assertEquals(0.92, response.getConfidence());
-        verify(logAcessoRepository, times(1)).save(any());
+        LogAcessoApenado log = logGravado();
+        assertTrue(log.isSucesso());
+        assertEquals(usuario, log.getUsuario());
+    }
+
+    @Test
+    @DisplayName("Identificacao: quem nao tem foto e pulado, e base sem nenhuma foto e so \"nao reconhecido\"")
+    void identificacaoSemFotosCadastradas() {
+        Usuario semFoto = new Usuario();
+        Usuario fotoEmBranco = new Usuario();
+        fotoEmBranco.setFoto(" ");
+        when(usuarioRepository.findAll()).thenReturn(List.of(semFoto, fotoEmBranco));
+
+        assertFalse(totemService.processarReconhecimentoFacial(new ReconhecimentoFacialRequest("f")).isSucesso());
+
+        verifyNoInteractions(biometriaClientService);
+    }
+
+    @Test
+    @DisplayName("Identificacao: se a unica comparacao e ilegivel, pede outra foto (422)")
+    void identificacaoUnicaIlegivel() {
+        when(usuarioRepository.findAll()).thenReturn(List.of(usuario));
+        when(biometriaClientService.compararFaces(any(), any(), anyDouble())).thenThrow(
+                new DomainException(BiometriaClientService.FOTO_ILEGIVEL, "ilegivel", HttpStatus.UNPROCESSABLE_ENTITY));
+
+        DomainException ex = assertThrows(DomainException.class,
+                () -> totemService.processarReconhecimentoFacial(new ReconhecimentoFacialRequest("f")));
+
+        assertEquals(BiometriaClientService.FOTO_ILEGIVEL, ex.getCode());
+    }
+
+    @Test
+    @DisplayName("Sem numero livre em 50 sorteios, responde CODIGO_INDISPONIVEL (503) e nao grava")
+    void semNumeroLivre() {
+        when(usuarioRepository.findByIdWithLock(10L)).thenReturn(Optional.of(usuario));
+        when(administradorRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(codigoAcessoRepository.existsByCodigoAndStatus(any(), eq(StatusCodigoAcesso.ATIVO))).thenReturn(true);
+
+        DomainException ex = assertThrows(DomainException.class,
+                () -> totemService.gerarCodigoAcesso(new GerarCodigoAcessoRequest(10L, 1L, 60)));
+
+        assertEquals("CODIGO_INDISPONIVEL", ex.getCode());
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatus());
+        verify(codigoAcessoRepository, times(50)).existsByCodigoAndStatus(any(), eq(StatusCodigoAcesso.ATIVO));
+        verify(codigoAcessoRepository, never()).save(any());
     }
 
     @Test

@@ -308,4 +308,85 @@ public class UsuarioServiceTest {
         p.setInstituicoesVinculadas(new ArrayList<>(List.of(new Instituicao())));
         return p;
     }
+
+    // ---------- evento do que o administrador fez (B19) ----------
+
+    /** Pedido que repete o que ja esta gravado em {@code usuario}. */
+    private static CadastroUsuarioRequest pedidoIgualAoGravado() {
+        CadastroUsuarioRequest req = new CadastroUsuarioRequest();
+        req.setNome("Carlos Silva");
+        req.setCpf("529.982.247-25");
+        req.setCodigo("1a");
+        return req;
+    }
+
+    private String detalhesDaEdicao(CadastroUsuarioRequest req) {
+        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.save(usuario)).thenReturn(usuario);
+        usuarioService.atualizar(7L, req);
+        org.mockito.ArgumentCaptor<String> detalhes = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(eventos).registrar(org.mockito.ArgumentMatchers.eq(AcaoAdministrativa.APENADO_EDITADO),
+                org.mockito.ArgumentMatchers.eq(7L), org.mockito.ArgumentMatchers.isNull(), detalhes.capture());
+        return detalhes.getValue();
+    }
+
+    @Test
+    @DisplayName("evento: CPF trocado por outro de mesmo final fica registrado, sem o numero inteiro")
+    void eventoCpfDeMesmoFinal() {
+        CadastroUsuarioRequest req = pedidoIgualAoGravado();
+        req.setCpf("11122233325");
+
+        assertEquals("Apenado Carlos Silva: cpf ****25 -> ****25", detalhesDaEdicao(req));
+    }
+
+    @Test
+    @DisplayName("evento: salvar sem mudar nada nao grava edicao")
+    void eventoSemMudanca() {
+        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.save(usuario)).thenReturn(usuario);
+
+        usuarioService.atualizar(7L, pedidoIgualAoGravado());
+
+        verifyNoInteractions(eventos);
+    }
+
+    @Test
+    @DisplayName("evento: campo preenchido e campo esvaziado aparecem com -")
+    void eventoCampoPreenchidoEEsvaziado() {
+        usuario.setTelefone("15999999999");
+        CadastroUsuarioRequest req = pedidoIgualAoGravado();
+        req.setBairro("Centro");
+
+        assertEquals("Apenado Carlos Silva: bairro - -> Centro; telefone 15999999999 -> -", detalhesDaEdicao(req));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "{0} -> {1}: {2}")
+    @org.junit.jupiter.params.provider.CsvSource({
+            "antiga, nova, foto trocada",
+            "antiga, ' ',  foto removida",
+            ",       nova, foto incluida"
+    })
+    @DisplayName("evento: a foto aparece so como trocada, removida ou incluida")
+    void eventoFoto(String antes, String depois, String esperado) {
+        usuario.setFoto(antes);
+        CadastroUsuarioRequest req = pedidoIgualAoGravado();
+        req.setFoto(depois);
+
+        assertEquals("Apenado Carlos Silva: " + esperado, detalhesDaEdicao(req));
+    }
+
+    @org.junit.jupiter.params.ParameterizedTest(name = "foto [{0}]: {1}")
+    @org.junit.jupiter.params.provider.CsvSource({"f, com foto", "' ', sem foto", ", sem foto"})
+    @DisplayName("evento: o cadastro diz se entrou com foto, e foto em branco nao e gravada")
+    void eventoCadastro(String foto, String esperado) {
+        when(administradorRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(usuarioRepository.save(any(Usuario.class))).thenAnswer(inv -> inv.getArgument(0));
+        CadastroUsuarioRequest req = pedido();
+        req.setFoto(foto);
+
+        usuarioService.cadastrar(req);
+
+        verify(eventos).registrar(AcaoAdministrativa.APENADO_CADASTRADO, null, null,
+                "Apenado Joao Souza (codigo 2b) cadastrado " + esperado);
+    }
 }

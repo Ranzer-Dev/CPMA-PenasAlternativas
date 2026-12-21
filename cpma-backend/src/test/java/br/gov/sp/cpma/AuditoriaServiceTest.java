@@ -206,4 +206,16 @@ class AuditoriaServiceTest {
 
         assertEquals(List.of(3L), dtos.stream().map(LogAuditoriaDTO::getIdLog).toList());
     }
+
+    @ParameterizedTest(name = "limite {0} busca {1}")
+    @CsvSource({", 150", "0, 150", "-5, 150", "1, 1", "500, 500", "900, 500"})
+    @DisplayName("Eventos: sem limite valido busca 150, e nunca mais de 500")
+    void limiteDosEventos(Integer limite, int esperado) {
+        when(eventoRepository.findAllByOrderByDataHoraDescIdEventoDesc(any())).thenReturn(List.of());
+
+        auditoriaService.listarEventos(limite);
+
+        verify(eventoRepository).findAllByOrderByDataHoraDescIdEventoDesc(
+                org.springframework.data.domain.PageRequest.of(0, esperado));
+    }
 }

@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 public class PenaService {
@@ -175,9 +176,15 @@ public class PenaService {
         return new PenaResponse(salva);
     }
 
-    /** A pena como fica no evento: a descricao mais o termino, que o delegado pode mudar a mao (B19). */
+    /** A pena como fica no evento, com tudo o que a edicao pode mudar: campo fora daqui muda sem deixar rastro (B19). */
     private static String paraOEvento(Pena pena) {
-        return descricao(pena) + ", termino " + pena.getDataTermino();
+        String outras = pena.getInstituicoesVinculadas().stream()
+                .map(i -> String.valueOf(i.getNome()))
+                .sorted()
+                .collect(Collectors.joining(", "));
+        return descricao(pena) + ", termino " + pena.getDataTermino() + ", outras instituicoes [" + outras + "], dias e horarios ["
+                + pena.getDiasSemanaEHorariosDisponivel() + "], atividades [" + pena.getAtividadesAcordadas() + "], descricao ["
+                + pena.getDescricao() + "]";
     }
 
     /** So barra a mudanca que contraria as jornadas; uma pena que ja estava assim continua editavel. */

@@ -42,6 +42,12 @@ describe('foto carregada de arquivo e reduzida antes de enviar (B46)', () => {
     expect(await reduzirFoto('data:image/png;base64,AAA')).toBe('reduzida:image/jpeg:0.85:300x400');
   });
 
+  it.each([[10000, 1], [1, 10000]])('imagem fina demais (%ix%i), que sumiria ao reduzir, segue como veio', async (l, a) => {
+    canvasFalso();
+    imagemDe(l, a);
+    expect(await reduzirFoto('data:image/png;base64,AAA')).toBe('data:image/png;base64,AAA');
+  });
+
   it('arquivo que nao e imagem segue como veio, para o servidor recusar com o motivo', async () => {
     canvasFalso();
     imagemDe(0, 0, true);
