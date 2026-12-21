@@ -158,16 +158,19 @@ export function recusaDaPena(f: Pick<FormPena, 'usuarioId' | 'instituicaoId' | '
   return null;
 }
 
-export function payloadDaPena(f: FormPena): CadastroPenaPayload {
+// Na edicao, texto apagado vai como "" (o servidor so mantem o valor antigo quando o campo falta).
+// No cadastro novo continua omitido: o reenvio com a mesma chave compara os campos assim.
+export function payloadDaPena(f: FormPena, { edicao = false }: { edicao?: boolean } = {}): CadastroPenaPayload {
+  const texto = (s: string) => (edicao ? s.trim() : textoOuNada(s));
   return {
     usuarioId: Number(f.usuarioId),
     instituicaoId: Number(f.instituicaoId),
     tipoPena: f.tipoPena.trim(),
     dataInicio: f.dataInicio,
     dataTermino: f.dataTermino && f.dataTermino.trim() ? f.dataTermino : null,
-    descricao: textoOuNada(f.descricao),
-    diasSemanaEHorariosDisponivel: textoOuNada(f.diasSemanaEHorariosDisponivel),
-    atividadesAcordadas: textoOuNada(f.atividadesAcordadas),
+    descricao: texto(f.descricao),
+    diasSemanaEHorariosDisponivel: texto(f.diasSemanaEHorariosDisponivel),
+    atividadesAcordadas: texto(f.atividadesAcordadas),
     horasSemanais: Number(f.horasSemanais),
     horasTotais: Number(f.horasTotais),
   };

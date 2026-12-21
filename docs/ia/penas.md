@@ -52,7 +52,8 @@ Qual pena cada tela mostra: `GET /penas/usuario/{id}` vem por `dataInicio` decre
 
 ## Armadilhas
 
-- Textos opcionais vazios saem do pedido como `undefined` (`textoOuNada`). Na edicao, apagar `descricao` ou `atividadesAcordadas` na tela nao limpa o valor gravado: ausente significa manter.
+- Textos opcionais vazios: no cadastro saem do pedido como `undefined` (`textoOuNada`); na edicao vao como `""` (`payloadDaPena(f, { edicao: true })`), para o servidor apagar. Nao mude o cadastro: o reenvio com a mesma chave compara os campos assim.
+- Na tela de edicao, o apenado nao muda (seletor desabilitado; o servidor ignora `usuarioId` no `PUT`). Mudar horas totais, horas semanais ou inicio limpa o termino, que volta preenchido com a nova estimativa; o termino digitado depois disso e o que vale. Abrir a edicao mantem o termino gravado. Teste: `cpma-desktop-delegado/src-web/components/CadastroPenaView.edicao.test.tsx`.
 - Reenvio com a mesma chave e dado alterado e recusado de proposito, para nao parecer que a edicao foi salva. Para alterar, use `PUT`.
 - Envios simultaneos com a mesma chave so dao uma pena por causa da ordem trava, busca, grava; o teste de concorrencia cobre isso.
 - O apenado fica com o codigo da ultima pena cadastrada; ele muda a cada pena, e dois apenados podem ter o mesmo, entao nao serve como identificador (use `idUsuario`).

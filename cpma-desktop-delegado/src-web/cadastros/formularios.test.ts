@@ -114,6 +114,11 @@ describe('pena', () => {
     expect(payloadDaPena({ ...PENA, dataTermino: '2024-09-01' }).dataTermino).toBe('2024-09-01');
   });
 
+  it('na edicao, texto apagado vai como vazio para o servidor apagar', () => {
+    const p = payloadDaPena({ ...PENA, descricao: '  ', diasSemanaEHorariosDisponivel: '' }, { edicao: true });
+    expect([p.descricao, p.diasSemanaEHorariosDisponivel, p.atividadesAcordadas]).toEqual(['', '', '']);
+  });
+
   it('estimativa local: semanas arredondadas para cima, meses com 1 casa', () => {
     expect(estimativaLocal(120, 8)).toEqual({ semanas: 15, meses: 3.8 });
     expect(estimativaLocal(100, 8)).toEqual({ semanas: 13, meses: 3.1 });
