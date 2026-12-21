@@ -30,7 +30,7 @@ O banco oficial sobe pelo `docker-compose.yml` (container `cpma-postgres`, porta
 | `cpma-facial-service` | `.venv/bin/python -m pytest -q` |
 | Documentacao para LLM | `node scripts/verificar-docs-ia.mjs` |
 
-Os scripts da raiz (`start_admin.bat`, `start_totem.bat`, `run_backend.bat`, `test_all.bat`) sao para Windows; `test_all.bat` para se faltar `CPMA_TEST_DB_URL`. Os dois `start_*` recompilam a tela a cada abertura (`scripts/preparar_tela.ps1`).
+Os scripts da raiz (`start_admin.bat`, `start_totem.bat`, `run_backend.bat`, `test_all.bat`) sao para Windows; `test_all.bat` para se faltar `CPMA_TEST_DB_URL`. Os dois `start_*` recompilam a tela a cada abertura (`scripts/preparar_tela.ps1`). `start_admin` so anuncia "PRONTO" quando `/totem/status` responde `cpma-backend`; para com a mensagem se o banco, o servidor ou a porta falharem, e nunca encerra programa alheio nas portas 8080 e 8001 (B49, B50). Nao ha PowerShell no Linux: esses scripts nao foram executados aqui.
 
 ## Se for mexer em X, leia Y
 

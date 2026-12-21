@@ -4,8 +4,6 @@ cd /d "%~dp0"
 echo ========================================================
 echo   CPMA - Servidor Backend REST API (Spring Boot: 8080)
 echo ========================================================
-echo Verificando e liberando porta 8080...
-powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-NetTCPConnection -LocalPort 8080 -State Listen -ErrorAction SilentlyContinue | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }"
 
 set MVN_CMD=mvn
 where mvn >nul 2>nul
@@ -15,3 +13,8 @@ if %ERRORLEVEL% NEQ 0 (
 
 echo Iniciando Spring Boot na porta 8080...
 call %MVN_CMD% spring-boot:run -f cpma-backend/pom.xml
+if %ERRORLEVEL% NEQ 0 (
+    echo.
+    echo [ERRO] O Spring Boot encerrou com erro. Leia a mensagem acima.
+    pause
+)
