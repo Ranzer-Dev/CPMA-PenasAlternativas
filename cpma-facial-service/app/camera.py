@@ -10,6 +10,11 @@ from app.biometrics import BiometricEngine
 
 VERDE, VERMELHO, CINZA = (0, 220, 0), (0, 0, 235), (160, 160, 160)
 
+# Idade maxima do quadro do video reaproveitado na captura. Mais velho que isso, ou depois
+# de soltar a camera ou de uma leitura falhar, le um quadro novo: senao a foto podia ser
+# da pessoa anterior (B22).
+IDADE_MAXIMA_DO_QUADRO_S = 1.0
+
 
 class CameraDevice:
     def __init__(self, engine: BiometricEngine, indice: int = 0):
@@ -18,6 +23,7 @@ class CameraDevice:
         self.cap = None
         self.stream_lock = threading.Lock()
         self.last_clean_frame = None
+        self.momento_do_quadro = 0.0
 
     def _open_device(self):
         if self.cap is None or not self.cap.isOpened():
@@ -34,6 +40,7 @@ class CameraDevice:
 
     def release_device(self):
         with self.stream_lock:
+            self.last_clean_frame = None
             if self.cap is not None:
                 self.cap.release()
                 self.cap = None
@@ -43,17 +50,21 @@ class CameraDevice:
         with self.stream_lock:
             frame = self._ler()
             if frame is None:
+                self.last_clean_frame = None
                 return False, None, 0
             self.last_clean_frame = frame.copy()
+            self.momento_do_quadro = time.monotonic()
             analise = self.engine.analisar(frame)
             _marcar_rostos(frame, analise)
             _, buffer = cv2.imencode(".jpg", frame, [cv2.IMWRITE_JPEG_QUALITY, 80])
             return True, buffer.tobytes(), len(analise.rostos)
 
     def capture_snapshot(self) -> Optional[dict]:
-        """Foto para o 2FA: o ultimo quadro do video, ou um quadro novo se o video nunca rodou."""
+        """Foto para o 2FA: o ultimo quadro do video, se for recente; senao um quadro novo."""
         with self.stream_lock:
-            frame = self.last_clean_frame.copy() if self.last_clean_frame is not None else self._ler()
+            recente = (self.last_clean_frame is not None
+                       and time.monotonic() - self.momento_do_quadro <= IDADE_MAXIMA_DO_QUADRO_S)
+            frame = self.last_clean_frame.copy() if recente else self._ler()
             if frame is None:
                 return None
             analise = self.engine.analisar(frame)
