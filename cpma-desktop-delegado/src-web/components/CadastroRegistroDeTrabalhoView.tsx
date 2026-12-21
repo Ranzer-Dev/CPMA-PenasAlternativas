@@ -47,6 +47,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
 }) => {
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [penas, setPenas] = useState<Pena[]>([]);
+  const [penasCarregadas, setPenasCarregadas] = useState<'carregando' | 'ok' | 'falhou'>('carregando');
   const [instituicoes, setInstituicoes] = useState<Instituicao[]>([]);
 
   // Selection
@@ -99,6 +100,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
   useEffect(() => {
     setPenas([]);
     setAvisos([]);
+    setPenasCarregadas('carregando');
     escolherPena(undefined);
     if (!usuarioId) return;
 
@@ -108,10 +110,16 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
       .then((lista) => {
         if (cancelado) return;
         setPenas(lista || []);
+        setPenasCarregadas('ok');
         // Com mais de uma pena, quem escolhe e o delegado, aqui ou na ficha de onde veio.
         escolherPena(lista?.length === 1 ? lista[0] : lista?.find((p) => p.idPena === idPenaPreSelecionada));
       })
-      .catch(() => undefined);
+      .catch((e: any) => {
+        if (cancelado) return;
+        // Sem a lista, nao da para dizer que o apenado nao tem pena.
+        setPenasCarregadas('falhou');
+        setErro(`Não foi possível carregar as penas deste apenado. ${e?.message || ''}`.trim());
+      });
 
     return () => {
       cancelado = true;
@@ -319,7 +327,15 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
           >
             <option value={0}>
-              {penas.length === 0 ? 'Nenhuma pena ativa para este apenado' : 'Selecione a pena...'}
+              {penas.length > 0
+                ? 'Selecione a pena...'
+                : !usuarioId
+                  ? 'Selecione o apenado primeiro'
+                  : penasCarregadas === 'carregando'
+                    ? 'Carregando penas...'
+                    : penasCarregadas === 'falhou'
+                      ? 'Não foi possível carregar as penas'
+                      : 'Nenhuma pena ativa para este apenado'}
             </option>
             {penas.map((p) => (
               <option key={p.idPena} value={p.idPena}>

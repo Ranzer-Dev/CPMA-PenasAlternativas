@@ -15,10 +15,12 @@ const PENA_B = { ...PENA_A, idPena: 8, horasTotais: 50, instituicaoPrincipalId: 
 let posts: any[];
 let penasDe: Record<string, unknown[]>;
 let respostas: Array<[number, unknown]>;
+let penasFalham = false;
 
 beforeEach(() => {
   posts = [];
   respostas = [];
+  penasFalham = false;
   penasDe = { 10: [PENA_A], 11: [] };
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
     if (init.method === 'POST') {
@@ -26,7 +28,7 @@ beforeEach(() => {
       return json(...(respostas.shift() ?? [201, { idRegistro: posts.length }]));
     }
     const penas = url.match(/\/penas\/usuario\/(\d+)$/);
-    if (penas) return json(200, penasDe[penas[1]]);
+    if (penas) return penasFalham ? json(500, { message: 'Erro interno' }) : json(200, penasDe[penas[1]]);
     if (url.endsWith('/usuarios')) return json(200, USUARIOS);
     return json(200, INSTITUICOES);
   }));
@@ -205,5 +207,26 @@ describe('mais de 8h no dia avisa e nao impede', () => {
 
     await screen.findByText(/coincide/);
     screen.getByText('ficou com 9h');
+  });
+});
+
+describe('falha ao buscar as penas (B41)', () => {
+  it('aparece como erro, nao como "nenhuma pena ativa"', async () => {
+    penasFalham = true;
+    await abrir({ idUsuarioPreSelecionado: 10 });
+    await screen.findByText(/Não foi possível carregar as penas deste apenado/);
+    expect(screen.getByRole('option', { name: 'Não foi possível carregar as penas' })).toBeTruthy();
+    expect(screen.queryByText(/Nenhuma pena ativa/)).toBeNull();
+  });
+
+  it('enquanto carrega, tambem nao diz que nao ha pena', async () => {
+    let soltar: (r: Response) => void = () => {};
+    const fetchAnterior = (globalThis.fetch as any).getMockImplementation();
+    vi.stubGlobal('fetch', vi.fn((url: string, init: RequestInit) =>
+      /\/penas\/usuario\//.test(url) ? new Promise<Response>((r) => { soltar = r; }) : fetchAnterior(url, init)));
+    await abrir({ idUsuarioPreSelecionado: 10 });
+    expect(screen.queryByText(/Nenhuma pena ativa/)).toBeNull();
+    soltar(json(200, []));
+    await screen.findByText(/Nenhuma pena ativa/);
   });
 });

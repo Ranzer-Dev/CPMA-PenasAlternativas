@@ -32,7 +32,7 @@ Aplicativo Electron com interface React/Vite/Tailwind que fala com a API em `/ap
 
 Camada de API (`cpma-desktop-delegado/src-web/services/api.ts`):
 - Sessao: `salvarSessaoAdmin` guarda o administrador e o token no `localStorage`; `carregarSessaoAdmin` descarta sessao sem token ou sem `adminId`. `montarCabecalhos` poe `Authorization: Bearer` quando ha token. Rotas que comecam com `/totem` levam tambem `X-Totem-Terminal-Key`.
-- 401 fora de `/auth/` (e sem `skipAuthRedirect`) limpa a sessao e chama o aviso registrado por `setOnUnauthorizedHandler`; `App.tsx` volta ao login. O login usa `skipAuthRedirect`, entao 401 de senha errada nao derruba nada.
+- 401 fora de `/auth/` (e sem `skipAuthRedirect`) limpa a sessao e chama o aviso registrado por `setOnUnauthorizedHandler`; `App.tsx` volta ao login com o aviso de sessao expirada (`LoginView`, prop `aviso`) e esquece o apenado aberto, a busca e as pre-selecoes (`esquecerTelas`, tambem no sair). Teste: `App.test.tsx` (sessao expirada). O login usa `skipAuthRedirect`, entao 401 de senha errada nao derruba nada.
 - Tempo limite: 15 s por padrao; `timeoutMs` muda por chamada (o `HeaderSaaS` usa 3 s no `/totem/status`, a cada 10 s). Estouro vira `ApiError` com `TIMEOUT_ERROR`; sem rede, `NETWORK_ERROR`. Ambos com status 0.
 - URL base: Electron (`getApiBaseUrl`, vinda de `CPMA_API_URL`) > `localStorage` > `DEFAULT_LOCAL_API_URL`.
 - Novas tentativas: `comNovasTentativas` repete quando o status e 0 ou 5xx, esperando 500 ms e depois 2 s; recusa 4xx e pedido cancelado nao repetem. So passe a ele pedido seguro de repetir. Hoje e usado so na estimativa de pena (`POST /penas/estimativa`, calculo puro).
@@ -52,6 +52,7 @@ Electron (`cpma-desktop-delegado/electron/main.cjs`, `cpma-desktop-delegado/elec
 - `listarPorUsuario` vem da pena mais recente para a mais antiga. Qual pena cada tela usa: [penas](penas.md).
 - O painel manda `adminId` 1 quando nao ha sessao (`payloadDoUsuario`, geracao de codigo). Nao dependa disso em codigo novo.
 - `HeaderSaaS` e o `/totem/status` sao a unica chamada que roda sozinha em intervalo; nao adicione outras sem `cancelado`/limpeza no `useEffect`.
+- Lista que falhou ao carregar nao e lista vazia: mostre o erro, como a tela de ponto faz com as penas (`penasCarregadas`). "Nenhuma pena" so com a resposta em maos.
 - Os dados sao recarregados por GET depois de cada gravacao (`carregarDados`). Nao ha cache nem store global.
 - Subir o backend aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes do painel nao tocam o banco.
 
