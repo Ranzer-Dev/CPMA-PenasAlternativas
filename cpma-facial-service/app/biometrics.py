@@ -26,6 +26,10 @@ def _carregar(caminho: Optional[str], fabrica):
         return None
 
 
+class ModeloIndisponivel(Exception):
+    """O FaceNet faltou ou falhou: sem ele nao ha como decidir identidade."""
+
+
 @dataclass(frozen=True)
 class ResultadoComparacao:
     match: bool
@@ -168,13 +172,21 @@ class BiometricEngine:
         pontuacao = self._pontuar(self.extract_face_crop(img_a, rostos_a[0]), self.extract_face_crop(img_b, rostos_b[0]))
         return ResultadoComparacao(pontuacao >= threshold, pontuacao, vivo, motivo)
 
+    @property
+    def reconhecimento_disponivel(self) -> bool:
+        return self.facenet_session is not None
+
     def _pontuar(self, rosto_a: np.ndarray, rosto_b: np.ndarray) -> float:
-        """Cosseno dos embeddings do FaceNet; sem o modelo, correlacao de histogramas (heuristica grosseira)."""
+        """Cosseno dos embeddings do FaceNet.
+
+        Sem o modelo, ou com a inferencia falhando, recusa (ModeloIndisponivel). Antes caia na
+        correlacao de histogramas, que deu confianca 1,0 para imagens totalmente diferentes (B21).
+        """
         emb_a = self.get_facenet_embedding(rosto_a)
         emb_b = self.get_facenet_embedding(rosto_b)
-        if emb_a is not None and emb_b is not None:
-            return regras.similaridade(emb_a, emb_b)
-        return regras.pontuacao_histograma(cv2.compareHist(_histograma(rosto_a), _histograma(rosto_b), cv2.HISTCMP_CORREL))
+        if emb_a is None or emb_b is None:
+            raise ModeloIndisponivel("Modelo de reconhecimento facial indisponivel neste servico.")
+        return regras.similaridade(emb_a, emb_b)
 
 
 def _fracao_reflexo(rosto: np.ndarray) -> float:
@@ -185,8 +197,3 @@ def _fracao_pele(rosto: np.ndarray) -> float:
     ycrcb = cv2.cvtColor(rosto, cv2.COLOR_BGR2YCrCb)
     return regras.fracao_pele(ycrcb[:, :, 1], ycrcb[:, :, 2])
 
-
-def _histograma(rosto: np.ndarray) -> np.ndarray:
-    hist = cv2.calcHist([cv2.equalizeHist(cv2.cvtColor(rosto, cv2.COLOR_BGR2GRAY))], [0], None, [256], [0, 256])
-    cv2.normalize(hist, hist, alpha=0, beta=1, norm_type=cv2.NORM_MINMAX)
-    return hist

@@ -102,11 +102,6 @@ def test_similaridade(a, b, esperado):
     assert regras.similaridade(np.array(a), np.array(b)) == esperado
 
 
-@pytest.mark.parametrize("correlacao, esperado", [(-0.4, 0.0), (0.123456, 0.1235), (1.0, 1.0)])
-def test_pontuacao_histograma(correlacao, esperado):
-    assert regras.pontuacao_histograma(correlacao) == esperado
-
-
 def test_bytes_do_base64_aceita_puro_e_data_uri():
     texto = base64.b64encode(b"abc").decode()
     assert regras.bytes_do_base64(texto) == b"abc"

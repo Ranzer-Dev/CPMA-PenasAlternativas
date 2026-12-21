@@ -106,11 +106,6 @@ def similaridade(a: np.ndarray, b: np.ndarray) -> float:
     return round(max(0.0, min(1.0, float(np.dot(a, b)))), 4)
 
 
-def pontuacao_histograma(correlacao: float) -> float:
-    """Correlacao de histogramas (fallback sem FaceNet): negativa vira 0; 4 casas."""
-    return round(max(0.0, float(correlacao)), 4)
-
-
 def bytes_do_base64(texto: str) -> bytes:
     """Aceita base64 puro ou data URI ("data:image/jpeg;base64,...")."""
     if "," in texto:

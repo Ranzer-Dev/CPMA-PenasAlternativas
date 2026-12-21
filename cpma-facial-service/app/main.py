@@ -7,7 +7,7 @@ from fastapi import Depends, FastAPI, File, Form, HTTPException, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 
-from app.biometrics import BiometricEngine
+from app.biometrics import BiometricEngine, ModeloIndisponivel
 from app.camera import CameraDevice
 from app.schemas import BoundingBox, CompareFacesRequest, CompareFacesResponse, DetectFacesResponse
 
@@ -48,11 +48,15 @@ def obter_camera() -> CameraDevice:
 
 
 @app.get("/health")
-def health_check():
+def health_check(engine: BiometricEngine = Depends(obter_motor)):
+    """200 enquanto o processo responde (a camera do totem depende so disso). Sem o modelo de
+    reconhecimento o status e "degradado": o /compare recusa com 503."""
+    reconhece = engine.reconhecimento_disponivel
     return {
-        "status": "ok",
+        "status": "ok" if reconhece else "degradado",
         "service": "cpma-facial-service",
-        "version": "1.0.0"
+        "version": "1.0.0",
+        "reconhecimento": reconhece,
     }
 
 
@@ -111,6 +115,8 @@ def compare_faces(request: CompareFacesRequest, engine: BiometricEngine = Depend
             request.threshold)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+    except ModeloIndisponivel as e:
+        raise HTTPException(status_code=503, detail=f"Sem reconhecimento facial: {e}")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Erro ao comparar faces: {str(e)}")
     return CompareFacesResponse(

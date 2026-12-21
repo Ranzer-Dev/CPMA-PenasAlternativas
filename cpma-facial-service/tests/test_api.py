@@ -4,13 +4,15 @@ import base64
 import pytest
 from fastapi.testclient import TestClient
 
-from app.biometrics import Analise, ResultadoComparacao
+from app.biometrics import Analise, ModeloIndisponivel, ResultadoComparacao
 from app.main import app, obter_camera, obter_motor
 
 IMG = base64.b64encode(b"imagem").decode()
 
 
 class MotorFalso:
+    reconhecimento_disponivel = True
+
     def __init__(self, resultado=None, analise=None, erro=None):
         self.resultado = resultado or ResultadoComparacao(True, 0.91, True, "VIVACIDADE_CONFIRMADA")
         self.analise = analise or Analise([(1, 2, 3, 4), (5, 6, 7, 8)], False, "REFLEXO_ESPECULAR_DE_TELA_DETECTADO")
@@ -32,6 +34,8 @@ class MotorFalso:
 
     def comparar(self, a, b, limiar):
         self.limiar = limiar
+        if isinstance(self.resultado, Exception):
+            raise self.resultado
         return self.resultado
 
     def analisar(self, img):
@@ -166,7 +170,26 @@ def test_release_libera_a_camera(cliente):
 
 
 def test_health(cliente):
-    assert cliente.get("/health").json() == {"status": "ok", "service": "cpma-facial-service", "version": "1.0.0"}
+    usar(motor=MotorFalso())
+    assert cliente.get("/health").json() == {
+        "status": "ok", "service": "cpma-facial-service", "version": "1.0.0", "reconhecimento": True}
+
+
+def test_health_sem_o_modelo_de_reconhecimento_avisa_degradado(cliente):
+    # B21: o /health dizia "ok" mesmo decidindo identidade por tons de cinza
+    motor = MotorFalso()
+    motor.reconhecimento_disponivel = False
+    usar(motor=motor)
+    r = cliente.get("/health")
+    assert r.status_code == 200  # a camera continua servindo
+    assert r.json()["status"] == "degradado" and r.json()["reconhecimento"] is False
+
+
+def test_compare_sem_o_modelo_de_reconhecimento_e_503(cliente):
+    usar(motor=MotorFalso(resultado=ModeloIndisponivel("sem modelo")))
+    r = cliente.post("/compare", json={"imageA": IMG, "imageB": IMG})
+    assert r.status_code == 503
+    assert "reconhecimento" in r.json()["detail"]
 
 
 def test_detect_com_um_rosto_so(cliente):
