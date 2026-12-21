@@ -133,6 +133,25 @@ public class TotemServiceTest {
     }
 
     @Test
+    @DisplayName("Identificacao: se chega outra mais nova, a antiga para, sem comparar o resto nem gravar log")
+    void identificacaoSubstituida() {
+        java.util.concurrent.atomic.AtomicLong ultima = (java.util.concurrent.atomic.AtomicLong)
+                org.springframework.test.util.ReflectionTestUtils.getField(totemService, "ultimaIdentificacao");
+        when(usuarioRepository.findAll()).thenReturn(List.of(usuario, usuario));
+        when(biometriaClientService.compararFaces(any(), any(), anyDouble())).thenAnswer(inv -> {
+            ultima.incrementAndGet(); // outro pedido chegou durante a primeira comparacao
+            return new BiometriaClientService.BiometriaCompareResult(true, 0.95);
+        });
+
+        ReconhecimentoFacialResponse resposta = totemService.processarReconhecimentoFacial(new ReconhecimentoFacialRequest("f"));
+
+        assertFalse(resposta.isSucesso());
+        assertNull(resposta.getUsuarioNome());
+        verify(biometriaClientService, times(1)).compararFaces(any(), any(), anyDouble());
+        verifyNoInteractions(logAcessoRepository);
+    }
+
+    @Test
     @DisplayName("Identificacao: se a unica comparacao e ilegivel, pede outra foto (422)")
     void identificacaoUnicaIlegivel() {
         when(usuarioRepository.findAll()).thenReturn(List.of(usuario));
