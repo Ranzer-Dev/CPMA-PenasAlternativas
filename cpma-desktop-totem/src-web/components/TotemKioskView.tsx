@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useReducer, useState } from 'react';
+import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Shield, Wifi, WifiOff, Settings, RefreshCw } from 'lucide-react';
 import { TotemConfig, TotemStatusResponse } from '../types';
 import { totemApi } from '../services/totemApi';
@@ -110,21 +110,42 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
     }
   }, [pin, etapa, loading, handleValidarPinEtapa1]);
 
+  // Rosto aceito gasta o codigo. Se o prontuario nao carregar depois disso, a nova
+  // tentativa so recarrega o prontuario com a mesma sessao, sem pedir outra
+  // biometria (que o servidor recusaria). Fica so na memoria e some ao voltar ao inicio (B14).
+  const sessaoAceita = useRef<{ usuarioId: number; tokenSessao: string } | null>(null);
+  useEffect(() => {
+    if (etapa === 'ETAPA_1_PIN') sessaoAceita.current = null;
+  }, [etapa]);
+
   const handleCapturarEValidarBiometria = async () => {
     if (loading) return;
     despachar({ tipo: 'ENVIANDO' });
     try {
-      const foto = await camera.capturar();
-      const sessao = sessaoDaBiometria(await totemApi.validarBiometriaEtapa2(pin, foto));
-      if ('recusa' in sessao) {
-        despachar({ tipo: 'BIOMETRIA_RECUSADA', mensagem: sessao.recusa });
-        return;
+      if (!sessaoAceita.current) {
+        const foto = await camera.capturar();
+        const sessao = sessaoDaBiometria(await totemApi.validarBiometriaEtapa2(pin, foto));
+        if ('recusa' in sessao) {
+          despachar({ tipo: 'BIOMETRIA_RECUSADA', mensagem: sessao.recusa });
+          return;
+        }
+        sessaoAceita.current = sessao;
       }
-      const dados = await totemApi.carregarProntuarioApenado(sessao.usuarioId, sessao.tokenSessao);
+    } catch (err) {
+      despachar({ tipo: 'BIOMETRIA_RECUSADA', mensagem: mensagemDeErro(err, MSG_FALHA_BIOMETRIA) });
+      return;
+    }
+    const { usuarioId, tokenSessao } = sessaoAceita.current;
+    try {
+      const dados = await totemApi.carregarProntuarioApenado(usuarioId, tokenSessao);
+      sessaoAceita.current = null;
       camera.parar();
       despachar({ tipo: 'PRONTUARIO_CARREGADO', prontuario: dados });
     } catch (err) {
-      despachar({ tipo: 'BIOMETRIA_RECUSADA', mensagem: mensagemDeErro(err, MSG_FALHA_BIOMETRIA) });
+      despachar({
+        tipo: 'BIOMETRIA_RECUSADA',
+        mensagem: `Seu rosto foi confirmado, mas o prontuário não carregou (${mensagemDeErro(err, 'falha de conexão')}). Toque no botão para tentar de novo.`,
+      });
     }
   };
 

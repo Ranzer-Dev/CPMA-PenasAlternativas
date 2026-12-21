@@ -228,3 +228,36 @@ describe('Etapa 3: prontuario', () => {
     expect(screen.getByText(/Etapa 1 de 3/)).toBeTruthy();
   });
 });
+
+describe('rosto aceito e prontuario que nao carregou (B14)', () => {
+  it('tentar de novo carrega so o prontuario, sem gastar outra biometria', async () => {
+    api.carregarProntuarioApenado.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(PRONTUARIO);
+    api.validarBiometriaEtapa2
+      .mockResolvedValueOnce({ sucesso: true, usuarioId: 10, tokenSessao: 'jwt' } as any)
+      .mockRejectedValue(new Error('O codigo de acesso informado e invalido ou expirou.'));
+    await chegarNaBiometria();
+    fireEvent.click(botao('Capturar e Consultar Prontuário'));
+    await screen.findByText(/rosto foi confirmado/i);
+    fireEvent.click(botao('Capturar e Consultar Prontuário'));
+    await screen.findByText('Finalizar Consulta');
+    expect(api.validarBiometriaEtapa2).toHaveBeenCalledTimes(1);
+    expect(api.carregarProntuarioApenado).toHaveBeenCalledTimes(2);
+    expect(api.carregarProntuarioApenado).toHaveBeenLastCalledWith(10, 'jwt');
+  });
+
+  it('cancelar depois da falha esquece a sessao: a proxima pessoa passa pela biometria', async () => {
+    api.carregarProntuarioApenado.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(PRONTUARIO);
+    await chegarNaBiometria();
+    fireEvent.click(botao('Capturar e Consultar Prontuário'));
+    await screen.findByText(/rosto foi confirmado/i);
+    fireEvent.click(botao('Cancelar / Voltar ao Início'));
+    await screen.findByText(/Etapa 1 de 3/);
+
+    digitar('654321');
+    await screen.findByText('Capturar e Consultar Prontuário');
+    await waitFor(() => expect(botao('Capturar e Consultar Prontuário').disabled).toBe(false));
+    fireEvent.click(botao('Capturar e Consultar Prontuário'));
+    await screen.findByText('Finalizar Consulta');
+    expect(api.validarBiometriaEtapa2).toHaveBeenCalledTimes(2);
+  });
+});
