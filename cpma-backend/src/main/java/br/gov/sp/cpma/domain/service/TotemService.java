@@ -290,35 +290,57 @@ public class TotemService {
         }
     }
 
-    private ReconhecimentoFacialResponse identificar(ReconhecimentoFacialRequest request, long minha) {
-        List<Usuario> usuariosComFoto = usuarioRepository.findAll().stream()
-                .filter(u -> u.getFoto() != null && !u.getFoto().isBlank())
-                .toList();
+    /** Resultado da comparacao 1:N: o de maior confianca entre os que bateram, e quantas fotos o servico nao leu. */
+    private record Candidato(Usuario usuario, double confianca, int ilegiveis, boolean substituida) {
+        static Candidato substituido() {
+            return new Candidato(null, -1, 0, true);
+        }
+    }
 
+    /** Foto cadastrada ilegivel e pulada; outra falha do servico facial interrompe. Para se chegar uma identificacao mais nova. */
+    private Candidato melhorCandidato(String fotoCapturada, List<Usuario> usuariosComFoto, long minha) {
         Usuario melhor = null;
         double melhorConfianca = -1;
         int ilegiveis = 0;
         for (Usuario u : usuariosComFoto) {
             if (ultimaIdentificacao.get() != minha) {
-                return ReconhecimentoFacialResponse.falha("Identificacao substituida por outra mais nova.");
+                return Candidato.substituido();
             }
-            BiometriaClientService.BiometriaCompareResult result;
-            try {
-                result = biometriaClientService.compararFaces(request.fotoCapturadaBase64(), u.getFoto(), LIMIAR_IDENTIFICACAO);
-            } catch (DomainException e) {
-                if (!BiometriaClientService.FOTO_ILEGIVEL.equals(e.getCode())) {
-                    throw e;
-                }
+            BiometriaClientService.BiometriaCompareResult result = compararOuPular(fotoCapturada, u);
+            if (result == null) {
                 ilegiveis++;
-                continue;
-            }
-            if (result.isMatch() && result.getConfidence() > melhorConfianca) {
+            } else if (result.isMatch() && result.getConfidence() > melhorConfianca) {
                 melhor = u;
                 melhorConfianca = result.getConfidence();
             }
         }
+        return new Candidato(melhor, melhorConfianca, ilegiveis, false);
+    }
 
-        if (melhor == null && ilegiveis > 0 && ilegiveis == usuariosComFoto.size()) {
+    /** null quando a foto cadastrada desse apenado e ilegivel. */
+    private BiometriaClientService.BiometriaCompareResult compararOuPular(String fotoCapturada, Usuario u) {
+        try {
+            return biometriaClientService.compararFaces(fotoCapturada, u.getFoto(), LIMIAR_IDENTIFICACAO);
+        } catch (DomainException e) {
+            if (!BiometriaClientService.FOTO_ILEGIVEL.equals(e.getCode())) {
+                throw e;
+            }
+            return null;
+        }
+    }
+
+    private ReconhecimentoFacialResponse identificar(ReconhecimentoFacialRequest request, long minha) {
+        List<Usuario> usuariosComFoto = usuarioRepository.findAll().stream()
+                .filter(u -> u.getFoto() != null && !u.getFoto().isBlank())
+                .toList();
+
+        Candidato candidato = melhorCandidato(request.fotoCapturadaBase64(), usuariosComFoto, minha);
+        if (candidato.substituida()) {
+            return ReconhecimentoFacialResponse.falha("Identificacao substituida por outra mais nova.");
+        }
+        Usuario melhor = candidato.usuario();
+        double melhorConfianca = candidato.confianca();
+        if (melhor == null && candidato.ilegiveis() > 0 && candidato.ilegiveis() == usuariosComFoto.size()) {
             throw new DomainException(BiometriaClientService.FOTO_ILEGIVEL,
                     "O servico facial nao conseguiu ler a foto enviada. Tire outra foto.", HttpStatus.UNPROCESSABLE_ENTITY);
         }

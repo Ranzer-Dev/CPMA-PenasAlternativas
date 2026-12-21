@@ -54,21 +54,34 @@ public class AdminAuthFilter extends OncePerRequestFilter {
 
         String type = claims.get("type", String.class);
         if ("ADMIN".equals(type)) {
-            if (!redeDoPainel.permite(request.getRemoteAddr())) {
-                PainelNaRedeFilter.recusar(response);
-                return;
+            if (adminLiberado(request, response, claims)) {
+                filterChain.doFilter(request, response);
             }
-            if (!sessaoDoAdminVale(claims)) {
-                enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, "SESSION_REVOKED",
-                        "Sessão encerrada: a senha mudou ou o administrador foi removido. Faça login novamente.");
-                return;
-            }
-            request.setAttribute(AdminAutenticado.ATRIBUTO,
-                    new AdminAutenticado(Long.valueOf(claims.getSubject()), claims.get("nome", String.class)));
-        }
-        if ("ADMIN".equals(type) || ("APENADO_SESSION".equals(type) && apenadoPodeAcessar(request, claims))) {
+        } else if ("APENADO_SESSION".equals(type) && apenadoPodeAcessar(request, claims)) {
             filterChain.doFilter(request, response);
-        } else if ("APENADO_SESSION".equals(type)) {
+        } else {
+            recusarPerfil(response, type);
+        }
+    }
+
+    /** Rede do painel e versao da sessao conferidas; poe o administrador na requisicao. Se recusar, ja respondeu. */
+    private boolean adminLiberado(HttpServletRequest request, HttpServletResponse response, Claims claims) throws IOException {
+        if (!redeDoPainel.permite(request.getRemoteAddr())) {
+            PainelNaRedeFilter.recusar(response);
+            return false;
+        }
+        if (!sessaoDoAdminVale(claims)) {
+            enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, "SESSION_REVOKED",
+                    "Sessão encerrada: a senha mudou ou o administrador foi removido. Faça login novamente.");
+            return false;
+        }
+        request.setAttribute(AdminAutenticado.ATRIBUTO,
+                new AdminAutenticado(Long.valueOf(claims.getSubject()), claims.get("nome", String.class)));
+        return true;
+    }
+
+    private void recusarPerfil(HttpServletResponse response, String type) throws IOException {
+        if ("APENADO_SESSION".equals(type)) {
             enviarRespostaErro(response, HttpServletResponse.SC_FORBIDDEN, "ACCESS_DENIED",
                     "Acesso negado: Sessão de Totem limitada exclusivamente aos dados do próprio apenado.");
         } else {

@@ -112,16 +112,23 @@ public class PenaService {
     /** Termino e outras instituicoes sao opcionais: sem eles no pedido, vale o que o servidor gravou. */
     private static boolean mesmosDados(Pena pena, CadastroPenaRequest req) {
         PenaResponse gravada = new PenaResponse(pena);
+        return mesmosCamposInformados(gravada, req) && mesmosOpcionais(gravada, req);
+    }
+
+    private static boolean mesmosCamposInformados(PenaResponse gravada, CadastroPenaRequest req) {
         return Objects.equals(gravada.getUsuarioId(), req.getUsuarioId())
                 && Objects.equals(gravada.getInstituicaoPrincipalId(), req.getInstituicaoId())
                 && Objects.equals(gravada.getTipoPena(), req.getTipoPena())
                 && Objects.equals(gravada.getDataInicio(), req.getDataInicio())
-                && (req.getDataTermino() == null || req.getDataTermino().equals(gravada.getDataTermino()))
                 && Objects.equals(gravada.getDescricao(), req.getDescricao())
                 && Objects.equals(gravada.getDiasSemanaEHorariosDisponivel(), req.getDiasSemanaEHorariosDisponivel())
                 && Objects.equals(gravada.getAtividadesAcordadas(), req.getAtividadesAcordadas())
                 && Objects.equals(gravada.getHorasSemanais(), req.getHorasSemanais())
-                && Objects.equals(gravada.getHorasTotais(), req.getHorasTotais())
+                && Objects.equals(gravada.getHorasTotais(), req.getHorasTotais());
+    }
+
+    private static boolean mesmosOpcionais(PenaResponse gravada, CadastroPenaRequest req) {
+        return (req.getDataTermino() == null || req.getDataTermino().equals(gravada.getDataTermino()))
                 && (req.getOutrasInstituicoesIds() == null
                     || Set.copyOf(req.getOutrasInstituicoesIds()).equals(Set.copyOf(gravada.getInstituicoesVinculadasIds())));
     }
