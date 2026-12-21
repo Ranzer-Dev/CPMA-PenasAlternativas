@@ -7,6 +7,8 @@ interface AuditoriaViewProps {
   onVoltar: () => void;
 }
 
+const LIMITE_LOGS = 150;
+
 export const AuditoriaView: React.FC<AuditoriaViewProps> = ({ onVoltar }) => {
   const [logs, setLogs] = useState<LogAuditoriaDTO[]>([]);
   const [stats, setStats] = useState<EstatisticasAuditoriaDTO>({
@@ -21,28 +23,47 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({ onVoltar }) => {
   const [carregando, setCarregando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
 
-  const carregarAuditoria = async () => {
-    setCarregando(true);
-    setErro(null);
-    try {
-      const [logsData, statsData] = await Promise.all([
-        api.get<LogAuditoriaDTO[]>('/auditoria/logs'),
-        api.get<EstatisticasAuditoriaDTO>('/auditoria/estatisticas'),
-      ]);
-      setLogs(logsData || []);
-      if (statsData) {
-        setStats(statsData);
-      }
-    } catch (e: any) {
-      setErro(e?.message || 'Erro ao consultar trilha de auditoria do servidor.');
-    } finally {
-      setCarregando(false);
-    }
-  };
+  // O servidor filtra por termo e por falhas e devolve os mais recentes, ate LIMITE_LOGS.
+  // Filtrar so no painel olhava apenas os 150 que ja tinham vindo (B40).
+  const [termoBuscado, setTermoBuscado] = useState('');
+  const [versao, setVersao] = useState(0);
 
   useEffect(() => {
-    carregarAuditoria();
-  }, []);
+    const espera = setTimeout(() => setTermoBuscado(filtro.trim()), 300);
+    return () => clearTimeout(espera);
+  }, [filtro]);
+
+  useEffect(() => {
+    api
+      .get<EstatisticasAuditoriaDTO>('/auditoria/estatisticas')
+      .then((statsData) => statsData && setStats(statsData))
+      .catch((e: any) => setErro(e?.message || 'Erro ao consultar trilha de auditoria do servidor.'));
+  }, [versao]);
+
+  useEffect(() => {
+    let cancelado = false;
+    const params = new URLSearchParams({ limite: String(LIMITE_LOGS) });
+    if (termoBuscado) params.set('termo', termoBuscado);
+    if (somenteFalhas) params.set('apenasFalhas', 'true');
+    setCarregando(true);
+    setErro(null);
+    api
+      .get<LogAuditoriaDTO[]>(`/auditoria/logs?${params}`)
+      .then((logsData) => {
+        if (!cancelado) setLogs(logsData || []);
+      })
+      .catch((e: any) => {
+        if (!cancelado) setErro(e?.message || 'Erro ao consultar trilha de auditoria do servidor.');
+      })
+      .finally(() => {
+        if (!cancelado) setCarregando(false);
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [termoBuscado, somenteFalhas, versao]);
+
+  const carregarAuditoria = () => setVersao((v) => v + 1);
 
   const taxaSucesso =
     stats.totalLogs > 0 ? Math.round((stats.totalSucessos / stats.totalLogs) * 100) : 100;
@@ -208,6 +229,13 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({ onVoltar }) => {
                 <tr>
                   <td colSpan={6} className="py-8 text-center text-slate-400">
                     Nenhum registro de auditoria encontrado.
+                  </td>
+                </tr>
+              )}
+              {logs.length >= LIMITE_LOGS && (
+                <tr>
+                  <td colSpan={6} className="py-3 text-center text-xs text-slate-500">
+                    Mostrando os {LIMITE_LOGS} mais recentes. Use a busca para achar registros mais antigos.
                   </td>
                 </tr>
               )}
