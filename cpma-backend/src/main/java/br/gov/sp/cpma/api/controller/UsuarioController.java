@@ -5,6 +5,7 @@ import br.gov.sp.cpma.api.dto.UsuarioDoTotemResponse;
 import br.gov.sp.cpma.api.dto.UsuarioListaResponse;
 import br.gov.sp.cpma.api.dto.UsuarioResponse;
 import br.gov.sp.cpma.api.security.AdminAutenticado;
+import br.gov.sp.cpma.domain.service.FotoDoApenado;
 import br.gov.sp.cpma.domain.service.UsuarioService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -19,15 +20,25 @@ import java.util.List;
 public class UsuarioController {
 
     private final UsuarioService usuarioService;
+    private final FotoDoApenado fotoDoApenado;
 
-    public UsuarioController(UsuarioService usuarioService) {
+    public UsuarioController(UsuarioService usuarioService, FotoDoApenado fotoDoApenado) {
         this.usuarioService = usuarioService;
+        this.fotoDoApenado = fotoDoApenado;
     }
 
     @PostMapping
     public ResponseEntity<UsuarioResponse> cadastrar(@Valid @RequestBody CadastroUsuarioRequest request) {
+        String aviso = conferirFotoNova(request);
         UsuarioResponse response = usuarioService.cadastrar(request);
+        response.setAvisoFoto(aviso);
         return ResponseEntity.status(HttpStatus.CREATED).body(response);
+    }
+
+    /** Foto nova e conferida antes de abrir a transacao do cadastro, que nao espera o servico facial (B46). */
+    private String conferirFotoNova(CadastroUsuarioRequest request) {
+        String foto = request.getFoto();
+        return foto == null || foto.isBlank() ? null : fotoDoApenado.conferir(foto);
     }
 
     @GetMapping
@@ -50,7 +61,9 @@ public class UsuarioController {
     public ResponseEntity<UsuarioResponse> atualizar(
             @PathVariable Long id,
             @Valid @RequestBody CadastroUsuarioRequest request) {
+        String aviso = conferirFotoNova(request);
         UsuarioResponse response = usuarioService.atualizar(id, request);
+        response.setAvisoFoto(aviso);
         return ResponseEntity.ok(response);
     }
 

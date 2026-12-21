@@ -114,4 +114,18 @@ public class GlobalExceptionHandlerTest {
         assertEquals(HttpStatus.METHOD_NOT_ALLOWED, response.getStatusCode());
         assertEquals("METHOD_NOT_ALLOWED", response.getBody().getCode());
     }
+
+    @Test
+    @DisplayName("B46: corpo grande demais vira 413 PAYLOAD_TOO_LARGE, e nao erro de datas")
+    void corpoGrandeDemais() {
+        var causa = new com.fasterxml.jackson.core.exc.StreamConstraintsException("String value length exceeds the maximum");
+        var ex = new org.springframework.http.converter.HttpMessageNotReadableException("x", causa,
+                new org.springframework.mock.http.MockHttpInputMessage(new byte[0]));
+
+        ResponseEntity<StandardApiError> resposta = handler.handleCorpoIlegivel(ex);
+
+        assertEquals(413, resposta.getStatusCode().value());
+        assertEquals("PAYLOAD_TOO_LARGE", resposta.getBody().getCode());
+        assertFalse(resposta.getBody().getMessage().contains("datas"));
+    }
 }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Usuario } from '../types';
 import { useWebcam } from '../utils/useWebcam';
+import { reduzirFoto } from '../utils/reduzirFoto';
 import { api, ApiError, normalizarFotoBase64 } from '../services/api';
 import { formatarCPF, formatarTelefone, formatarCEP } from '../utils/formatters';
 import {
@@ -60,6 +61,8 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   const [erro, setErro] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [sucesso, setSucesso] = useState<string | null>(null);
+  // A foto foi salva sem o servico facial conferir se ha rosto (B46).
+  const [avisoFoto, setAvisoFoto] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
   const carregarUsuarios = async () => {
@@ -146,6 +149,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     setFieldErrors({});
     setErro(null);
     setSucesso(null);
+    setAvisoFoto(null);
   };
 
   const iniciarCamera = async () => {
@@ -184,7 +188,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     if (file) {
       const reader = new FileReader();
       reader.onloadend = () => {
-        mudarFoto(reader.result as string);
+        reduzirFoto(reader.result as string).then((reduzida) => mudarFoto(reduzida));
       };
       reader.readAsDataURL(file);
     }
@@ -195,6 +199,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     setErro(null);
     setFieldErrors({});
     setSucesso(null);
+    setAvisoFoto(null);
 
     const recusa = recusaDoUsuario({ nome, cpf });
     if (recusa) {
@@ -213,15 +218,14 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
         adminId,
       );
 
-      if (idUsuario) {
-        await api.put<Usuario>(`/usuarios/${idUsuario}`, payload);
-      } else {
-        await api.post<Usuario>('/usuarios', payload);
-      }
+      const salvo = idUsuario
+        ? await api.put<Usuario>(`/usuarios/${idUsuario}`, payload)
+        : await api.post<Usuario>('/usuarios', payload);
 
       setSucesso(
         idUsuario ? 'Apenado atualizado com sucesso!' : 'Apenado cadastrado com sucesso!'
       );
+      setAvisoFoto(salvo?.avisoFoto ?? null);
       await carregarUsuarios();
       if (!idUsuario) {
         limparFormulario();
@@ -304,6 +308,12 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
             </div>
           )}
 
+          {avisoFoto && (
+            <div className="mb-4 p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+              <span>{avisoFoto}</span>
+            </div>
+          )}
           {sucesso && (
             <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs rounded-lg flex items-center space-x-2">
               <Check className="w-4 h-4 shrink-0 text-emerald-600" />

@@ -1,6 +1,7 @@
 package br.gov.sp.cpma.api.dto;
 
 import br.gov.sp.cpma.domain.entity.Usuario;
+import com.fasterxml.jackson.annotation.JsonInclude;
 import java.time.Instant;
 import java.time.LocalDate;
 
@@ -21,6 +22,9 @@ public class UsuarioResponse {
     private String observacao;
     private String telefone;
     private Instant criadoEm;
+    /** So no cadastro e na edicao, quando a foto foi gravada sem o servico facial conferir (B46). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String avisoFoto;
 
     public UsuarioResponse() {}
 
@@ -100,5 +104,13 @@ public class UsuarioResponse {
 
     public Instant getCriadoEm() {
         return criadoEm;
+    }
+
+    public String getAvisoFoto() {
+        return avisoFoto;
+    }
+
+    public void setAvisoFoto(String avisoFoto) {
+        this.avisoFoto = avisoFoto;
     }
 }

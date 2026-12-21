@@ -9,7 +9,8 @@ from fastapi.responses import StreamingResponse
 
 from app.biometrics import BiometricEngine, ModeloIndisponivel
 from app.camera import CameraDevice
-from app.schemas import BoundingBox, CompareFacesRequest, CompareFacesResponse, DetectFacesResponse
+from app.schemas import (BoundingBox, CompareFacesRequest, CompareFacesResponse, DetectFacesResponse,
+                         VerificarRostoRequest, VerificarRostoResponse)
 
 
 @asynccontextmanager
@@ -104,6 +105,18 @@ async def detect_faces(
         isLive=analise.is_live,
         spoofReason=analise.spoof_reason
     )
+
+
+@app.post("/verificar-rosto", response_model=VerificarRostoResponse)
+def verificar_rosto(request: VerificarRostoRequest, engine: BiometricEngine = Depends(obter_motor)):
+    """Quantos rostos a foto do cadastro tem. O backend chama antes de gravar a foto do apenado (B46)."""
+    if not getattr(engine, "deteccao_disponivel", True):
+        raise HTTPException(status_code=503, detail="Nenhum detector de rosto carregado.")
+    try:
+        analise = engine.analisar(engine.decode_image_from_base64(request.image))
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return VerificarRostoResponse(rostos=len(analise.rostos))
 
 
 @app.post("/compare", response_model=CompareFacesResponse)

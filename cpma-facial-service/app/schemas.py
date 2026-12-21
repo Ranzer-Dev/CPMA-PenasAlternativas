@@ -14,6 +14,12 @@ class DetectFacesResponse(BaseModel):
     isLive: Optional[bool] = True
     spoofReason: Optional[str] = None
 
+class VerificarRostoRequest(BaseModel):
+    image: str
+
+class VerificarRostoResponse(BaseModel):
+    rostos: int
+
 class CompareFacesRequest(BaseModel):
     imageA: str
     imageB: str

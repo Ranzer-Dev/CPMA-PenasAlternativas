@@ -35,10 +35,10 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | GET e POST `/auth/primeiro-acesso` | PAINEL | GET `{pendente}`; POST `PrimeiroAcessoRequest` -> 201 `LoginResponse`; 409 `ADMIN_JA_EXISTE` se ja houver administrador |
 | POST `/auth/trocar-senha` | PAINEL | `TrocarSenhaRequest` (com a senha atual); 401 `INVALID_CREDENTIALS`; 422 `SENHA_FRACA` |
 | POST `/auth/redefinir-senha` | PAINEL | `RedefinirSenhaRequest`; 404 `ADMIN_NOT_FOUND`, 401 `INVALID_SECRET_ANSWER` |
-| POST `/usuarios` | ADMIN | `CadastroUsuarioRequest` -> 201 `UsuarioResponse`; 409 `CPF_ALREADY_EXISTS`; 404 `ADMIN_NOT_FOUND`. CPF com ou sem pontos: grava e devolve so os numeros. `codigo` pode se repetir |
+| POST `/usuarios` | ADMIN | `CadastroUsuarioRequest` -> 201 `UsuarioResponse`; 409 `CPF_ALREADY_EXISTS`; 404 `ADMIN_NOT_FOUND`. CPF com ou sem pontos: grava e devolve so os numeros. `codigo` pode se repetir. Foto nova e conferida antes de gravar (`FotoDoApenado`, fora da transacao): 422 `PHOTO_TOO_LARGE` (mais de 3 milhoes de caracteres), `PHOTO_INVALID` (nao e imagem) ou `PHOTO_NO_FACE`. Servico facial fora: grava e devolve `avisoFoto` (B46). O painel reduz a foto de arquivo para 640 px (`cpma-desktop-delegado/src-web/utils/reduzirFoto.ts`) |
 | GET `/usuarios` | ADMIN | lista de `UsuarioListaResponse`: sem `foto`, com `temFoto` (B45). A foto so vem em GET `/usuarios/{id}` |
 | GET `/usuarios/{id}` | ADMIN; APENADO se for o proprio id | ADMIN: `UsuarioResponse`. APENADO: `UsuarioDoTotemResponse` (`idUsuario`, `codigo`, `nome`, `cpf` mascarado, `foto`; contrato `contracts/prontuario-apenado.json`). 404 `USER_NOT_FOUND` |
-| PUT `/usuarios/{id}` | ADMIN | mesmo corpo do POST; 409 se o CPF for de outro apenado |
+| PUT `/usuarios/{id}` | ADMIN | mesmo corpo do POST, com a mesma conferencia da foto nova; 409 se o CPF for de outro apenado |
 | DELETE `/usuarios/{id}` | ADMIN | 204; 409 `APENADO_COM_JORNADA`; apaga penas e codigos, solta os logs de acesso e grava `evento_administrativo` |
 | POST `/instituicoes` | ADMIN | `CadastroInstituicaoRequest` (com `disponibilidades`) -> 201 `InstituicaoResponse`; 404 `TIPO_INSTITUICAO_NOT_FOUND` |
 | GET `/instituicoes` | ADMIN | lista ordenada por nome |
@@ -74,7 +74,7 @@ Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/h
 ## Formato de erro
 
 - `StandardApiError` (handler e `DomainException`): `status`, `code`, `message`, `timestamp`, `errors[{field,message}]` (so em validacao).
-- `GlobalExceptionHandler`: validacao 422 `VALIDATION_FAILED`; corpo ilegivel ou data impossivel 400 `MALFORMED_REQUEST`; rota inexistente, metodo e tipo de conteudo com o status do Spring.
+- `GlobalExceptionHandler`: validacao 422 `VALIDATION_FAILED`; corpo ilegivel ou data impossivel 400 `MALFORMED_REQUEST`; texto acima do limite do Jackson (foto enorme) 413 `PAYLOAD_TOO_LARGE`; rota inexistente, metodo e tipo de conteudo com o status do Spring.
 - Parametro que nao converte (`/penas/abc`, mes 13): 400 `INVALID_PARAMETER`. Recusa do banco (`DataIntegrityViolationException`): 409 `DUPLICATE_RECORD` (valor repetido), 409 `RECORD_IN_USE` (item ligado a outro) ou 422 `INVALID_DATA`.
 - Qualquer outra excecao: 500 `INTERNAL_SERVER_ERROR` com texto fixo. Nunca devolva `ex.getMessage()`: traz SQL. A causa vai para o arquivo de log, `cpma-backend/logs/cpma-backend.log` (`CPMA_LOG_FILE` muda o lugar).
 - O detalhe do PostgreSQL, que traria o CPF repetido, fica desligado no driver (`logServerErrorDetail`).

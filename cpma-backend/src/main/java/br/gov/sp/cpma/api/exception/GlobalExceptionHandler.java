@@ -1,5 +1,6 @@
 package br.gov.sp.cpma.api.exception;
 
+import com.fasterxml.jackson.core.exc.StreamConstraintsException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -43,6 +44,13 @@ public class GlobalExceptionHandler {
     /** JSON que nao da para ler: sintaxe quebrada ou data impossivel, como 2026-02-30. */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<StandardApiError> handleCorpoIlegivel(HttpMessageNotReadableException ex) {
+        for (Throwable causa = ex; causa != null; causa = causa.getCause()) {
+            if (causa instanceof StreamConstraintsException) {
+                // texto acima do limite do Jackson, quase sempre uma foto enorme: nao e erro de data (B46)
+                return responder(HttpStatus.PAYLOAD_TOO_LARGE, "PAYLOAD_TOO_LARGE",
+                        "Pedido grande demais. Se houver foto, use uma menor (maximo de 2 MB).");
+            }
+        }
         StandardApiError apiError = new StandardApiError(
                 HttpStatus.BAD_REQUEST.value(),
                 "MALFORMED_REQUEST",

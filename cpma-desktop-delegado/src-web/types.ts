@@ -35,6 +35,8 @@ export interface Usuario {
   foto?: string;
   /** So na lista (GET /usuarios). */
   temFoto?: boolean;
+  /** So na resposta do cadastro e da edicao: a foto foi salva sem o servico facial conferir (B46). */
+  avisoFoto?: string;
   observacao?: string;
   telefone?: string;
   criadoEm?: string;

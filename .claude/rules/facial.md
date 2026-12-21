@@ -8,7 +8,7 @@ paths:
 Detalhes: [biometria](../../docs/ia/biometria.md), [api](../../docs/ia/api.md), [testes](../../docs/ia/testes.md).
 
 - Escuta so em `127.0.0.1:8001` (`cpma-facial-service/app/main.py`). Nao mude o host para `0.0.0.0`.
-- Rotas: GET `/health`, `/camera/stream`, `/camera/capture`; POST `/camera/release`, `/detect`, `/compare`. O backend usa so `/compare` (`BiometriaClientService`).
+- Rotas: GET `/health`, `/camera/stream`, `/camera/capture`; POST `/camera/release`, `/detect`, `/verificar-rosto`, `/compare`. O backend usa `/compare` e `/verificar-rosto` (`BiometriaClientService`).
 - Contrato do `/compare` em `contracts/facial-compare.json`. Mudou `cpma-facial-service/app/schemas.py`? Rode `BiometriaClientContratoTest` no backend e `cpma-facial-service/tests/test_api.py` aqui.
 - `threshold` valido: maior que 0 e ate 1; padrao 0.65. O backend le so `match` e `confidence` da resposta.
 - Imagem em base64 puro ou data URI: `bytes_do_base64`, em `cpma-facial-service/app/regras.py`. Imagem ilegivel vira `ValueError` e 400.

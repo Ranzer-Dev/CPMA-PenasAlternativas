@@ -191,3 +191,8 @@ def test_retangulo_de_celular_em_volta_do_rosto_e_moldura(motor):
 def test_elipse_em_volta_do_rosto_nao_e_moldura(motor):
     img = com_moldura(lambda i: cv2.ellipse(i, (200, 200), (70, 125), 0, 0, 360, (255, 255, 255), 3))
     assert motor._tem_moldura_de_celular(img, (150, 150, 100, 100)) is False
+
+
+def test_sem_nenhum_detector_a_deteccao_fica_indisponivel():
+    motor = BiometricEngine(yunet_path="/nao/existe.onnx", cascade_path="/nao/existe.xml")
+    assert motor.deteccao_disponivel is False

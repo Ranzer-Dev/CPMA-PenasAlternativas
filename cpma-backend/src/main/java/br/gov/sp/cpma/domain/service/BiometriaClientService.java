@@ -97,6 +97,40 @@ public class BiometriaClientService {
         }
     }
 
+    /** O que POST /verificar-rosto disse da foto do cadastro (B46). */
+    public enum RostoNaFoto { COM_ROSTO, SEM_ROSTO, ILEGIVEL, NAO_VERIFICADO }
+
+    /** Nunca lanca: servico fora, sem detector (503) ou resposta estranha viram NAO_VERIFICADO. */
+    public RostoNaFoto verificarRosto(String fotoBase64) {
+        try {
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(facialServiceUrl + "/verificar-rosto"))
+                    .header("Content-Type", "application/json")
+                    .timeout(Duration.ofSeconds(10))
+                    .POST(HttpRequest.BodyPublishers.ofString(objectMapper.writeValueAsString(Map.of("image", fotoBase64))))
+                    .build();
+            HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
+            if (response.statusCode() == 400) {
+                return RostoNaFoto.ILEGIVEL;
+            }
+            if (response.statusCode() != 200) {
+                log.warn("Servico facial nao verificou a foto: HTTP {}", response.statusCode());
+                return RostoNaFoto.NAO_VERIFICADO;
+            }
+            JsonNode rostos = objectMapper.readTree(response.body()).path("rostos");
+            if (!rostos.isInt()) {
+                return RostoNaFoto.NAO_VERIFICADO;
+            }
+            return rostos.asInt() > 0 ? RostoNaFoto.COM_ROSTO : RostoNaFoto.SEM_ROSTO;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return RostoNaFoto.NAO_VERIFICADO;
+        } catch (Exception e) {
+            log.warn("Servico facial nao respondeu em {} ao verificar a foto", facialServiceUrl);
+            return RostoNaFoto.NAO_VERIFICADO;
+        }
+    }
+
     public static class BiometriaCompareResult {
         private final boolean match;
         private final double confidence;

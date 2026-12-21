@@ -173,6 +173,11 @@ class BiometricEngine:
         return ResultadoComparacao(pontuacao >= threshold, pontuacao, vivo, motivo)
 
     @property
+    def deteccao_disponivel(self) -> bool:
+        """Ha ao menos um detector (YuNet ou Haar). Sem nenhum, "nenhum rosto" nao quer dizer nada."""
+        return self.detector_yunet is not None or self.face_cascade is not None
+
+    @property
     def reconhecimento_disponivel(self) -> bool:
         return self.facenet_session is not None
 

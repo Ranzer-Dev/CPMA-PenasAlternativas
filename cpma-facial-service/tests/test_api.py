@@ -205,3 +205,26 @@ def test_segue_o_contrato_com_o_backend(cliente):
     r = contrato["resposta"]
     usar(MotorFalso(resultado=ResultadoComparacao(r["match"], r["confidence"], r["isLive"], r["spoofReason"])))
     assert cliente.post("/compare", json=contrato["pedido"]).json() == r
+
+
+# ---------- /verificar-rosto (B46: o cadastro confere a foto antes de gravar) ----------
+def test_verificar_rosto_conta_os_rostos(cliente):
+    usar(MotorFalso(analise=Analise([(1, 2, 3, 4)], True, None)))
+    assert cliente.post("/verificar-rosto", json={"image": IMG}).json() == {"rostos": 1}
+
+
+def test_verificar_rosto_sem_rosto_e_zero(cliente):
+    usar(MotorFalso(analise=Analise([], True, None)))
+    assert cliente.post("/verificar-rosto", json={"image": IMG}).json() == {"rostos": 0}
+
+
+def test_verificar_rosto_imagem_ilegivel_e_400(cliente):
+    usar(MotorFalso(erro=ValueError("Unable to decode image")))
+    assert cliente.post("/verificar-rosto", json={"image": "isto nao e imagem"}).status_code == 400
+
+
+def test_verificar_rosto_sem_detector_e_503(cliente):
+    motor = MotorFalso()
+    motor.deteccao_disponivel = False
+    usar(motor)
+    assert cliente.post("/verificar-rosto", json={"image": IMG}).status_code == 503

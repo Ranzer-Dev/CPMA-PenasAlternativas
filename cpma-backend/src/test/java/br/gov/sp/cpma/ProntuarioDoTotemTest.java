@@ -31,6 +31,8 @@ class ProntuarioDoTotemTest {
     private TokenService tokenService;
     @MockBean
     private UsuarioService usuarioService;
+    @MockBean
+    private br.gov.sp.cpma.domain.service.FotoDoApenado fotoDoApenado;
 
     @BeforeEach
     void apenado() {

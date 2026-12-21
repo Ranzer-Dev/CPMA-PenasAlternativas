@@ -52,3 +52,16 @@ describe('a lista vem sem foto (B45)', () => {
     expect(await screen.findByText('Remover')).toBeTruthy();
   });
 });
+
+describe('foto que o servico facial nao conferiu (B46)', () => {
+  it('o cadastro salva e a tela avisa', async () => {
+    fetchMock.mockImplementation(async (url: string, init?: RequestInit) =>
+      url.endsWith('/usuarios') && init?.method !== 'PUT' && init?.method !== 'POST'
+        ? json(200, [COM_FOTO])
+        : json(200, { ...COM_FOTO, avisoFoto: 'O servico facial nao respondeu: a foto foi salva sem conferir se ha um rosto.' }));
+    await editar();
+    fireEvent.click(screen.getByText('Remover'));
+    fireEvent.click(screen.getByText('Salvar Alterações'));
+    expect(await screen.findByText(/foto foi salva sem conferir/)).toBeTruthy();
+  });
+});
