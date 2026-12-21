@@ -58,7 +58,7 @@ public class UsuarioService {
         Usuario usuario = new Usuario();
         copiarDados(usuario, request);
         usuario.setNacionalidade(request.getNacionalidade());
-        usuario.setFoto(request.getFoto());
+        usuario.setFoto(request.getFoto() == null || request.getFoto().isBlank() ? null : request.getFoto());
         usuario.setAdministrador(admin);
         return new UsuarioResponse(usuarioRepository.save(usuario));
     }
@@ -71,8 +71,9 @@ public class UsuarioService {
         if (request.getNacionalidade() != null) {
             usuario.setNacionalidade(request.getNacionalidade());
         }
-        if (request.getFoto() != null && !request.getFoto().isBlank()) {
-            usuario.setFoto(request.getFoto());
+        if (request.getFoto() != null) {
+            // nula mantem; vazia e o "Remover" do painel e tira a foto, que sai da identificacao (B20)
+            usuario.setFoto(request.getFoto().isBlank() ? null : request.getFoto());
         }
         return new UsuarioResponse(usuarioRepository.save(usuario));
     }

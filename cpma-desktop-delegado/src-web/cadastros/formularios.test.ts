@@ -47,6 +47,12 @@ describe('apenado', () => {
     expect([p.codigo, p.cidade, p.uf, p.foto, p.adminId]).toEqual(['PENA-777', 'Sorocaba', 'RJ', 'data:x', 1]);
   });
 
+  it('foto vazia so vai quando o delegado clicou em Remover (B20)', () => {
+    expect(payloadDoUsuario({ ...USUARIO, foto: '' }, 0).foto).toBeUndefined();
+    expect(payloadDoUsuario({ ...USUARIO, foto: '', fotoRemovida: true }, 0).foto).toBe('');
+    expect(payloadDoUsuario({ ...USUARIO, foto: 'data:y', fotoRemovida: true }, 0).foto).toBe('data:y');
+  });
+
   it('codigo sugerido com 3 digitos', () => {
     expect(proximoCodigoApenado(0)).toBe('PENA-001');
     expect(proximoCodigoApenado(41)).toBe('PENA-042');

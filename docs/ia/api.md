@@ -86,7 +86,7 @@ Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/h
 
 | Recurso | Campo nulo ou ausente no PUT |
 |---|---|
-| Apenado (`UsuarioService.atualizar`) | Copia e apaga os textos, a data de nascimento incluida. Excecoes: `foto` nula ou em branco mantem; `nacionalidade` nula mantem. `adminId` e exigido mas nao e usado |
+| Apenado (`UsuarioService.atualizar`) | Copia e apaga os textos, a data de nascimento incluida. Excecoes: `foto` nula mantem e em branco remove (o painel so manda vazia depois do botao "Remover", `FormUsuario.fotoRemovida`; B20); `nacionalidade` nula mantem. `adminId` e exigido mas nao e usado |
 | Instituicao (`InstituicaoService.atualizar`) | Copia os campos; `disponibilidades` ausente apaga todas as disponibilidades |
 | Pena (`PenaService.atualizar`) | Nulo mantem (`tipoPena` em branco tambem). `dataTermino` informada vale; nula recalcula a partir do inicio e das horas. `outrasInstituicoesIds` nula mantem, `[]` limpa. `usuarioId` e ignorado |
 | Registro de trabalho | Sem PUT. Horario vazio `""` equivale a ausente |

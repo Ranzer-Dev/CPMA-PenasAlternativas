@@ -168,13 +168,13 @@ public class UsuarioServiceTest {
     }
 
     @Test
-    @DisplayName("atualizar: sobrescreve os campos (ate com nulo), mas mantem nacionalidade nula, foto em branco e administrador")
+    @DisplayName("atualizar: sobrescreve os campos (ate com nulo), mas mantem nacionalidade nula, foto nula e administrador")
     void atualizarSobrescreveCampos() {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
         when(usuarioRepository.save(usuario)).thenReturn(usuario);
         CadastroUsuarioRequest req = pedido();
         req.setNacionalidade(null);
-        req.setFoto("  ");
+        req.setFoto(null);
         req.setTelefone(null);
         req.setAdminId(99L);
 
@@ -197,6 +197,19 @@ public class UsuarioServiceTest {
 
         assertEquals("Portuguesa", usuario.getNacionalidade());
         assertEquals("foto-nova", usuario.getFoto());
+    }
+
+    @Test
+    @DisplayName("B20: foto vazia remove a foto do apenado")
+    void atualizarFotoVaziaRemove() {
+        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.save(usuario)).thenReturn(usuario);
+        CadastroUsuarioRequest req = pedido();
+        req.setFoto(" ");
+
+        usuarioService.atualizar(7L, req);
+
+        assertNull(usuario.getFoto());
     }
 
     // ---------- excluir ----------

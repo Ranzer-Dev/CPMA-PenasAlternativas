@@ -15,7 +15,7 @@ fontes:
 
 # Biometria facial
 
-A foto e cadastrada no painel e guardada como texto em `Usuario.foto`. O Totem captura outra foto e o backend pede ao servico facial (Python, porta 8001) que compare as duas. O backend decide o acesso; o servico so devolve semelhanca. Fluxo de telas e codigo de acesso: [totem-e-acesso](totem-e-acesso.md).
+A foto e cadastrada no painel e guardada como texto em `Usuario.foto`. O Totem captura outra foto e o backend pede ao servico facial (Python, porta 8001) que compare as duas. O backend decide o acesso; o servico so devolve semelhanca. Fluxo de telas e codigo de acesso: [totem-e-acesso](totem-e-acesso.md). O delegado remove a foto pelo botao "Remover" do cadastro; o apenado sem foto sai da identificacao 1:N e e recusado na etapa 1 do totem (`USER_PHOTO_NOT_REGISTERED`). Por quanto tempo guardar a foto depois da pena e decisao em aberto (B20).
 
 ## Regras
 

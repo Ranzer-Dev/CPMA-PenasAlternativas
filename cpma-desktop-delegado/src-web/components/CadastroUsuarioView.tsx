@@ -50,6 +50,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   );
   const [observacao, setObservacao] = useState(usuarioParaEditar?.observacao || '');
   const [foto, setFoto] = useState(usuarioParaEditar?.foto || '');
+  const [fotoRemovida, setFotoRemovida] = useState(false);
 
   // Webcam Capture State
   const [cameraAtiva, setCameraAtiva] = useState(false);
@@ -93,6 +94,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
       setNacionalidade(usuarioParaEditar.nacionalidade || 'Brasileira');
       setObservacao(usuarioParaEditar.observacao || '');
       setFoto(usuarioParaEditar.foto || '');
+      setFotoRemovida(false);
       setFieldErrors({});
       setErro(null);
     }
@@ -113,6 +115,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     setNacionalidade('Brasileira');
     setObservacao('');
     setFoto('');
+    setFotoRemovida(false);
     setFieldErrors({});
     setErro(null);
     setSucesso(null);
@@ -176,7 +179,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     setSalvando(true);
     try {
       const payload = payloadDoUsuario(
-        { codigo, nome, cpf, dataNascimento, telefone, endereco, bairro, cidade, uf, cep, nacionalidade, observacao, foto },
+        { codigo, nome, cpf, dataNascimento, telefone, endereco, bairro, cidade, uf, cep, nacionalidade, observacao, foto, fotoRemovida },
         usuarios.length,
         adminId,
       );
@@ -340,7 +343,10 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
                       {foto && (
                         <button
                           type="button"
-                          onClick={() => setFoto('')}
+                          onClick={() => {
+                            setFoto('');
+                            setFotoRemovida(true);
+                          }}
                           className="px-2 py-1.5 text-xs text-red-600 hover:underline cursor-pointer"
                         >
                           Remover
@@ -602,6 +608,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
                         setNacionalidade(u.nacionalidade || 'Brasileira');
                         setObservacao(u.observacao || '');
                         setFoto(u.foto || '');
+                        setFotoRemovida(false);
                         setFieldErrors({});
                         setErro(null);
                       }}
