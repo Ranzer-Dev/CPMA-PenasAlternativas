@@ -9,15 +9,12 @@ export interface HorasDaPena {
   concluida: boolean;
 }
 
-/** Numeros do cartao de acompanhamento: vem do resumo do backend; sem resumo, so o total da pena. */
-export function horasDaPena(p: Pick<PenaDoProntuario, 'resumo'>, pena: PenaResponse): HorasDaPena {
-  return p.resumo ? horasDoResumo(p.resumo, pena) : horasSemResumo(pena);
-}
-
-/** Sem o resumo do backend so se sabe o total da pena. */
-function horasSemResumo(pena: PenaResponse): HorasDaPena {
-  const total = pena.horasTotais || 0;
-  return { total, minutosCumpridos: 0, minutosRestantes: total * 60, percentual: 0, concluida: false };
+/**
+ * Numeros do cartao de acompanhamento, vindos do resumo do backend. Sem o resumo
+ * (a consulta falhou) devolve null: a tela diz que nao carregou, em vez de 0h e 0,0% (B15).
+ */
+export function horasDaPena(p: Pick<PenaDoProntuario, 'resumo'>, pena: PenaResponse): HorasDaPena | null {
+  return p.resumo ? horasDoResumo(p.resumo, pena) : null;
 }
 
 function horasDoResumo(r: NonNullable<PenaDoProntuario['resumo']>, pena: PenaResponse): HorasDaPena {

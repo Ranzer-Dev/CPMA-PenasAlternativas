@@ -248,12 +248,13 @@ export const totemApi = {
           `/registros-trabalho/pena/${pena.idPena}`,
           { method: 'GET' },
           { bearerToken: tokenSessao },
-        ).catch(() => []),
+        ).catch(() => null),
       ]);
       return {
         pena,
         resumo,
         registros: (registros || []).sort((a, b) => (b.dataTrabalho || '').localeCompare(a.dataTrabalho || '')),
+        registrosFalharam: registros === null,
       };
     };
 

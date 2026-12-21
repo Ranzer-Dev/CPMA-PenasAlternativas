@@ -28,11 +28,12 @@ const facial = vi.mocked(facialService);
 const PRONTUARIO: ProntuarioApenado = {
   usuario: { ...(contrato.usuario.corpo as any), foto: undefined },
   penas: [
-    { pena: contrato.penas.corpo[0] as any, resumo: contrato.resumo.corpo as any, registros: contrato.registros.corpo as any },
+    { pena: contrato.penas.corpo[0] as any, resumo: contrato.resumo.corpo as any, registros: contrato.registros.corpo as any, registrosFalharam: false },
     {
       pena: contrato.penas.corpo[1] as any,
       resumo: { ...(contrato.resumo.corpo as any), penaId: 2, horasTotais: 120, minutosCumpridos: 3000, minutosRestantes: 4200, percentualConcluido: 41.67 },
       registros: [],
+      registrosFalharam: false,
     },
   ],
 };

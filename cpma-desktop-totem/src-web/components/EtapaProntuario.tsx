@@ -234,6 +234,12 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
                 </div>
               )}
             </>
+          ) : pena ? (
+            <div className="h-full flex flex-col items-center justify-center text-center py-8 text-amber-300">
+              <FileText className="h-10 w-10 mb-2 opacity-50" />
+              <p className="font-bold">Não foi possível carregar as horas desta pena.</p>
+              <p className="text-xs text-slate-400">Tente de novo mais tarde ou procure o atendente.</p>
+            </div>
           ) : (
             <div className="h-full flex flex-col items-center justify-center text-center py-8 text-slate-400">
               <FileText className="h-10 w-10 mb-2 opacity-50" />
@@ -253,7 +259,11 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
           </h3>
         </div>
 
-        {registros.length === 0 ? (
+        {atual?.registrosFalharam ? (
+          <p className="text-sm text-amber-300 py-4 text-center">
+            Não foi possível carregar os dias trabalhados. Tente de novo mais tarde ou procure o atendente.
+          </p>
+        ) : registros.length === 0 ? (
           <p className="text-sm text-slate-400 py-4 text-center">
             Ainda não há registros de trabalho lançados para esta pena.
           </p>

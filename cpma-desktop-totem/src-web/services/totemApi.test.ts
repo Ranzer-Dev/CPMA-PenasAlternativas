@@ -164,8 +164,9 @@ describe('prontuario (contracts/prontuario-apenado.json)', () => {
       '/registros-trabalho/pena/7': () => resposta(500, {}),
     });
     const p = await totemApi.carregarProntuarioApenado(10, 'jwt');
-    expect(p.penas[0]).toMatchObject({ resumo: null, registros: [] });
+    expect(p.penas[0]).toMatchObject({ resumo: null, registros: [], registrosFalharam: true });
     expect(p.penas[1].resumo?.minutosCumpridos).toBe(3000);
+    expect(p.penas[1].registrosFalharam).toBe(false);
   });
 
   it('sem penas nao busca resumo', async () => {

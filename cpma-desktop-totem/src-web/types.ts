@@ -101,8 +101,11 @@ export interface ResumoCumprimentoResponse {
 
 export interface PenaDoProntuario {
   pena: PenaResponse;
+  /** null quando a consulta do resumo falhou. */
   resumo: ResumoCumprimentoResponse | null;
   registros: RegistroTrabalhoResponse[];
+  /** A consulta dos dias trabalhados falhou: lista vazia nao quer dizer "sem registros". */
+  registrosFalharam: boolean;
 }
 
 export interface ProntuarioApenado {

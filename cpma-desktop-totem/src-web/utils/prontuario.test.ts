@@ -29,9 +29,8 @@ describe('horasDaPena', () => {
     expect(horasDaPena({ resumo: semRestante }, pena).minutosRestantes).toBe(0);
   });
 
-  it('sem resumo mostra o total da pena como restante', () => {
-    expect(horasDaPena({ resumo: null }, pena)).toEqual({ total: 200, minutosCumpridos: 0, minutosRestantes: 12000, percentual: 0, concluida: false });
-    expect(horasDaPena({ resumo: null }, { ...pena, horasTotais: null } as any).total).toBe(0);
+  it('sem resumo as horas ficam indisponiveis, nunca 0h cumpridas (B15)', () => {
+    expect(horasDaPena({ resumo: null }, pena)).toBeNull();
   });
 });
 
