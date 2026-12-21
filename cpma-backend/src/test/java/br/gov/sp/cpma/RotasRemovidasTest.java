@@ -42,6 +42,9 @@ public class RotasRemovidasTest {
     private UsuarioService usuarioService;
 
     @MockBean
+    private br.gov.sp.cpma.domain.service.FotoDoApenado fotoDoApenado;
+
+    @MockBean
     private LogAcessoApenadoRepository logAcessoRepository;
 
     @ParameterizedTest(name = "{0} {1} nao existe mais")
