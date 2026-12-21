@@ -26,6 +26,9 @@ public class BiometriaClientService {
     private final HttpClient httpClient;
     private final ObjectMapper objectMapper;
 
+    /** O servico facial respondeu 400: a imagem nao pode ser lida. */
+    public static final String FOTO_ILEGIVEL = "BIOMETRIC_PHOTO_INVALID";
+
     public BiometriaClientService(
             @Value("${cpma.facial.service.url:http://127.0.0.1:8001}") String facialServiceUrl,
             ObjectMapper objectMapper) {
@@ -54,6 +57,20 @@ public class BiometriaClientService {
 
             HttpResponse<String> response = httpClient.send(request, HttpResponse.BodyHandlers.ofString());
 
+            if (response.statusCode() == 400) {
+                // o servico nao leu uma das imagens: na identificacao 1:N, so essa foto e pulada (B11)
+                throw new DomainException(FOTO_ILEGIVEL,
+                        "O servico facial nao conseguiu ler uma das imagens.", HttpStatus.UNPROCESSABLE_ENTITY);
+            }
+            if (response.statusCode() == 503) {
+                // sem o modelo de reconhecimento o servico recusa com 503 (B21)
+                log.warn("Servico facial sem reconhecimento: HTTP 503");
+                throw new DomainException(
+                        "BIOMETRIC_SERVICE_UNAVAILABLE",
+                        "O servico local de biometria facial nao esta disponivel ou nao respondeu.",
+                        HttpStatus.SERVICE_UNAVAILABLE
+                );
+            }
             if (response.statusCode() != 200) {
                 log.warn("Servico facial respondeu HTTP {}", response.statusCode());
                 throw new DomainException(

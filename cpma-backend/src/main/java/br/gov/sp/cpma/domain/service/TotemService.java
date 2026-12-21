@@ -22,6 +22,8 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.locks.ReentrantLock;
 
 @Service
 public class TotemService {
@@ -39,6 +41,9 @@ public class TotemService {
     private final CodigoAcessoApenadoRepository codigoAcessoRepository;
     private final LogAcessoApenadoRepository logAcessoRepository;
     private final SecureRandom random = new SecureRandom();
+    /** Uma identificacao 1:N por vez; a mais nova faz a anterior desistir (B12). */
+    private final ReentrantLock umaIdentificacaoPorVez = new ReentrantLock();
+    private final AtomicLong ultimaIdentificacao = new AtomicLong();
 
     public TotemService(
             TokenService tokenService,
@@ -55,22 +60,24 @@ public class TotemService {
         this.logAcessoRepository = logAcessoRepository;
     }
 
+    /**
+     * Trava o apenado, para que pedidos simultaneos deixem um so codigo ATIVO; vence os codigos que passaram
+     * da validade, cancela so o que esta ATIVO (um USADO de etapa 2 em curso fica como esta) e sorteia um
+     * numero que nenhum codigo ATIVO tem (B13). Os indices da V7 garantem as duas coisas no banco.
+     */
     @Transactional
     public CodigoAcessoResponse gerarCodigoAcesso(GerarCodigoAcessoRequest request) {
-        Usuario usuario = usuarioRepository.findById(request.usuarioId())
+        Usuario usuario = usuarioRepository.findByIdWithLock(request.usuarioId())
                 .orElseThrow(() -> new DomainException("USER_NOT_FOUND", "Apenado nao encontrado.", HttpStatus.NOT_FOUND));
 
         Administrador admin = administradorRepository.findById(request.adminId())
                 .orElseThrow(() -> new DomainException("ADMIN_NOT_FOUND", "Administrador nao encontrado.", HttpStatus.NOT_FOUND));
 
-        codigoAcessoRepository.findFirstByUsuarioIdUsuarioAndStatusOrderByDataGeracaoDesc(usuario.getIdUsuario(), StatusCodigoAcesso.ATIVO)
-                .ifPresent(c -> {
-                    c.setStatus(StatusCodigoAcesso.CANCELADO);
-                    codigoAcessoRepository.save(c);
-                });
-
-        String codigo = String.format("%06d", random.nextInt(1000000));
         Instant now = Instant.now();
+        codigoAcessoRepository.expirarVencidos(now, StatusCodigoAcesso.EXPIRADO, StatusCodigoAcesso.ATIVO);
+        codigoAcessoRepository.cancelarAtivos(usuario.getIdUsuario(), StatusCodigoAcesso.CANCELADO, StatusCodigoAcesso.ATIVO);
+
+        String codigo = sortearNumeroLivre();
         Instant expiracao = now.plus(Duration.ofMinutes(request.minutosValidade()));
 
         CodigoAcessoApenado novoCodigo = new CodigoAcessoApenado();
@@ -93,6 +100,20 @@ public class TotemService {
         );
     }
 
+    /**
+     * Seis digitos que nenhum codigo ATIVO usa. Conferir antes de gravar evita o erro do indice unico,
+     * que no Postgres derruba a transacao inteira.
+     */
+    private String sortearNumeroLivre() {
+        for (int tentativa = 0; tentativa < 50; tentativa++) {
+            String codigo = String.format("%06d", random.nextInt(1000000));
+            if (!codigoAcessoRepository.existsByCodigoAndStatus(codigo, StatusCodigoAcesso.ATIVO)) {
+                return codigo;
+            }
+        }
+        throw new DomainException("CODIGO_INDISPONIVEL", "Nao foi possivel gerar um codigo livre. Tente de novo.", HttpStatus.SERVICE_UNAVAILABLE);
+    }
+
     /** A recusa nao desfaz a transacao: o registro da tentativa precisa ficar. */
     @Transactional(noRollbackFor = DomainException.class)
     public ValidarCodigoEtapa1Response validarCodigoEtapa1(ValidarCodigoEtapa1Request request) {
@@ -103,6 +124,7 @@ public class TotemService {
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(Instant.now())) {
             limite.registrarErro(CODIGO_DO_TOTEM);
+            vencerSeExpirado(codigoAcesso);
             registrarFalha(MetodoAcesso.ETAPA1_CODIGO, codigoAcesso, request.codigo(),
                     codigoAcesso == null ? "Codigo nao encontrado ou inativo" : "Codigo expirado");
 
@@ -134,16 +156,19 @@ public class TotemService {
         );
     }
 
-    /** A recusa nao desfaz a transacao: o registro da tentativa precisa ficar. */
-    @Transactional(noRollbackFor = DomainException.class)
+    /**
+     * Sem transacao: cada leitura e gravacao e curta, e nada fica preso enquanto o servico facial responde (B12).
+     * O uso unico vem de {@link CodigoAcessoApenadoRepository#consumir}, que so gasta um codigo ainda ATIVO.
+     */
     public ValidarAcessoResponse validarBiometriaEtapa2(ValidarBiometriaEtapa2Request request) {
         limite.exigirLivre(CODIGO_DO_TOTEM);
         CodigoAcessoApenado codigoAcesso = codigoAcessoRepository
-                .findByCodigoAndStatusWithLock(request.codigo(), StatusCodigoAcesso.ATIVO)
+                .findComApenado(request.codigo(), StatusCodigoAcesso.ATIVO)
                 .orElse(null);
 
         if (codigoAcesso == null || codigoAcesso.getDataExpiracao().isBefore(Instant.now())) {
             limite.registrarErro(CODIGO_DO_TOTEM);
+            vencerSeExpirado(codigoAcesso);
             registrarFalha(MetodoAcesso.ETAPA2_CODIGO, codigoAcesso, request.codigo(),
                     codigoAcesso == null ? "Codigo nao encontrado ou inativo na 2a etapa" : "Codigo expirado na 2a etapa");
 
@@ -184,9 +209,16 @@ public class TotemService {
             );
         }
 
-        codigoAcesso.setStatus(StatusCodigoAcesso.USADO);
-        codigoAcesso.setDataUso(Instant.now());
-        codigoAcessoRepository.save(codigoAcesso);
+        if (codigoAcessoRepository.consumir(codigoAcesso.getIdCodigoAcesso(), Instant.now(),
+                StatusCodigoAcesso.USADO, StatusCodigoAcesso.ATIVO) == 0) {
+            registrarFalha(MetodoAcesso.ETAPA2_CODIGO, codigoAcesso, request.codigo(),
+                    "Codigo usado ou cancelado enquanto o rosto era conferido");
+            throw new DomainException(
+                    "INVALID_OR_EXPIRED_CODE",
+                    "O codigo de acesso informado e invalido ou expirou.",
+                    HttpStatus.BAD_REQUEST
+            );
+        }
 
         LogAcessoApenado logSucesso = new LogAcessoApenado();
         logSucesso.setUsuario(usuario);
@@ -208,6 +240,13 @@ public class TotemService {
         );
     }
 
+    /** Codigo achado mas vencido deixa de ficar ATIVO; aproveita e vence os outros que passaram da hora (B13). */
+    private void vencerSeExpirado(CodigoAcessoApenado codigoAcesso) {
+        if (codigoAcesso != null) {
+            codigoAcessoRepository.expirarVencidos(Instant.now(), StatusCodigoAcesso.EXPIRADO, StatusCodigoAcesso.ATIVO);
+        }
+    }
+
     private void registrarFalha(MetodoAcesso metodo, CodigoAcessoApenado codigoAcesso, String codigo, String mensagem) {
         LogAcessoApenado log = new LogAcessoApenado();
         log.setUsuario(codigoAcesso != null ? codigoAcesso.getUsuario() : null);
@@ -224,44 +263,74 @@ public class TotemService {
         return "****" + (codigo.length() > 4 ? codigo.substring(codigo.length() - 2) : "");
     }
 
-    @Transactional
+    /**
+     * Identificacao 1:N pelo painel. Compara com todos e devolve o de maior confianca acima do limiar, nao o
+     * primeiro (B11). Foto cadastrada que o servico nao le (BIOMETRIC_PHOTO_INVALID) e pulada; servico fora do
+     * ar interrompe, para nao virar "nao reconhecido". Sem transacao, uma por vez, e a mais nova faz a anterior
+     * desistir: a busca abandonada pela tela nao segue ocupando o servico (B12).
+     */
     public ReconhecimentoFacialResponse processarReconhecimentoFacial(ReconhecimentoFacialRequest request) {
+        long minha = ultimaIdentificacao.incrementAndGet();
+        umaIdentificacaoPorVez.lock();
+        try {
+            return identificar(request, minha);
+        } finally {
+            umaIdentificacaoPorVez.unlock();
+        }
+    }
+
+    private ReconhecimentoFacialResponse identificar(ReconhecimentoFacialRequest request, long minha) {
         List<Usuario> usuariosComFoto = usuarioRepository.findAll().stream()
                 .filter(u -> u.getFoto() != null && !u.getFoto().isBlank())
                 .toList();
 
+        Usuario melhor = null;
+        double melhorConfianca = -1;
+        int ilegiveis = 0;
         for (Usuario u : usuariosComFoto) {
-            BiometriaClientService.BiometriaCompareResult result = biometriaClientService.compararFaces(
-                    request.fotoCapturadaBase64(),
-                    u.getFoto(),
-                    LIMIAR_IDENTIFICACAO
-            );
-
-            if (result.isMatch()) {
-                LogAcessoApenado log = new LogAcessoApenado();
-                log.setUsuario(u);
-                log.setMetodo(MetodoAcesso.RECONHECIMENTO_FACIAL);
-                log.setSucesso(true);
-                log.setMensagem("Reconhecimento biometrico confirmado com confianca " + result.getConfidence());
-                logAcessoRepository.save(log);
-
-                return new ReconhecimentoFacialResponse(
-                        true,
-                        "Apenado reconhecido com sucesso!",
-                        u.getIdUsuario(),
-                        u.getNome(),
-                        u.getCodigo(),
-                        result.getConfidence()
-                );
+            if (ultimaIdentificacao.get() != minha) {
+                return ReconhecimentoFacialResponse.falha("Identificacao substituida por outra mais nova.");
+            }
+            BiometriaClientService.BiometriaCompareResult result;
+            try {
+                result = biometriaClientService.compararFaces(request.fotoCapturadaBase64(), u.getFoto(), LIMIAR_IDENTIFICACAO);
+            } catch (DomainException e) {
+                if (!BiometriaClientService.FOTO_ILEGIVEL.equals(e.getCode())) {
+                    throw e;
+                }
+                ilegiveis++;
+                continue;
+            }
+            if (result.isMatch() && result.getConfidence() > melhorConfianca) {
+                melhor = u;
+                melhorConfianca = result.getConfidence();
             }
         }
 
-        LogAcessoApenado logFalha = new LogAcessoApenado();
-        logFalha.setMetodo(MetodoAcesso.RECONHECIMENTO_FACIAL);
-        logFalha.setSucesso(false);
-        logFalha.setMensagem("Rosto nao corresponde a nenhum apenado cadastrado");
-        logAcessoRepository.save(logFalha);
+        if (melhor == null && ilegiveis > 0 && ilegiveis == usuariosComFoto.size()) {
+            throw new DomainException(BiometriaClientService.FOTO_ILEGIVEL,
+                    "O servico facial nao conseguiu ler a foto enviada. Tire outra foto.", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
 
-        return ReconhecimentoFacialResponse.falha("Rosto nao reconhecido na base de apenados cadastrados.");
+        LogAcessoApenado log = new LogAcessoApenado();
+        log.setMetodo(MetodoAcesso.RECONHECIMENTO_FACIAL);
+        if (melhor == null) {
+            log.setSucesso(false);
+            log.setMensagem("Rosto nao corresponde a nenhum apenado cadastrado");
+            logAcessoRepository.save(log);
+            return ReconhecimentoFacialResponse.falha("Rosto nao reconhecido na base de apenados cadastrados.");
+        }
+        log.setUsuario(melhor);
+        log.setSucesso(true);
+        log.setMensagem("Reconhecimento biometrico confirmado com confianca " + melhorConfianca);
+        logAcessoRepository.save(log);
+        return new ReconhecimentoFacialResponse(
+                true,
+                "Apenado reconhecido com sucesso!",
+                melhor.getIdUsuario(),
+                melhor.getNome(),
+                melhor.getCodigo(),
+                melhorConfianca
+        );
     }
 }

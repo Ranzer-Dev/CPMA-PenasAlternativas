@@ -41,7 +41,7 @@ Cadastro da foto (`cpma-desktop-delegado/src-web/components/CadastroUsuarioView.
 Comparacao 1:1 (etapa 2 do Totem):
 1. `useCamera.capturar`: servico local (`GET /camera/capture`, `rawBase64`, ultimo quadro limpo) ou quadro do video em JPEG 0,9.
 2. `POST /totem/etapa2/validar-biometria` -> `TotemService.validarBiometriaEtapa2` -> `BiometriaClientService.compararFaces`.
-3. Prazos do backend: conexao 3 s, resposta 10 s. Status diferente de 200: `BIOMETRIC_SERVICE_ERROR` (502). Falha de rede ou JSON ilegivel: `BIOMETRIC_SERVICE_UNAVAILABLE` (503). Resposta sem `match`/`confidence` vale como nao confere.
+3. Prazos do backend: conexao 3 s, resposta 10 s. 400 (imagem ilegivel): `BIOMETRIC_PHOTO_INVALID` (422, `BiometriaClientService.FOTO_ILEGIVEL`). 503 (sem modelo), falha de rede ou JSON ilegivel: `BIOMETRIC_SERVICE_UNAVAILABLE` (503). Outro status diferente de 200: `BIOMETRIC_SERVICE_ERROR` (502). Resposta sem `match`/`confidence` vale como nao confere.
 
 Servico facial (`cpma-facial-service/app/main.py`):
 - `GET /health`; `GET /camera/stream` (MJPEG com rostos marcados); `GET /camera/capture` (foto, `faceDetected`, `isLive`, `spoofReason`; reaproveita o quadro do video so se tiver ate 1 s, e o descarta ao soltar a camera ou quando a leitura falha, para nao entregar a pessoa anterior); `POST /camera/release`; `POST /detect` (arquivo ou `base64_image`); `POST /compare`.
@@ -52,8 +52,8 @@ Servico facial (`cpma-facial-service/app/main.py`):
 - Subir: `run_facial_service.bat` (libera a porta 8001 e roda `cpma-facial-service/app/main.py`).
 
 Reconhecimento 1:N (`TotemService.processarReconhecimentoFacial`, `POST /totem/reconhecer`):
-- So token de Delegado. Percorre todos os apenados com foto, um `compararFaces` por apenado, e devolve o primeiro que confere (nao o melhor). Grava log `RECONHECIMENTO_FACIAL`.
-- O custo cresce com o numero de apenados com foto, e cada comparacao e uma chamada HTTP. O painel (`IdentificacaoFacialView`) usa o prazo padrao de 15 s de `apiRequest`. Erro do servico facial no meio da lista interrompe a busca.
+- So token de Delegado. Percorre todos os apenados com foto, um `compararFaces` por apenado, e devolve o de maior confianca acima do limiar (B11). Grava log `RECONHECIMENTO_FACIAL`. Foto cadastrada ilegivel (`BIOMETRIC_PHOTO_INVALID`) e pulada; se todas forem ilegiveis, o problema e a captura e a busca recusa com 422.
+- O custo cresce com o numero de apenados com foto, e cada comparacao e uma chamada HTTP. Sem transacao, uma identificacao por vez (`umaIdentificacaoPorVez`), e uma nova faz a anterior desistir (`ultimaIdentificacao`): a busca que a tela abandonou nao segue ocupando o servico (B12). O painel espera ate 60 s (`PRAZO_IDENTIFICACAO_MS`). Servico facial fora do ar no meio da lista interrompe a busca com erro, nunca vira "nao reconhecido".
 
 ## Armadilhas
 

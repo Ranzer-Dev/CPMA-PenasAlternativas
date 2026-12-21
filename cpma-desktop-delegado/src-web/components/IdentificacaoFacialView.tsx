@@ -13,6 +13,8 @@ import {
   ArrowRight,
 } from 'lucide-react';
 
+const PRAZO_IDENTIFICACAO_MS = 60_000;
+
 interface IdentificacaoFacialViewProps {
   onVoltar: () => void;
   onAbrirDetalhe: (u: Usuario) => void;
@@ -102,9 +104,12 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
     setResultadoMatch(null);
 
     try {
-      const res = await api.post<ReconhecimentoFacialResponse>('/totem/reconhecer', {
-        fotoCapturadaBase64: fotoParaEnviar,
-      });
+      // A busca compara com todos os apenados, um por vez no servidor: 15 s nao bastam numa base grande.
+      const res = await api.post<ReconhecimentoFacialResponse>(
+        '/totem/reconhecer',
+        { fotoCapturadaBase64: fotoParaEnviar },
+        { timeoutMs: PRAZO_IDENTIFICACAO_MS },
+      );
 
       if (res.sucesso && res.usuarioId) {
         const usuario = await api.get<Usuario>(`/usuarios/${res.usuarioId}`);

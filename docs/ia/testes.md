@@ -51,6 +51,7 @@ Vitest fixa `TZ=America/Sao_Paulo` em `vitest.config.ts` e resolve `@contracts` 
 | `TotemSecurityFilterTest`, `IpWhitelistTest` | IP, CIDR, chave do terminal e preflight |
 | `ReconhecimentoFacialSecurityTest` | `/totem/reconhecer` recusa sem token (401) e com token de apenado (403) |
 | `TotemServiceTest`, `TotemConcurrencyTest` | etapas 1 e 2; codigo de uso unico sob concorrencia |
+| `CodigoEReconhecimentoTest`, `MigracaoCodigoAcessoTest` | identificacao 1:N devolve o mais parecido; etapa 2 sem banco preso durante o servico facial; um codigo `ATIVO` por apenado e por numero; a `V7` |
 | `RegistroTrabalhoServiceTest`, `JornadaTest` | minutos exatos, dia futuro ou anterior a pena, sobreposicao |
 | `RegrasDasHorasTest` | a mesma hora nao conta duas vezes (envio simultaneo, duas penas); mais de 8 h no dia grava e avisa; instituicao da pena; edicao respeita o cumprido |
 | `CadastroDoApenadoTest`, `MigracaoCpfTest` | o mesmo CPF com e sem pontos e uma pessoa so; codigo pode se repetir; a `V6` para se houver CPF repetido |
