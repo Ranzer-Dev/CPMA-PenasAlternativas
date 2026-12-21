@@ -108,6 +108,38 @@ class RegrasDasHorasTest {
         assertEquals(180, minutos(outra));
     }
 
+    // ---------- pena cumprida ----------
+
+    @Test
+    @DisplayName("De dois lancamentos simultaneos que completariam a pena, so um entra; excluir ou aumentar o total reabre (B55)")
+    void penaCumprida() throws Exception {
+        for (int i = 0; i < 10; i++) {
+            banco.update("DELETE FROM registro_de_trabalho WHERE fk_pena_id_pena = ?", pena);
+            banco.update("UPDATE pena SET horas_totais = 4 WHERE id_pena = ?", pena);
+            List<String> respostas = aoMesmoTempo(List.of(
+                    () -> lancar(pena, "08:00", "12:00", null), () -> lancar(pena, "13:00", "17:00", null)));
+
+            assertEquals(List.of("PENA_CONCLUIDA", "ok"), respostas.stream().sorted().toList());
+            assertEquals(240, minutos(pena));
+        }
+        banco.update("UPDATE pena SET horas_totais = 5 WHERE id_pena = ?", pena);
+        lancar(pena, "18:00", "20:00", null);
+        assertRecusa("PENA_CONCLUIDA", () -> lancar(pena, "20:00", "21:00", null));
+
+        banco.update("DELETE FROM registro_de_trabalho WHERE fk_pena_id_pena = ? AND minutos_cumpridos = 120", pena);
+        lancar(pena, "20:00", "21:00", null);
+        assertEquals(300, minutos(pena));
+    }
+
+    @Test
+    @DisplayName("Reenviar a jornada que completou a pena continua dizendo que ela ja existe")
+    void reenvioDaQueCompletou() {
+        banco.update("UPDATE pena SET horas_totais = 4 WHERE id_pena = ?", pena);
+        lancar(pena, "08:00", "12:00", null);
+
+        assertRecusa("JORNADA_SOBREPOSTA", () -> lancar(pena, "08:00", "12:00", null));
+    }
+
     // ---------- mais de 8 h no dia: grava e avisa ----------
 
     @Test

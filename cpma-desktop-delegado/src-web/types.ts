@@ -180,6 +180,7 @@ export interface ResumoCumprimentoResponse {
   minutosCumpridos: number;
   minutosRestantes: number;
   percentualConcluido: number;
+  status: 'CONCLUIDA' | 'EM_CUMPRIMENTO';
 }
 
 export interface CodigoAcessoResponse {

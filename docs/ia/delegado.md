@@ -53,6 +53,7 @@ Electron (`cpma-desktop-delegado/electron/main.cjs`, `cpma-desktop-delegado/elec
 - O painel ainda manda `adminId` (1 quando nao ha sessao) em `payloadDoUsuario` e na geracao de codigo, mas o servidor usa o administrador do token (B19). Nao dependa do `adminId` em codigo novo.
 - `HeaderSaaS` e o `/totem/status` sao a unica chamada que roda sozinha em intervalo; nao adicione outras sem `cancelado`/limpeza no `useEffect`.
 - Lista que falhou ao carregar nao e lista vazia: mostre o erro, como a tela de ponto faz com as penas (`penasCarregadas`). "Nenhuma pena" so com a resposta em maos.
+- Ficha (`DetalheApenadoView`): mostra "Concluída" quando o `status` do resumo e `CONCLUIDA`. Nao recalcule na tela: a mesma regra do servidor recusa novas jornadas (B55).
 - Auditoria (`AuditoriaView`): termo e "apenas falhas" vao ao servidor (`GET /auditoria/logs?limite&termo&apenasFalhas`), que devolve os mais recentes ate o limite. Nao filtre so no painel: a lista que chegou e parcial. Teste: `AuditoriaView.test.tsx`. Abaixo, `AcoesDosAdministradores` lista o que cada administrador fez (`GET /auditoria/eventos?limite=150`).
 - Os dados sao recarregados por GET depois de cada gravacao (`carregarDados`). Nao ha cache nem store global.
 - Subir o backend aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes do painel nao tocam o banco.

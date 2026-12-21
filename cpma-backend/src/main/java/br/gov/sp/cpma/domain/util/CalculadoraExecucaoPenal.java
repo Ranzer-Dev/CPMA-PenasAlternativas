@@ -47,6 +47,11 @@ public final class CalculadoraExecucaoPenal {
         return arredondarDuasCasas(percentual);
     }
 
+    /** Cumprida quando os minutos trabalhados alcancam o total de horas da pena. */
+    public static boolean penaCumprida(int horasTotais, long minutosCumpridos) {
+        return minutosCumpridos >= horasTotais * 60L;
+    }
+
     public static boolean excedeLimiteDiarioLep(double horasNoDia) {
         return horasNoDia > LIMITE_MAXIMO_HORAS_DIARIAS_LEP;
     }

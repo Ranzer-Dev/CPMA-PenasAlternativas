@@ -37,8 +37,9 @@ O servidor e a unica fonte dos minutos cumpridos. Os horarios entram como texto 
 2. `@Pattern` de `FormatoHorario` no DTO: horario fora de `HH:mm` (00:00 a 23:59) -> `VALIDATION_FAILED` (422). Vazio equivale a nao informado. Data impossivel (2026-02-30) -> `MALFORMED_REQUEST` (400).
 3. `validarData`: depois de hoje -> `DATA_FUTURA` (422); antes de `Pena.dataInicio` -> `DATA_ANTERIOR_A_PENA` (422). O dia de hoje e o primeiro dia da pena valem.
 4. `validarJornada`: fora de ordem -> `HORARIOS_FORA_DE_ORDEM` (422); almoco sem volta com saida, ou volta sem almoco com entrada -> `ALMOCO_INCOMPLETO` (422, `Jornada.almocoIncompleto`; so a manha ou so a tarde continuam validos; o contrato `horas-turnos.json` segue descrevendo so a conta dos minutos); zero minutos -> `JORNADA_SEM_HORAS` (422); coincide com outro registro do apenado no mesmo dia, em qualquer pena dele -> `JORNADA_SOBREPOSTA` (409).
-5. Grava `minutosCumpridos = jornada.minutos()`.
-6. `avisoDoDia`: se o dia do apenado, somando todas as penas, passou de 8 h (`CalculadoraExecucaoPenal.excedeLimiteDiarioLep`), a resposta traz `aviso`. Nao recusa; 8 h exatas nao avisam. So a resposta do lancamento (`RegistroLancadoResponse`) tem esse campo: as listas, que o totem tambem le, nao.
+5. `recusarSePenaCumprida`: se os minutos ja lancados alcancam o total (`CalculadoraExecucaoPenal.penaCumprida`, a mesma regra do `status` do resumo) -> `PENA_CONCLUIDA` (409, B55). A jornada que completa a pena entra inteira, mesmo passando do total. Excluir um registro ou aumentar o total da pena reabre o lancamento. Fica por ultimo de proposito: reenviar a jornada que completou responde `JORNADA_SOBREPOSTA`.
+6. Grava `minutosCumpridos = jornada.minutos()`.
+7. `avisoDoDia`: se o dia do apenado, somando todas as penas, passou de 8 h (`CalculadoraExecucaoPenal.excedeLimiteDiarioLep`), a resposta traz `aviso`. Nao recusa; 8 h exatas nao avisam. So a resposta do lancamento (`RegistroLancadoResponse`) tem esse campo: as listas, que o totem tambem le, nao.
 
 Ordem (`Jornada.emOrdem`): os horarios informados seguem entrada, almoco, volta, saida, estritamente crescentes. So almoco e volta podem ser iguais, e nesse caso contam como um horario so. Nao ha turno noturno (22:00 a 02:00 e recusado). Sem volta, a tarde nao conta (so o primeiro turno soma).
 

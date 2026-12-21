@@ -74,6 +74,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
   const penaAtiva = penas?.find((p) => p.idPena === penaId) ?? null;
   const registros = horas?.registros ?? [];
   const resumo = horas?.resumo;
+  const concluida = resumo?.status === 'CONCLUIDA'; // quem decide e o servidor, que tambem recusa novas jornadas (B55)
 
   const [codigoTotemGerado, setCodigoTotemGerado] = useState<CodigoAcessoResponse | null>(null);
   const [gerandoCodigo, setGerandoCodigo] = useState(false);
@@ -353,14 +354,17 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
             <div>
               <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">
-                Execução Penal Vigente • {penaAtiva.instituicaoPrincipalNome || 'Instituição Vinculada'}
+                {concluida ? 'Execução Penal' : 'Execução Penal Vigente'} • {penaAtiva.instituicaoPrincipalNome || 'Instituição Vinculada'}
               </span>
               <h3 className="text-xl font-bold text-slate-900">{penaAtiva.tipoPena}</h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                {penaAtiva.descricao || 'Processo em andamento'}
+                {penaAtiva.descricao || (concluida ? 'Pena cumprida' : 'Processo em andamento')}
               </p>
             </div>
             <div className="flex items-center space-x-2">
+              {concluida && (
+                <span className="px-3 py-1 bg-emerald-600 text-white rounded-lg text-xs font-bold">Concluída</span>
+              )}
               <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold">
                 Início: {formatarData(penaAtiva.dataInicio)}
               </span>

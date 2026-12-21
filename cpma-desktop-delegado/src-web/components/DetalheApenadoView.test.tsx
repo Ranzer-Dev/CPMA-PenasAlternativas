@@ -41,6 +41,7 @@ beforeEach(() => {
     return json(200, {
       penaId: id, horasTotais, horasCumpridas: 0, horasRestantes: 0, minutosCumpridos,
       minutosRestantes: horasTotais * 60 - minutosCumpridos, percentualConcluido: (minutosCumpridos / horasTotais / 60) * 100,
+      status: minutosCumpridos >= horasTotais * 60 ? 'CONCLUIDA' : 'EM_CUMPRIMENTO',
     });
   }));
 });
@@ -148,4 +149,26 @@ it('registro antigo com almoco sem volta nao mostra "null" na ficha (B54)', asyn
   abrir();
   expect(await screen.findByText(/Intervalo: 12:00/)).toBeTruthy();
   expect(document.body.textContent).not.toContain('null');
+});
+
+describe('pena cumprida (B55)', () => {
+  it('a ficha mostra "Concluída"; excluindo um registro, a pena volta a ficar em andamento', async () => {
+    vi.stubGlobal('confirm', () => true);
+    penas = [pena(7, '2026-01-10', 14)];
+    abrir();
+    expect(await screen.findByText('Concluída')).toBeTruthy();
+    expect(screen.queryByText(/Execução Penal Vigente/)).toBeNull();
+    expect(screen.queryByText('Processo em andamento')).toBeNull();
+
+    fireEvent.click(screen.getByLabelText('Excluir registro de 11/01/2026'));
+    await screen.findByText(/^4h cumpridas de 14h/);
+    expect(screen.queryByText('Concluída')).toBeNull();
+    expect(screen.getByText(/Execução Penal Vigente/)).toBeTruthy();
+  });
+
+  it('com horas faltando, nao diz que concluiu', async () => {
+    abrir();
+    await screen.findByText(/^14h cumpridas de 100h/);
+    expect(screen.queryByText('Concluída')).toBeNull();
+  });
 });

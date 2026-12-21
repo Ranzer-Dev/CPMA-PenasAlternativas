@@ -28,7 +28,7 @@ public class ResumoCumprimentoResponse {
         this.horasCumpridas = CalculadoraExecucaoPenal.converterMinutosParaHoras(this.minutosCumpridos);
         this.horasRestantes = CalculadoraExecucaoPenal.converterMinutosParaHoras(this.minutosRestantes);
         this.percentualConcluido = CalculadoraExecucaoPenal.calcularPercentualCumprido(this.horasTotais * 60.0, minutosCumpridos);
-        this.status = this.minutosRestantes == 0 ? "CONCLUIDA" : "EM_CUMPRIMENTO";
+        this.status = CalculadoraExecucaoPenal.penaCumprida(this.horasTotais, minutosCumpridos) ? "CONCLUIDA" : "EM_CUMPRIMENTO";
     }
 
     public Long getPenaId() { return penaId; }

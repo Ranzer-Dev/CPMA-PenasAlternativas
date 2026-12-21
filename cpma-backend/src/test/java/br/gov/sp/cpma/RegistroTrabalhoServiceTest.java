@@ -28,6 +28,7 @@ import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.Spy;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.http.HttpStatus;
 
 import java.time.Clock;
 import java.time.Instant;
@@ -76,6 +77,7 @@ public class RegistroTrabalhoServiceTest {
         pena = new Pena();
         pena.setIdPena(50L);
         pena.setDataInicio(LocalDate.of(2026, 3, 2));
+        pena.setHorasTotais(200);
         pena.setInstituicaoPrincipal(principal);
         pena.setInstituicoesVinculadas(List.of(instituicao(2L)));
         Usuario usuario = new Usuario();
@@ -174,6 +176,27 @@ public class RegistroTrabalhoServiceTest {
 
         assertEquals("EM_CUMPRIMENTO", registroService.obterResumo(50L).getStatus());
         assertEquals(1, registroService.obterResumo(50L).getMinutosRestantes());
+    }
+
+    @Test
+    @DisplayName("Pena cumprida nao recebe mais jornada, e a recusa diz o total (B55)")
+    void recusaDepoisDeCumprida() {
+        when(registroRepository.somarMinutosCumpridosPorPena(50L)).thenReturn(200 * 60L);
+
+        DomainException ex = assertThrows(DomainException.class, () -> registroService.registrar(manha()));
+
+        assertEquals("PENA_CONCLUIDA", ex.getCode());
+        assertEquals(HttpStatus.CONFLICT, ex.getStatus());
+        assertTrue(ex.getMessage().contains("02/03/2026") && ex.getMessage().contains("200h"), ex.getMessage());
+        verify(registroRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("Faltando um minuto, a jornada que completa a pena entra inteira, mesmo passando do total")
+    void aceitaAQueCompletaAPena() {
+        when(registroRepository.somarMinutosCumpridosPorPena(50L)).thenReturn(200 * 60L - 1);
+
+        assertEquals(480, registroService.registrar(pedido("08:00", "12:00", "13:00", "17:00")).getMinutosCumpridos());
     }
 
     private void assertRecusa(String codigo, CadastroRegistroTrabalhoRequest req) {

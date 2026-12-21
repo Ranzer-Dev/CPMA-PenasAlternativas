@@ -70,6 +70,7 @@ public class RegistroTrabalhoService {
         List<RegistroDeTrabalho> doMesmoDia = registroRepository
                 .findByPena_Usuario_IdUsuarioAndDataTrabalho(pena.getUsuario().getIdUsuario(), req.getDataTrabalho());
         validarJornada(jornada, pena, req.getDataTrabalho(), doMesmoDia);
+        recusarSePenaCumprida(pena, req.getDataTrabalho());
 
         RegistroDeTrabalho reg = new RegistroDeTrabalho();
         reg.setPena(pena);
@@ -211,6 +212,17 @@ public class RegistroTrabalhoService {
                             + (mesmaPena ? "" : ", em outra pena deste apenado (" + r.getPena().getTipoPena() + "),")
                             + " que coincide com estes horarios.", HttpStatus.CONFLICT);
                 });
+    }
+
+    /**
+     * A jornada que completa a pena entra inteira, mesmo passando do total; as seguintes sao recusadas (B55).
+     * Fica depois das outras conferencias: reenviar a que completou responde que ela ja existe.
+     */
+    private void recusarSePenaCumprida(Pena pena, LocalDate data) {
+        if (CalculadoraExecucaoPenal.penaCumprida(pena.getHorasTotais(), registroRepository.somarMinutosCumpridosPorPena(pena.getIdPena()))) {
+            throw recusa("PENA_CONCLUIDA", "Esta pena ja foi cumprida (" + pena.getHorasTotais() + "h). O registro de " + DIA.format(data)
+                    + " nao foi lancado. Se alguma jornada foi lancada errado, exclua o registro na ficha do apenado.", HttpStatus.CONFLICT);
+        }
     }
 
     private static DomainException recusa(String codigo, String mensagem, HttpStatus status) {

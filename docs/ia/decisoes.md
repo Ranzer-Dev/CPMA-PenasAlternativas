@@ -21,6 +21,14 @@ Cada entrada diz o que vale hoje, por que, e o que nao refazer. Decisao nova ent
 - **Prova:** teste ou arquivo
 ```
 
+## 2026-12-21: pena cumprida nao recebe mais jornada
+- **Contexto:** depois de cumprido o total, o sistema continuava aceitando jornadas sem aviso, e o painel nao dizia que a pena terminou (B55).
+- **Escolha:** aceitar inteira a jornada que completa a pena, recusar as seguintes (`PENA_CONCLUIDA`) e mostrar "Concluída" na ficha.
+- **Descartado:** so avisar, como nas 8 h por dia; cortar a ultima jornada no total exato.
+- **Consequencia:** uma jornada esquecida, de data anterior, so entra se outra for excluida ou se o total da pena aumentar.
+- **Quem decidiu:** a pessoa ("sim, pode corrigir o B55").
+- **Prova:** `RegistroTrabalhoServiceTest`, `RegrasDasHorasTest.penaCumprida`, `DetalheApenadoView.test.tsx`.
+
 ## 2026-12-20: almoco sem volta e recusado
 - **Contexto:** entrada 08:00, almoco 12:00 e saida 17:00, sem volta, valiam so 4 h, sem aviso, e a ficha mostrava "null" (B54).
 - **Escolha:** recusar o par incompleto (`ALMOCO_INCOMPLETO`). So a manha (entrada e almoco) ou so a tarde (volta e saida) continuam valendo. A ficha mostra "sem volta" nos registros antigos.
