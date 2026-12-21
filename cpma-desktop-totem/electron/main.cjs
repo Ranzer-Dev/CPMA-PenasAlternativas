@@ -45,19 +45,26 @@ function readServerIpFallbackFile() {
   return null;
 }
 
-function loadTotemConfig() {
-  let config = { ...DEFAULT_CONFIG };
-
-  // Se CPMA_API_URL foi passado no ambiente (ex.: http://192.168.0.10:8080/api/v1), extrai host e porta
+/** Endereco passado pelo script (start_totem): CPMA_API_URL ou CPMA_SERVER_IP/CPMA_SERVER_PORT. */
+function enderecoDoAmbiente() {
+  const endereco = {};
+  if (process.env.CPMA_SERVER_IP) endereco.serverIp = process.env.CPMA_SERVER_IP.trim();
+  if (process.env.CPMA_SERVER_PORT) endereco.serverPort = Number(process.env.CPMA_SERVER_PORT);
+  // Se CPMA_API_URL foi passado no ambiente (ex.: http://127.0.0.1:8080/api/v1), extrai host e porta
   if (process.env.CPMA_API_URL) {
     try {
       const parsed = new URL(process.env.CPMA_API_URL);
-      if (parsed.hostname) config.serverIp = parsed.hostname;
-      if (parsed.port) config.serverPort = Number(parsed.port);
+      if (parsed.hostname) endereco.serverIp = parsed.hostname;
+      if (parsed.port) endereco.serverPort = Number(parsed.port);
     } catch {
       // ignora URL inválida
     }
   }
+  return endereco;
+}
+
+function loadTotemConfig() {
+  let config = { ...DEFAULT_CONFIG };
 
   const fallbackIp = readServerIpFallbackFile();
   if (fallbackIp) {
@@ -76,6 +83,10 @@ function loadTotemConfig() {
   } catch (err) {
     console.warn('[Totem Config] Aviso ao ler totem-config.json:', err.message);
   }
+
+  // O endereco que o script acabou de passar vence o IP salvo na tela, que pode ser velho (B52).
+  // Sem o script, vale o salvo. A chave e o nome do terminal salvos continuam valendo.
+  config = { ...config, ...enderecoDoAmbiente() };
 
   // O servidor escuta so em 127.0.0.1: o IP de rede deste mesmo PC, salvo por versao antiga, nao responderia.
   if (ipsDestePc().includes(config.serverIp)) {

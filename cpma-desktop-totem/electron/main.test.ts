@@ -173,6 +173,19 @@ describe('quiosque', () => {
     expect(handlers['get-totem-config']().serverIp).toBe('127.0.0.1');
   });
 
+  it('o endereco que o script passa vence o IP salvo na tela; a chave salva continua (B52)', async () => {
+    writeFileSync(join(pasta, 'totem-config.json'), JSON.stringify(CONFIG));
+    await abrir({ CPMA_SERVER_IP: '127.0.0.1', CPMA_API_URL: 'http://127.0.0.1:8080/api/v1' });
+    const config = handlers['get-totem-config']();
+    expect([config.serverIp, config.serverPort, config.terminalKey]).toEqual(['127.0.0.1', 8080, 'k']);
+  });
+
+  it('aberto sem o script, vale o endereco salvo na tela', async () => {
+    writeFileSync(join(pasta, 'totem-config.json'), JSON.stringify(CONFIG));
+    await abrir();
+    expect(handlers['get-totem-config']().serverIp).toBe('10.0.0.5');
+  });
+
   it('atalhos de desenvolvimento so com a variavel; desligar o Windows fecha a janela', async () => {
     await abrir({ CPMA_ATALHOS_DEV: 'true' });
     expect(atalhos).toHaveLength(3);

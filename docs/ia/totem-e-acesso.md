@@ -42,7 +42,7 @@ Maquina de estados pura em `cpma-desktop-totem/src-web/fluxo/fluxoTotem.ts` (`fl
 Configuracao do terminal (`TotemConfig`: `serverIp`, `serverPort`, `terminalId`, `terminalKey`):
 - O botao de status do cabecalho, "Configurar IP" e Ctrl+Shift+C abrem a area do operador: primeiro `PinOperador`, depois `ConfigServidorModal` (testa a conexao e grava). `App.tsx` consulta `/totem/status` a cada 15 s.
 - Gravada no navegador (`cpma_totem_config_v1`) e, no Electron, em `totem-config.json` na pasta do app. Ao iniciar, o arquivo do Electron prevalece e e copiado para o navegador.
-- No Electron, `loadTotemConfig` aplica, do mais fraco ao mais forte: variaveis `CPMA_SERVER_IP`, `CPMA_SERVER_PORT`, `CPMA_TERMINAL_ID`, `CPMA_TERMINAL_KEY`; `CPMA_API_URL` (so host e porta); arquivo `cpma-server-ip.txt`; `totem-config.json`. IP de rede do proprio PC vira `127.0.0.1`, onde o servidor escuta.
+- No Electron, `loadTotemConfig` aplica, do mais fraco ao mais forte: padroes (com `CPMA_TERMINAL_ID` e `CPMA_TERMINAL_KEY`); arquivo `cpma-server-ip.txt`; `totem-config.json`; e por ultimo o endereco do ambiente (`enderecoDoAmbiente`: `CPMA_SERVER_IP`, `CPMA_SERVER_PORT` e o host e a porta de `CPMA_API_URL`). Assim o endereco que o `start_totem` passa vence um IP velho salvo na tela, e aberto sem o script vale o salvo; chave e terminal salvos continuam (B52, teste em `cpma-desktop-totem/electron/main.test.ts`). IP de rede do proprio PC vira `127.0.0.1`, onde o servidor escuta.
 - Chave vazia ou a antiga vira a chave oficial em `normalizeTerminalKey`. IP vazio, porta 0 e terminal vazio voltam ao padrao. Valores padrao: nao copie para documentos; leia `DEFAULT_TOTEM_CONFIG`.
 - Backend: propriedades `cpma.totem.terminal-key`, `cpma.totem.ip-filter-enabled`, `cpma.totem.allowed-ips`. Bloqueios: `UNAUTHORIZED_NETWORK_IP` e `UNAUTHORIZED_TERMINAL_DEVICE` (403), ambos registrados como falha no log.
 
@@ -53,7 +53,7 @@ Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
 - Com ou sem teclado: `TecladoNumerico` digita o PIN, o IP e a porta na tela, e o teclado fisico tambem funciona. Terminal e chave so com teclado fisico.
 - Alt+F4 nao fecha a janela em quiosque. Nao ha atalho de saida; os de desenvolvimento (F11, F12, Ctrl+Shift+Q) so existem com `CPMA_ATALHOS_DEV=true`. Teclas do proprio Windows (tecla Windows, Alt+Tab, Ctrl+Alt+Del) o programa nao bloqueia: com teclado fisico, use o acesso atribuido do Windows.
 - Impressao em quiosque vai direto para a impressora padrao, sem janela do sistema. Se falhar, a tela avisa.
-- Inicio normal: `start_totem.bat` chama `scripts/start_totem.ps1`, que define as variaveis `CPMA_*`, compila a tela e roda `npm run electron`. Portas de dev: 3001 (Vite).
+- Inicio normal: `start_totem.bat` chama `scripts/start_totem.ps1`, que espera o servidor responder como `cpma-backend` em `/totem/status` (ate 35 s; senao so avisa), define as variaveis `CPMA_*` (servidor `127.0.0.1`, ou `CPMA_SERVER_IP` se definido antes), compila a tela e roda `npm run electron`. Nao pergunta nada no teclado. Portas de dev: 3001 (Vite).
 - Servico facial local: ao abrir, `startPythonFacialService` consulta `http://127.0.0.1:8001/health`; se ninguem responde e acha a pasta `cpma-facial-service`, sobe `python app/main.py` escondido e o encerra ao sair. Sem a pasta, o Totem usa a webcam do navegador (`getUserMedia`). `useCamera` prefere o servico local quando `/health` responde em 1,2 s.
 
 ## Armadilhas

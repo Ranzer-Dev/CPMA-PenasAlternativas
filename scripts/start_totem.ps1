@@ -13,14 +13,18 @@ Write-Host "Aguardando o servidor em ${serverIp}:8080..." -ForegroundColor Yello
 $pronto = $false
 for ($i = 0; $i -lt 35 -and -not $pronto; $i++) {
     try {
-        $pronto = [bool](Invoke-RestMethod -Uri "http://${serverIp}:8080/api/v1/totem/status" -TimeoutSec 1 -ErrorAction Stop)
+        # so vale se quem respondeu e o servidor do CPMA, e nao outro programa na porta (B52)
+        $resp = Invoke-RestMethod -Uri "http://${serverIp}:8080/api/v1/totem/status" -TimeoutSec 1 -ErrorAction Stop
+        $pronto = $resp.service -eq "cpma-backend"
+        if (-not $pronto) { Start-Sleep -Seconds 1 }
     } catch {
         Start-Sleep -Seconds 1
     }
 }
 if (-not $pronto) {
-    Write-Host "O servidor ainda nao respondeu. Inicie o start_admin.bat; o totem conecta sozinho quando ele subir." -ForegroundColor Yellow
+    Write-Host "O servidor do CPMA ainda nao respondeu em ${serverIp}:8080. Inicie o start_admin.bat; o totem conecta sozinho quando ele subir." -ForegroundColor Yellow
 }
+# O endereco abaixo vence o que estiver salvo na tela de configuracao do totem (B52).
 
 Set-Content -Path (Join-Path $root "cpma-server-ip.txt") -Value $serverIp -Force
 Write-Host ""
