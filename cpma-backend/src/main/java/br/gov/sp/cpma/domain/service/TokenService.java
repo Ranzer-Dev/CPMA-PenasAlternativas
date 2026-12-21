@@ -56,7 +56,8 @@ public class TokenService {
 
     public String gerarTokenSessaoApenado(Long usuarioId, String usuarioNome, String codigo) {
         Instant now = Instant.now();
-        Instant expiry = now.plus(30, ChronoUnit.MINUTES);
+        // 5 minutos: o prontuario fecha sozinho em ate 90 s, e o token nao deve sobreviver muito a ele (B17)
+        Instant expiry = now.plus(5, ChronoUnit.MINUTES);
 
         return Jwts.builder()
                 .subject(String.valueOf(usuarioId))

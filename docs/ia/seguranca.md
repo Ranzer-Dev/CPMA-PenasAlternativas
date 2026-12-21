@@ -34,7 +34,7 @@ O backend nao usa Spring Security (o `pom.xml` nao o traz). A protecao e feita p
 | `/totem/reconhecer` | os dois filtros | token `ADMIN` e IP liberado; sem chave do terminal, porque quem chama e o painel (B47) |
 
 - `PoliticaAcessoApenado.permite`: so GET, so com `usuarioId` no token, e a rota inteira precisa casar com os padroes. Rota de pena vale se `PenaRepository` disser que o dono e o mesmo usuario do token.
-- Tokens (`TokenService`): `ADMIN` dura o numero de horas de `cpma.security.jwt.expiration-hours` (24 no padrao do arquivo); `APENADO_SESSION` dura 30 minutos, fixo no codigo. Claims do apenado: `usuarioId`, `usuarioNome`, `codigo`. O `type` decide o perfil.
+- Tokens (`TokenService`): `ADMIN` dura o numero de horas de `cpma.security.jwt.expiration-hours` (24 no padrao do arquivo); `APENADO_SESSION` dura 5 minutos, fixo no codigo (B17). Claims do apenado: `usuarioId`, `usuarioNome`, `codigo`. O `type` decide o perfil.
 - `TokenService.validarToken` lanca `DomainException` (`TOKEN_REQUIRED`, `TOKEN_EXPIRED`, `INVALID_TOKEN`), mas `AdminAuthFilter` captura qualquer erro e responde `INVALID_TOKEN`. Falta de cabecalho responde `AUTH_REQUIRED`.
 - Segredos vem de variavel de ambiente: `CPMA_JWT_SECRET` (propriedade `cpma.security.jwt.secret`; sem ela, `TokenService` sorteia um a cada inicio e as sessoes abertas caem), `CPMA_TOTEM_TERMINAL_KEY` (`cpma.totem.terminal-key`), `CPMA_TOTEM_ALLOWED_IPS` (`cpma.totem.allowed-ips`), `CPMA_DB_USER` e `CPMA_DB_PASS`. Nunca escreva valor deles em codigo, teste novo, log ou documento.
 - `cpma.totem.ip-filter-enabled` liga a lista de IPs. `cpma.security.trust-forwarded-for` decide se `X-Forwarded-For` conta como IP do cliente; desligado, vale `getRemoteAddr`.

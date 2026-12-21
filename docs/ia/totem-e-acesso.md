@@ -27,7 +27,7 @@ O apenado consulta o proprio prontuario no Totem: codigo de 6 digitos (etapa 1),
 - Dez codigos errados em 5 minutos, somando as duas etapas, bloqueiam o totem com `TOO_MANY_ATTEMPTS` (429) ate a janela terminar. O contador e um so e fica em memoria (`LimiteDeTentativas`).
 - Uso unico sob concorrencia depende do `UPDATE` condicional de `consumir`. Nao volte a marcar `USADO` com `save` da entidade lida antes: duas etapas 2 passariam. Nao ponha `@Transactional` na etapa 2: a trava ficaria presa durante a chamada ao servico facial (B12). Testes: `TotemConcurrencyTest`, `CodigoEReconhecimentoTest`.
 - Log de acesso (`LogAcessoApenado`): toda recusa das etapas 1 e 2 fica gravada (codigo, foto ausente, rosto, servico facial fora), alem do sucesso da etapa 2 e das recusas de rede ou de chave. Nao ficam: pedido barrado pelo limite de tentativas e pedido mal formado (422). O codigo vai mascarado (`****51`), porque pode ainda valer. So `2FA_ETAPA2_BIOMETRIA` conta como rosto recusado; codigo errado na etapa 2 e `2FA_ETAPA2_CODIGO`, e servico fora do ar, `2FA_ETAPA2_FALHA_TECNICA`.
-- Sessao do apenado: `TokenService.gerarTokenSessaoApenado`, tipo `APENADO_SESSION`, 30 minutos. So GET, so nas rotas de `PoliticaAcessoApenado` e so dos proprios dados. A tela de prontuario e outra conta: 45 s.
+- Sessao do apenado: `TokenService.gerarTokenSessaoApenado`, tipo `APENADO_SESSION`, 5 minutos (B17). So GET, so nas rotas de `PoliticaAcessoApenado` e so dos proprios dados. A tela de prontuario e outra conta: 45 s. `GET /usuarios/{id}` com essa sessao devolve `UsuarioDoTotemResponse` (nome, codigo, foto e CPF ja mascarado); endereco, telefone e observacao nao saem do servidor.
 - Rotas `/totem/etapa*` exigem IP permitido e o header `X-Totem-Terminal-Key`. `/totem/reconhecer` exige IP permitido e token de Delegado, sem a chave (quem chama e o painel). `/totem/status` e `/totem/codigo-temporario` ficam fora desse filtro (o segundo exige token de Delegado).
 
 ## Fluxo
@@ -78,4 +78,4 @@ Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
   - Rotas: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemControllerTest.java`.
   - Rede e chave: `cpma-backend/src/test/java/br/gov/sp/cpma/TotemSecurityFilterTest.java`.
   - Sessao so dos proprios dados: `cpma-backend/src/test/java/br/gov/sp/cpma/PoliticaAcessoApenadoTest.java`, `cpma-backend/src/test/java/br/gov/sp/cpma/SessaoApenadoSecurityTest.java`.
-- Duracao de 30 minutos do token: sem teste. Servico facial iniciado pelo Electron: sem teste.
+- Duracao de 5 minutos do token: `TokenServiceTest.sessaoDoApenadoECurta`. O que o Totem recebe do apenado: `ProntuarioDoTotemTest`. Servico facial iniciado pelo Electron: sem teste.

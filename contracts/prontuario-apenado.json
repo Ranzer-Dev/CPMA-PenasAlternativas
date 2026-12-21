@@ -3,10 +3,7 @@
   "usuario": {
     "rota": "GET /usuarios/10",
     "corpo": {
-      "idUsuario": 10, "codigo": "PENA-010", "nome": "Jose Pereira", "cpf": "52998224725",
-      "dataNascimento": "1990-05-20", "endereco": "Rua A, 100", "bairro": "Centro", "cidade": "Votorantim",
-      "cep": "18110000", "uf": "SP", "nacionalidade": "Brasileira", "foto": "aGVsbG8=",
-      "observacao": null, "telefone": "15991234567", "criadoEm": "2024-01-10T09:00:00Z"
+      "idUsuario": 10, "codigo": "PENA-010", "nome": "Jose Pereira", "cpf": "***.982.247-**", "foto": "aGVsbG8="
     }
   },
   "penas": {

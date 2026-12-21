@@ -1,10 +1,12 @@
 package br.gov.sp.cpma.api.controller;
 
 import br.gov.sp.cpma.api.dto.CadastroUsuarioRequest;
+import br.gov.sp.cpma.api.dto.UsuarioDoTotemResponse;
 import br.gov.sp.cpma.api.dto.UsuarioListaResponse;
 import br.gov.sp.cpma.api.dto.UsuarioResponse;
 import br.gov.sp.cpma.api.security.AdminAutenticado;
 import br.gov.sp.cpma.domain.service.UsuarioService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -34,9 +36,13 @@ public class UsuarioController {
         return ResponseEntity.ok(lista);
     }
 
+    /** O Delegado recebe o cadastro inteiro; a sessao do apenado no Totem, so o que o prontuario mostra (B17). */
     @GetMapping("/{id}")
-    public ResponseEntity<UsuarioResponse> buscarPorId(@PathVariable Long id) {
+    public ResponseEntity<?> buscarPorId(@PathVariable Long id, HttpServletRequest request) {
         UsuarioResponse response = usuarioService.buscarPorId(id);
+        if (request.getAttribute(AdminAutenticado.ATRIBUTO) == null) {
+            return ResponseEntity.ok(UsuarioDoTotemResponse.de(response));
+        }
         return ResponseEntity.ok(response);
     }
 

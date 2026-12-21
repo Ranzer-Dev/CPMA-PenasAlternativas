@@ -32,22 +32,13 @@ export interface ValidarAcessoResponse {
 }
 
 // Campos iguais aos DTOs do backend: ver contracts/prontuario-apenado.json (conferido nos dois lados).
+// Com a sessao do apenado o backend so manda isto (UsuarioDoTotemResponse): o CPF ja vem mascarado (B17).
 export interface UsuarioResponse {
   idUsuario: number;
   codigo?: string;
   nome: string;
   cpf: string;
-  dataNascimento?: string;
-  endereco?: string;
-  bairro?: string;
-  cidade?: string;
-  cep?: string;
-  uf?: string;
-  nacionalidade?: string;
   foto?: string;
-  observacao?: string;
-  telefone?: string;
-  criadoEm?: string;
 }
 
 export interface PenaResponse {

@@ -93,4 +93,13 @@ public class TokenServiceTest {
         org.junit.jupiter.api.Assertions.assertDoesNotThrow(() -> servidor.validarToken(token));
         org.junit.jupiter.api.Assertions.assertThrows(br.gov.sp.cpma.api.exception.DomainException.class, () -> new TokenService("", 24).validarToken(token));
     }
+
+    @Test
+    @DisplayName("B17: a sessao do apenado vale no maximo 5 minutos (a tela fecha em ate 90 s)")
+    void sessaoDoApenadoECurta() {
+        TokenService tokenService = new TokenService(SECRET_LONGO, 24);
+        Claims claims = tokenService.validarToken(tokenService.gerarTokenSessaoApenado(7L, "Carlos", "1a"));
+        long segundos = (claims.getExpiration().getTime() - claims.getIssuedAt().getTime()) / 1000;
+        assertTrue(segundos <= 5 * 60, "sessao de " + segundos + " s");
+    }
 }

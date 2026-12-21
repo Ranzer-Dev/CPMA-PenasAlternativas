@@ -62,6 +62,7 @@ describe('privacidade e datas', () => {
   it.each([
     [undefined, '***.***.***-**'],
     ['52998224725', '***.982.247-**'],
+    ['***.982.247-**', '***.982.247-**'],
     ['529.982.247-25', '***.982.247-**'],
     ['123', '123'],
   ])('CPF %s -> %s', (cpf, esperado) => expect(mascararCpf(cpf)).toBe(esperado));
