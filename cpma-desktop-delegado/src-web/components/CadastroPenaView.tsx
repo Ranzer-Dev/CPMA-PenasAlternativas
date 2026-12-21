@@ -94,8 +94,8 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
         .then((res) => {
           if (cancelado || !res) return;
           setEstimativa({ semanas: local.semanas, meses: umaCasa(res.tempoEstimadoMeses) });
-          // nao troca uma data que o delegado digitou enquanto a resposta nao vinha
-          if (!idPena) setDataTermino((atual) => atual || res.dataTerminoEstimada || '');
+          // so preenche o termino vazio: nao troca o gravado nem o que o delegado digitou
+          setDataTermino((atual) => atual || res.dataTerminoEstimada || '');
         })
         .catch(() => undefined);
 
@@ -140,7 +140,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
       const payload = payloadDaPena({
         usuarioId, instituicaoId, tipoPena, dataInicio, dataTermino, descricao,
         diasSemanaEHorariosDisponivel, atividadesAcordadas, horasSemanais, horasTotais,
-      });
+      }, { edicao: !!idPena });
 
       if (idPena) {
         await api.put<Pena>(`/penas/${idPena}`, payload);
@@ -254,6 +254,8 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                 <select
                   value={usuarioId}
                   onChange={(e) => setUsuarioId(Number(e.target.value))}
+                  disabled={!!idPena}
+                  title={idPena ? 'O apenado de uma pena já cadastrada não muda.' : undefined}
                   className={`w-full px-3 py-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-rose-500 focus:outline-hidden ${
                     fieldErrors.usuarioId ? 'border-red-500' : 'border-slate-300'
                   }`}
@@ -316,7 +318,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                   min={1}
                   max={5000}
                   value={horasTotais}
-                  onChange={(e) => setHorasTotais(Number(e.target.value))}
+                  onChange={(e) => { setHorasTotais(Number(e.target.value)); setDataTermino(''); }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
                   required
                 />
@@ -331,7 +333,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                   min={1}
                   max={44}
                   value={horasSemanais}
-                  onChange={(e) => setHorasSemanais(Number(e.target.value))}
+                  onChange={(e) => { setHorasSemanais(Number(e.target.value)); setDataTermino(''); }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
                   required
                 />
@@ -354,7 +356,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                 <input
                   type="date"
                   value={dataInicio}
-                  onChange={(e) => setDataInicio(e.target.value)}
+                  onChange={(e) => { setDataInicio(e.target.value); setDataTermino(''); }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
                   required
                 />
