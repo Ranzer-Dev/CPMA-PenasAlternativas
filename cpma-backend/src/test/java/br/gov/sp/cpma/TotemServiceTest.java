@@ -57,6 +57,9 @@ public class TotemServiceTest {
     @Mock
     private LogAcessoApenadoRepository logAcessoRepository;
 
+    @Mock
+    private br.gov.sp.cpma.domain.service.RegistroDeEventos eventos;
+
     @InjectMocks
     private TotemService totemService;
 

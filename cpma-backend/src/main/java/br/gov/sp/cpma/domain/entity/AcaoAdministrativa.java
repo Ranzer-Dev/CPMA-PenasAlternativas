@@ -4,5 +4,14 @@ package br.gov.sp.cpma.domain.entity;
 public enum AcaoAdministrativa {
     REGISTRO_TRABALHO_EXCLUIDO,
     PENA_EXCLUIDA,
-    APENADO_EXCLUIDO
+    APENADO_EXCLUIDO,
+    // B19: o resto do que muda dados do apenado ou o acesso
+    APENADO_CADASTRADO,
+    APENADO_EDITADO,
+    PENA_CADASTRADA,
+    PENA_EDITADA,
+    CODIGO_TOTEM_GERADO,
+    ADMINISTRADOR_CRIADO,
+    SENHA_TROCADA,
+    SENHA_REDEFINIDA
 }

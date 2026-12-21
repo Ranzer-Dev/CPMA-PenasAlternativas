@@ -18,6 +18,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Objects;
 import java.util.stream.Collectors;
 
 @Service
@@ -30,6 +34,7 @@ public class UsuarioService {
     private final CodigoAcessoApenadoRepository codigoAcessoRepository;
     private final LogAcessoApenadoRepository logAcessoRepository;
     private final EventoAdministrativoRepository eventoRepository;
+    private final RegistroDeEventos eventos;
 
     public UsuarioService(UsuarioRepository usuarioRepository,
                           AdministradorRepository administradorRepository,
@@ -37,7 +42,9 @@ public class UsuarioService {
                           RegistroDeTrabalhoRepository registroRepository,
                           CodigoAcessoApenadoRepository codigoAcessoRepository,
                           LogAcessoApenadoRepository logAcessoRepository,
-                          EventoAdministrativoRepository eventoRepository) {
+                          EventoAdministrativoRepository eventoRepository,
+                          RegistroDeEventos eventos) {
+        this.eventos = eventos;
         this.usuarioRepository = usuarioRepository;
         this.administradorRepository = administradorRepository;
         this.penaRepository = penaRepository;
@@ -53,7 +60,9 @@ public class UsuarioService {
             throw new DomainException("CPF_ALREADY_EXISTS", "Ja existe um apenado cadastrado com este CPF.", HttpStatus.CONFLICT);
         }
 
-        Administrador admin = administradorRepository.findById(request.getAdminId())
+        // o responsavel e quem esta logado; o adminId do corpo so vale fora de uma rota do painel (B19)
+        Long idAdmin = eventos.adminDaRequisicao().map(AdminAutenticado::id).orElse(request.getAdminId());
+        Administrador admin = administradorRepository.findById(idAdmin)
                 .orElseThrow(() -> new DomainException("ADMIN_NOT_FOUND", "Administrador responsavel nao foi encontrado.", HttpStatus.NOT_FOUND));
 
         Usuario usuario = new Usuario();
@@ -61,13 +70,18 @@ public class UsuarioService {
         usuario.setNacionalidade(request.getNacionalidade());
         usuario.setFoto(request.getFoto() == null || request.getFoto().isBlank() ? null : request.getFoto());
         usuario.setAdministrador(admin);
-        return new UsuarioResponse(usuarioRepository.save(usuario));
+        Usuario salvo = usuarioRepository.save(usuario);
+        eventos.registrar(AcaoAdministrativa.APENADO_CADASTRADO, salvo.getIdUsuario(), null,
+                "Apenado " + salvo.getNome() + " (codigo " + salvo.getCodigo() + ") cadastrado " + (salvo.getFoto() != null ? "com foto" : "sem foto"));
+        return new UsuarioResponse(salvo);
     }
 
     @Transactional
     public UsuarioResponse atualizar(Long id, CadastroUsuarioRequest request) {
         Usuario usuario = buscar(id);
         recusarCpfDeOutro(usuario, Cpf.soDigitos(request.getCpf()));
+        Map<String, Object> antes = camposDoEvento(usuario);
+        String fotoAntes = usuario.getFoto();
         copiarDados(usuario, request);
         if (request.getNacionalidade() != null) {
             usuario.setNacionalidade(request.getNacionalidade());
@@ -76,7 +90,43 @@ public class UsuarioService {
             // nula mantem; vazia e o "Remover" do painel e tira a foto, que sai da identificacao (B20)
             usuario.setFoto(request.getFoto().isBlank() ? null : request.getFoto());
         }
-        return new UsuarioResponse(usuarioRepository.save(usuario));
+        Usuario salvo = usuarioRepository.save(usuario);
+        String mudancas = mudancas(antes, camposDoEvento(salvo), fotoAntes, salvo.getFoto());
+        if (!mudancas.isEmpty()) {
+            eventos.registrar(AcaoAdministrativa.APENADO_EDITADO, salvo.getIdUsuario(), null, "Apenado " + salvo.getNome() + ": " + mudancas);
+        }
+        return new UsuarioResponse(salvo);
+    }
+
+    /** Campos cuja troca fica no evento. O CPF entra so mascarado e a foto so como trocada ou removida. */
+    private static Map<String, Object> camposDoEvento(Usuario u) {
+        Map<String, Object> campos = new LinkedHashMap<>();
+        campos.put("nome", u.getNome());
+        campos.put("cpf", u.getCpf() == null ? null : "****" + u.getCpf().substring(Math.max(0, u.getCpf().length() - 2)));
+        campos.put("codigo", u.getCodigo());
+        campos.put("nascimento", u.getDataNascimento());
+        campos.put("endereco", u.getEndereco());
+        campos.put("bairro", u.getBairro());
+        campos.put("cidade", u.getCidade());
+        campos.put("cep", u.getCep());
+        campos.put("uf", u.getUf());
+        campos.put("telefone", u.getTelefone());
+        campos.put("nacionalidade", u.getNacionalidade());
+        campos.put("observacao", u.getObservacao());
+        return campos;
+    }
+
+    private static String mudancas(Map<String, Object> antes, Map<String, Object> depois, String fotoAntes, String fotoDepois) {
+        List<String> partes = new ArrayList<>();
+        antes.forEach((campo, valor) -> {
+            if (!Objects.equals(valor, depois.get(campo))) {
+                partes.add(campo + " " + (valor == null ? "-" : valor) + " -> " + (depois.get(campo) == null ? "-" : depois.get(campo)));
+            }
+        });
+        if (!Objects.equals(fotoAntes, fotoDepois)) {
+            partes.add(fotoDepois == null ? "foto removida" : fotoAntes == null ? "foto incluida" : "foto trocada");
+        }
+        return String.join("; ", partes);
     }
 
     /** Na troca de CPF, o novo nao pode ser de outro apenado. */

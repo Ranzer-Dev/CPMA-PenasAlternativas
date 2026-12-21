@@ -60,9 +60,10 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | GET `/registros-trabalho/pena/{penaId}/resumo` | ADMIN; APENADO se for dono | mesmo resumo de `/penas/{id}/resumo` |
 | GET `/registros-trabalho/pena/{penaId}/mes/{ano}/{mes}` | ADMIN; APENADO se for dono | lista do mes |
 | GET `/auditoria/logs` | ADMIN | query opcional `limite`, `termo`, `apenasFalhas` -> `LogAuditoriaDTO` |
+| GET `/auditoria/eventos` | ADMIN | query opcional `limite` (padrao 150, maximo 500) -> `EventoAdministrativoDTO`, mais recente primeiro (B19) |
 | GET `/auditoria/estatisticas` | ADMIN | `EstatisticasAuditoriaDTO` |
 | GET `/totem/status` | ANON, sem filtro de IP | `status`, `service`, `database` |
-| POST `/totem/codigo-temporario` | ADMIN | `GerarCodigoAcessoRequest` (`minutosValidade` ausente ou <=0 vale 60) -> 201 `CodigoAcessoResponse` |
+| POST `/totem/codigo-temporario` | ADMIN | `GerarCodigoAcessoRequest` (`minutosValidade` ausente ou <=0 vale 60) -> 201 `CodigoAcessoResponse`. O administrador do codigo e o do token; o `adminId` do corpo e ignorado (B19) |
 | POST `/totem/etapa1/validar-codigo` | TOTEM | `ValidarCodigoEtapa1Request`; 400 `INVALID_OR_EXPIRED_CODE`, `USER_PHOTO_NOT_REGISTERED`; 429 `TOO_MANY_ATTEMPTS` (tambem na etapa 2) |
 | POST `/totem/etapa2/validar-biometria` | TOTEM | `ValidarBiometriaEtapa2Request` -> `ValidarAcessoResponse` com `tokenSessao`; 403 `BIOMETRIA_MISMATCH` |
 | POST `/totem/reconhecer` | ADMIN e IP liberado (sem chave do terminal) | `ReconhecimentoFacialRequest`; 200 tambem quando nao reconhece |

@@ -1,5 +1,7 @@
 package br.gov.sp.cpma.domain.service;
 
+import br.gov.sp.cpma.domain.entity.AcaoAdministrativa;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
 import br.gov.sp.cpma.api.dto.*;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.entity.Administrador;
@@ -45,13 +47,17 @@ public class TotemService {
     private final ReentrantLock umaIdentificacaoPorVez = new ReentrantLock();
     private final AtomicLong ultimaIdentificacao = new AtomicLong();
 
+    private final RegistroDeEventos eventos;
+
     public TotemService(
             TokenService tokenService,
             BiometriaClientService biometriaClientService,
             AdministradorRepository administradorRepository,
             UsuarioRepository usuarioRepository,
             CodigoAcessoApenadoRepository codigoAcessoRepository,
-            LogAcessoApenadoRepository logAcessoRepository) {
+            LogAcessoApenadoRepository logAcessoRepository,
+            RegistroDeEventos eventos) {
+        this.eventos = eventos;
         this.tokenService = tokenService;
         this.biometriaClientService = biometriaClientService;
         this.administradorRepository = administradorRepository;
@@ -70,7 +76,9 @@ public class TotemService {
         Usuario usuario = usuarioRepository.findByIdWithLock(request.usuarioId())
                 .orElseThrow(() -> new DomainException("USER_NOT_FOUND", "Apenado nao encontrado.", HttpStatus.NOT_FOUND));
 
-        Administrador admin = administradorRepository.findById(request.adminId())
+        // quem gera e quem esta logado; o adminId do corpo so vale fora de uma rota do painel (B19)
+        Long idAdmin = eventos.adminDaRequisicao().map(AdminAutenticado::id).orElse(request.adminId());
+        Administrador admin = administradorRepository.findById(idAdmin)
                 .orElseThrow(() -> new DomainException("ADMIN_NOT_FOUND", "Administrador nao encontrado.", HttpStatus.NOT_FOUND));
 
         Instant now = Instant.now();
@@ -89,6 +97,9 @@ public class TotemService {
         novoCodigo.setStatus(StatusCodigoAcesso.ATIVO);
 
         CodigoAcessoApenado salvo = codigoAcessoRepository.save(novoCodigo);
+        // o numero do codigo nao vai para o evento: ele ainda vale
+        eventos.registrar(AcaoAdministrativa.CODIGO_TOTEM_GERADO, usuario.getIdUsuario(), null,
+                "Codigo de acesso do totem gerado para " + usuario.getNome() + ", valido por " + request.minutosValidade() + " minutos");
 
         return new CodigoAcessoResponse(
                 salvo.getCodigo(),

@@ -43,12 +43,15 @@ public class PenaService {
     private final InstituicaoRepository instituicaoRepository;
     private final RegistroDeTrabalhoRepository registroRepository;
     private final EventoAdministrativoRepository eventoRepository;
+    private final RegistroDeEventos eventos;
 
     public PenaService(PenaRepository penaRepository,
                        UsuarioRepository usuarioRepository,
                        InstituicaoRepository instituicaoRepository,
                        RegistroDeTrabalhoRepository registroRepository,
-                       EventoAdministrativoRepository eventoRepository) {
+                       EventoAdministrativoRepository eventoRepository,
+                       RegistroDeEventos eventos) {
+        this.eventos = eventos;
         this.penaRepository = penaRepository;
         this.usuarioRepository = usuarioRepository;
         this.instituicaoRepository = instituicaoRepository;
@@ -92,6 +95,7 @@ public class PenaService {
         usuario.setCodigo(novoCodigo);
         usuarioRepository.save(usuario);
 
+        eventos.registrar(AcaoAdministrativa.PENA_CADASTRADA, usuario.getIdUsuario(), salva.getIdPena(), paraOEvento(salva));
         return new PenaResponse(salva);
     }
 
@@ -151,10 +155,22 @@ public class PenaService {
                     .orElseThrow(() -> new DomainException("INSTITUICAO_NOT_FOUND", "Instituicao principal nao encontrada", HttpStatus.NOT_FOUND)));
         }
         recusarContraJornadas(pena, req);
+        String antes = paraOEvento(pena);
         mesclarDados(pena, req);
         recalcularPrazo(pena, req.getDataTermino());
         vincularOutras(pena, req.getOutrasInstituicoesIds());
-        return new PenaResponse(penaRepository.save(pena));
+        Pena salva = penaRepository.save(pena);
+        String depois = paraOEvento(salva);
+        if (!antes.equals(depois)) {
+            eventos.registrar(AcaoAdministrativa.PENA_EDITADA, salva.getUsuario() != null ? salva.getUsuario().getIdUsuario() : null,
+                    salva.getIdPena(), "Antes: " + antes + ". Depois: " + depois);
+        }
+        return new PenaResponse(salva);
+    }
+
+    /** A pena como fica no evento: a descricao mais o termino, que o delegado pode mudar a mao (B19). */
+    private static String paraOEvento(Pena pena) {
+        return descricao(pena) + ", termino " + pena.getDataTermino();
     }
 
     /** So barra a mudanca que contraria as jornadas; uma pena que ja estava assim continua editavel. */

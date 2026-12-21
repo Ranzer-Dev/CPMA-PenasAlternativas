@@ -65,6 +65,9 @@ public class UsuarioServiceTest {
 
     private static final AdminAutenticado ADMIN = new AdminAutenticado(1L, "Delegada");
 
+    @Mock
+    private br.gov.sp.cpma.domain.service.RegistroDeEventos eventos;
+
     @InjectMocks
     private UsuarioService usuarioService;
 

@@ -42,6 +42,9 @@ public class AuthServiceTest {
     @Mock
     private TokenService tokenService;
 
+    @Mock
+    private br.gov.sp.cpma.domain.service.RegistroDeEventos eventos;
+
     @InjectMocks
     private AuthService authService;
 

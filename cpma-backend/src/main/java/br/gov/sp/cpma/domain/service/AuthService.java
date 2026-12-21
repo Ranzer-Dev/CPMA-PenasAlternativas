@@ -1,5 +1,6 @@
 package br.gov.sp.cpma.domain.service;
 
+import br.gov.sp.cpma.domain.entity.AcaoAdministrativa;
 import br.gov.sp.cpma.api.dto.LoginRequest;
 import br.gov.sp.cpma.api.dto.LoginResponse;
 import br.gov.sp.cpma.api.dto.PrimeiroAcessoRequest;
@@ -30,7 +31,10 @@ public class AuthService {
     private final TokenService tokenService;
     private final LimiteDeTentativas limite = new LimiteDeTentativas(5, Duration.ofMinutes(5), Clock.systemUTC());
 
-    public AuthService(AdministradorRepository adminRepository, TokenService tokenService) {
+    private final RegistroDeEventos eventos;
+
+    public AuthService(AdministradorRepository adminRepository, TokenService tokenService, RegistroDeEventos eventos) {
+        this.eventos = eventos;
         this.adminRepository = adminRepository;
         this.tokenService = tokenService;
     }
@@ -61,7 +65,9 @@ public class AuthService {
         admin.setNivelPermissao(1);
         admin.setRespostaSecreta(req.respostaSecreta().trim());
         definirSenha(admin, req.senha());
-        return sessao(adminRepository.save(admin));
+        Administrador salvo = adminRepository.save(admin);
+        eventos.registrar(salvo.getIdAdmin(), salvo.getNome(), AcaoAdministrativa.ADMINISTRADOR_CRIADO, null, null, "Primeiro acesso do sistema");
+        return sessao(salvo);
     }
 
     @Transactional
@@ -72,6 +78,7 @@ public class AuthService {
             admin.setRespostaSecreta(req.respostaSecreta().trim());
         }
         adminRepository.save(admin);
+        eventos.registrar(admin.getIdAdmin(), admin.getNome(), AcaoAdministrativa.SENHA_TROCADA, null, null, "Senha trocada; sessoes abertas encerradas");
     }
 
     @Transactional
@@ -91,6 +98,8 @@ public class AuthService {
         definirSenha(admin, req.novaSenha());
         adminRepository.save(admin);
         limite.esquecer(chave);
+        eventos.registrar(admin.getIdAdmin(), admin.getNome(), AcaoAdministrativa.SENHA_REDEFINIDA, null, null,
+                "Senha redefinida pela resposta secreta; sessoes abertas encerradas");
     }
 
     private Administrador comSenhaCerta(String cpf, String senha) {

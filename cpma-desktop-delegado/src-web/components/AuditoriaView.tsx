@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { AcoesDosAdministradores } from './AcoesDosAdministradores';
 import { LogAuditoriaDTO, EstatisticasAuditoriaDTO } from '../types';
 import { api } from '../services/api';
 import { ShieldCheck, CheckCircle2, XCircle, Search, RefreshCw, AlertCircle } from 'lucide-react';
@@ -243,6 +244,8 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({ onVoltar }) => {
           </table>
         </div>
       </div>
+
+      <AcoesDosAdministradores />
     </div>
   );
 };

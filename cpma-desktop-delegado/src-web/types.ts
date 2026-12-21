@@ -191,6 +191,18 @@ export interface CodigoAcessoResponse {
   status: string;
 }
 
+/** GET /auditoria/eventos: o que um administrador fez (B19). */
+export interface EventoAdministrativoDTO {
+  idEvento: number;
+  dataHora: string;
+  acao: string;
+  idAdmin: number;
+  adminNome: string;
+  idUsuario?: number;
+  idPena?: number;
+  detalhes: string;
+}
+
 export interface LogAuditoriaDTO {
   idLog: number;
   dataHora: string;

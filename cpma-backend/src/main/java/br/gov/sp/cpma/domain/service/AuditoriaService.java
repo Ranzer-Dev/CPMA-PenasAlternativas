@@ -1,5 +1,8 @@
 package br.gov.sp.cpma.domain.service;
 
+import org.springframework.data.domain.PageRequest;
+import br.gov.sp.cpma.domain.repository.EventoAdministrativoRepository;
+import br.gov.sp.cpma.api.dto.EventoAdministrativoDTO;
 import br.gov.sp.cpma.api.dto.EstatisticasAuditoriaDTO;
 import br.gov.sp.cpma.api.dto.LogAuditoriaDTO;
 import br.gov.sp.cpma.domain.entity.LogAcessoApenado;
@@ -18,7 +21,19 @@ public class AuditoriaService {
 
     private final LogAcessoApenadoRepository logAcessoRepository;
 
-    public AuditoriaService(LogAcessoApenadoRepository logAcessoRepository) {
+    private final EventoAdministrativoRepository eventoRepository;
+
+    /** Ate 500 eventos por vez; sem limite informado, os 150 mais recentes. */
+    @Transactional(readOnly = true)
+    public List<EventoAdministrativoDTO> listarEventos(Integer limite) {
+        int quantos = limite != null && limite > 0 ? Math.min(limite, 500) : LIMITE_PADRAO;
+        return eventoRepository.findAllByOrderByDataHoraDescIdEventoDesc(PageRequest.of(0, quantos)).stream()
+                .map(EventoAdministrativoDTO::de)
+                .toList();
+    }
+
+    public AuditoriaService(LogAcessoApenadoRepository logAcessoRepository, EventoAdministrativoRepository eventoRepository) {
+        this.eventoRepository = eventoRepository;
         this.logAcessoRepository = logAcessoRepository;
     }
 

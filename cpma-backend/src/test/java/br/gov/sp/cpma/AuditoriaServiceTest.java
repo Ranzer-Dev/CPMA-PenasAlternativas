@@ -30,6 +30,9 @@ class AuditoriaServiceTest {
     @Mock
     private LogAcessoApenadoRepository logAcessoRepository;
 
+    @Mock
+    private br.gov.sp.cpma.domain.repository.EventoAdministrativoRepository eventoRepository;
+
     @InjectMocks
     private AuditoriaService auditoriaService;
 
