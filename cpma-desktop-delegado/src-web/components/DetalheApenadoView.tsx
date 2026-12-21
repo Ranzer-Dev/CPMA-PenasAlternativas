@@ -478,7 +478,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
                     </td>
                     <td className="py-3 px-4 text-xs font-mono text-slate-600 whitespace-nowrap">
                       {r.horarioInicio || '--:--'} às {r.horarioSaida || '--:--'}
-                      {r.horarioAlmoco && ` (Intervalo: ${r.horarioAlmoco}-${r.horarioVolta})`}
+                      {r.horarioAlmoco && ` (Intervalo: ${r.horarioAlmoco}-${r.horarioVolta || 'sem volta'})`}
                     </td>
                     <td className="py-3 px-4 font-bold text-emerald-600 whitespace-nowrap">
                       +{formatarMinutos(r.minutosCumpridos)}

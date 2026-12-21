@@ -46,6 +46,14 @@ public record Jornada(LocalTime inicio, LocalTime almoco, LocalTime volta, Local
         return true;
     }
 
+    /**
+     * Almoco sem volta com saida, ou volta sem almoco com entrada (B54): um dos turnos ficaria pela metade e o
+     * outro nao contaria. So a manha (entrada e almoco) ou so a tarde (volta e saida) continuam valendo.
+     */
+    public boolean almocoIncompleto() {
+        return (almoco != null && volta == null && saida != null) || (volta != null && almoco == null && inicio != null);
+    }
+
     public boolean sobrepoe(Jornada outra) {
         return turnos().stream().anyMatch(t -> outra.turnos().stream().anyMatch(t::sobrepoe));
     }

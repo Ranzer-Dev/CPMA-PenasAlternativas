@@ -109,6 +109,8 @@ public class RegistroTrabalhoServiceTest {
             "12:00, 12:00, 12:00, 17:00, HORARIOS_FORA_DE_ORDEM",
             "08:00, 12:00, 13:00, 12:30, HORARIOS_FORA_DE_ORDEM",
             "22:00, ,      ,      02:00, HORARIOS_FORA_DE_ORDEM",
+            "08:00, 12:00, ,      17:00, ALMOCO_INCOMPLETO",
+            "08:00, ,      13:00, 17:00, ALMOCO_INCOMPLETO",
             "08:00, ,      ,      ,      JORNADA_SEM_HORAS",
             ",      ,      ,      ,      JORNADA_SEM_HORAS"
     })

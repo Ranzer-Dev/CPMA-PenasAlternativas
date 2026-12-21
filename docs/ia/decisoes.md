@@ -21,6 +21,17 @@ Cada entrada diz o que vale hoje, por que, e o que nao refazer. Decisao nova ent
 - **Prova:** teste ou arquivo
 ```
 
+## 2026-12-20: almoco sem volta e recusado
+- **Contexto:** entrada 08:00, almoco 12:00 e saida 17:00, sem volta, valiam so 4 h, sem aviso, e a ficha mostrava "null" (B54).
+- **Escolha:** recusar o par incompleto (`ALMOCO_INCOMPLETO`). So a manha (entrada e almoco) ou so a tarde (volta e saida) continuam valendo. A ficha mostra "sem volta" nos registros antigos.
+- **Descartado:** aceitar e contar 4 h, ou adivinhar a volta.
+- **Quem decidiu:** a pessoa ("recusado").
+- **Prova:** `RegistroTrabalhoServiceTest.recusaHorariosIncoerentes`, `DetalheApenadoView.test.tsx`.
+
+## 2026-12-20: codigo do totem e foto do apenado
+- **Validade do codigo (B13):** fica a de hoje (60 minutos por padrao, o painel pede 1440). Sem teto novo. Quem decidiu: a pessoa ("manter").
+- **Prazo de guarda da foto (B20):** em aberto, por decisao da pessoa; depende de quem responde pelos dados. Hoje a foto so sai quando o delegado clica em "Remover".
+
 ## 2026-12-20: um PC so, sem conta de fabrica
 - **Contexto:** o servidor escutava na rede inteira e criava um administrador com senha e resposta secreta publicadas no codigo.
 - **Escolha:** painel, servidor e totem rodam no mesmo PC, entao a API escuta so em `127.0.0.1`. O primeiro administrador e criado na tela de primeiro acesso.

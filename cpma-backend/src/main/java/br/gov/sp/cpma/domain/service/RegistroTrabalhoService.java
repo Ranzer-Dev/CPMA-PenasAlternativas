@@ -194,6 +194,10 @@ public class RegistroTrabalhoService {
             throw recusa("HORARIOS_FORA_DE_ORDEM", "Horarios fora de ordem em " + DIA.format(data)
                     + ": use entrada, almoco, volta e saida em sequencia.", HttpStatus.UNPROCESSABLE_ENTITY);
         }
+        if (jornada.almocoIncompleto()) {
+            throw recusa("ALMOCO_INCOMPLETO", "Em " + DIA.format(data) + " ha almoco sem volta ou volta sem almoco. Informe os dois, "
+                    + "ou deixe os dois em branco para um turno continuo.", HttpStatus.UNPROCESSABLE_ENTITY);
+        }
         if (jornada.minutos() == 0) {
             throw recusa("JORNADA_SEM_HORAS", "Informe a entrada e a saida de ao menos um turno em " + DIA.format(data) + ".",
                     HttpStatus.UNPROCESSABLE_ENTITY);

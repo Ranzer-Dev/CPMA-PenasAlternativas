@@ -142,3 +142,10 @@ it('a lista nao traz a foto: a ficha busca o apenado pelo id e mostra a foto (B4
   expect(foto.getAttribute('src')).toBe('data:image/jpeg;base64,Rk9UTw==');
   expect(await screen.findByText('obs completa')).toBeTruthy();
 });
+
+it('registro antigo com almoco sem volta nao mostra "null" na ficha (B54)', async () => {
+  registros = [{ ...registro(40, 7, '2026-01-13', 240), horarioAlmoco: '12:00', horarioVolta: null, horarioSaida: '17:00' }];
+  abrir();
+  expect(await screen.findByText(/Intervalo: 12:00/)).toBeTruthy();
+  expect(document.body.textContent).not.toContain('null');
+});
