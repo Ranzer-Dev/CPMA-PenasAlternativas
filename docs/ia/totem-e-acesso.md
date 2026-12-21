@@ -28,7 +28,7 @@ O apenado consulta o proprio prontuario no Totem: codigo de 6 digitos (etapa 1),
 - Uso unico sob concorrencia depende do `UPDATE` condicional de `consumir`. Nao volte a marcar `USADO` com `save` da entidade lida antes: duas etapas 2 passariam. Nao ponha `@Transactional` na etapa 2: a trava ficaria presa durante a chamada ao servico facial (B12). Testes: `TotemConcurrencyTest`, `CodigoEReconhecimentoTest`.
 - Log de acesso (`LogAcessoApenado`): toda recusa das etapas 1 e 2 fica gravada (codigo, foto ausente, rosto, servico facial fora), alem do sucesso da etapa 2 e das recusas de rede ou de chave. Nao ficam: pedido barrado pelo limite de tentativas e pedido mal formado (422). O codigo vai mascarado (`****51`), porque pode ainda valer. So `2FA_ETAPA2_BIOMETRIA` conta como rosto recusado; codigo errado na etapa 2 e `2FA_ETAPA2_CODIGO`, e servico fora do ar, `2FA_ETAPA2_FALHA_TECNICA`.
 - Sessao do apenado: `TokenService.gerarTokenSessaoApenado`, tipo `APENADO_SESSION`, 30 minutos. So GET, so nas rotas de `PoliticaAcessoApenado` e so dos proprios dados. A tela de prontuario e outra conta: 45 s.
-- Rotas `/totem/etapa*` e `/totem/reconhecer` exigem IP permitido e o header `X-Totem-Terminal-Key`. `/totem/status` e `/totem/codigo-temporario` ficam fora desse filtro (o segundo exige token de Delegado).
+- Rotas `/totem/etapa*` exigem IP permitido e o header `X-Totem-Terminal-Key`. `/totem/reconhecer` exige IP permitido e token de Delegado, sem a chave (quem chama e o painel). `/totem/status` e `/totem/codigo-temporario` ficam fora desse filtro (o segundo exige token de Delegado).
 
 ## Fluxo
 
@@ -60,7 +60,7 @@ Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
 
 - `DomainException` desfaz a transacao: o que um metodo `@Transactional` grava antes de lanca-la some. As etapas 1 e 2 usam `noRollbackFor = DomainException.class` para o log de recusa ficar; nelas, nao altere outra tabela antes de uma recusa. `TotemServiceTest` usa dubles e nao percebe: gravacao que precisa sobreviver pede teste com banco e sem `@Transactional` (`FalhaNoTotemAuditadaTest`).
 - A sessao de 45 s e do estado da tela; o token continua valido no servidor ate vencer. O Totem descarta o token ao resetar.
-- O `X-Totem-Terminal-Key` do Totem sai do `terminalKey` da configuracao; o do painel (rotas `/totem/*` chamadas por ele) e fixo em `cpma-desktop-delegado/src-web/services/api.ts`.
+- O `X-Totem-Terminal-Key` do Totem sai do `terminalKey` da configuracao. O painel nao manda a chave.
 - Mudar tempos ou mensagens: edite `fluxoTotem.ts` e rode seus testes; `TotemKioskView.test.tsx` usa relogio falso.
 - Subir o backend aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes usam so `CPMA_TEST_DB_URL`.
 

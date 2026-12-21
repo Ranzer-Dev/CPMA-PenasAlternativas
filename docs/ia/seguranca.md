@@ -31,7 +31,7 @@ O backend nao usa Spring Security (o `pom.xml` nao o traz). A protecao e feita p
 | `/usuarios`, `/penas`, `/instituicoes`, `/registros-trabalho`, `/auditoria` | `AdminAuthFilter` | token `ADMIN` vindo de IP em `cpma.painel.allowed-ips`; token `APENADO_SESSION` so onde `PoliticaAcessoApenado` permite |
 | `/totem/codigo-temporario` | `AdminAuthFilter` | token `ADMIN` (sem IP e sem chave) |
 | `/totem/etapa1/*`, `/totem/etapa2/*` | `TotemSecurityFilter` | IP liberado e `X-Totem-Terminal-Key`; sem JWT |
-| `/totem/reconhecer` | os dois filtros | token `ADMIN`, IP liberado e chave |
+| `/totem/reconhecer` | os dois filtros | token `ADMIN` e IP liberado; sem chave do terminal, porque quem chama e o painel (B47) |
 
 - `PoliticaAcessoApenado.permite`: so GET, so com `usuarioId` no token, e a rota inteira precisa casar com os padroes. Rota de pena vale se `PenaRepository` disser que o dono e o mesmo usuario do token.
 - Tokens (`TokenService`): `ADMIN` dura o numero de horas de `cpma.security.jwt.expiration-hours` (24 no padrao do arquivo); `APENADO_SESSION` dura 30 minutos, fixo no codigo. Claims do apenado: `usuarioId`, `usuarioNome`, `codigo`. O `type` decide o perfil.
@@ -48,10 +48,10 @@ O backend nao usa Spring Security (o `pom.xml` nao o traz). A protecao e feita p
 
 ## Fluxo
 
-1. Painel: `POST /auth/login` -> `LoginResponse.token`; `cpma-desktop-delegado/src-web/services/api.ts` envia `Authorization: Bearer` e, nas rotas `/totem`, tambem `X-Totem-Terminal-Key`. Um 401 fora de `/auth/` encerra a sessao do painel.
+1. Painel: `POST /auth/login` -> `LoginResponse.token`; `cpma-desktop-delegado/src-web/services/api.ts` envia `Authorization: Bearer` e nunca `X-Totem-Terminal-Key`. Um 401 fora de `/auth/` encerra a sessao do painel.
 2. Totem: etapa 1 e etapa 2 com IP e chave (`cpma-desktop-totem/src-web/services/totemApi.ts`); a etapa 2 devolve `tokenSessao` (`APENADO_SESSION`) usado so nos GET do prontuario.
 3. Toda recusa de rede ou de chave grava `LogAcessoApenado` (`MetodoAcesso.REDE_NAO_AUTORIZADA`, `MetodoAcesso.TERMINAL_NAO_AUTORIZADO`) por `TotemSecurityFilter.registrarLogTentativa`. Falha ao gravar o log e ignorada.
-4. O painel guarda a chave do terminal no proprio codigo (`api.ts`). Trocar `cpma.totem.terminal-key` exige acertar o painel e a configuracao do modal do totem (`ConfigServidorModal.tsx`).
+4. So o totem conhece a chave do terminal. Trocar `cpma.totem.terminal-key` exige acertar so a configuracao do modal do totem (`ConfigServidorModal.tsx`); o painel nao muda. Antes o painel tinha a chave padrao no codigo e a identificacao facial quebrava com a chave trocada (B47).
 
 ## Armadilhas
 

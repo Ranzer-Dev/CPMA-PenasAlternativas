@@ -10,7 +10,7 @@ Detalhes: [delegado](../../docs/ia/delegado.md), [api](../../docs/ia/api.md), [j
 - Codigo web em `cpma-desktop-delegado/src-web/`; Electron em `cpma-desktop-delegado/electron/`. Dev na porta 3000.
 - Toda chamada ao backend passa por `cpma-desktop-delegado/src-web/services/api.ts` (`apiRequest`, `erroDaResposta`). Nao use `fetch` direto nas telas.
 - `erroDaResposta` le `message`, `mensagem` e `error`. Mudar o formato de erro do backend exige mudar aqui.
-- Em rotas `/totem` o `api.ts` envia `X-Totem-Terminal-Key`. Se a propriedade `cpma.totem.terminal-key` mudar, o painel precisa acompanhar.
+- O painel nao envia `X-Totem-Terminal-Key`; `/totem/reconhecer` vale pelo token do Delegado. Nao ponha a chave do totem no codigo do painel.
 - Os pedidos saem de `cpma-desktop-delegado/src-web/cadastros/formularios.ts` (`payloadDo*`). Campo em branco: o backend trata nulo e vazio de forma diferente em cada PUT; confira a tabela de edicoes em `docs/ia/api.md` antes de mudar o que e enviado.
 - Datas e horarios: use `cpma-desktop-delegado/src-web/utils/datas.ts` (`hoje`, `dataLocalIso`, `diasDaGradeMensal`), que devolve `yyyy-MM-dd` no fuso da maquina (o servidor usa `cpma.fuso-horario`), e envie horario como `HH:mm`.
 - A estimativa do termino vem do backend (`POST /penas/estimativa`); a tela nao calcula. O campo e editavel e o valor enviado prevalece.

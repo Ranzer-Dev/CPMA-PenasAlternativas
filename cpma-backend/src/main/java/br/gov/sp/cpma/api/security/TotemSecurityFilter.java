@@ -72,10 +72,14 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
                 && !subPath.equals("/totem/codigo-temporario");
     }
 
+    /**
+     * Rotas que so o totem chama. /totem/reconhecer fica fora: quem a usa e o painel, protegido pelo login do
+     * Delegado (AdminAuthFilter). Exigir ali a chave do totem quebrava a identificacao assim que a instalacao
+     * trocava a chave padrao (B47). O IP continua conferido em exigeVerificacao.
+     */
     private static boolean isEndpointOperacaoTotem(String subPath) {
         return subPath.startsWith("/totem/etapa1")
-                || subPath.startsWith("/totem/etapa2")
-                || subPath.startsWith("/totem/reconhecer");
+                || subPath.startsWith("/totem/etapa2");
     }
 
     /** Comparacao em tempo constante; chave ausente nunca vale. */

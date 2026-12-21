@@ -31,7 +31,7 @@ Aplicativo Electron com interface React/Vite/Tailwind que fala com a API em `/ap
 ## Fluxo
 
 Camada de API (`cpma-desktop-delegado/src-web/services/api.ts`):
-- Sessao: `salvarSessaoAdmin` guarda o administrador e o token no `localStorage`; `carregarSessaoAdmin` descarta sessao sem token ou sem `adminId`. `montarCabecalhos` poe `Authorization: Bearer` quando ha token. Rotas que comecam com `/totem` levam tambem `X-Totem-Terminal-Key`.
+- Sessao: `salvarSessaoAdmin` guarda o administrador e o token no `localStorage`; `carregarSessaoAdmin` descarta sessao sem token ou sem `adminId`. `montarCabecalhos` poe `Authorization: Bearer` quando ha token. O painel nao envia `X-Totem-Terminal-Key`: a identificacao (`/totem/reconhecer`) vale pelo login (B47).
 - 401 fora de `/auth/` (e sem `skipAuthRedirect`) limpa a sessao e chama o aviso registrado por `setOnUnauthorizedHandler`; `App.tsx` volta ao login com o aviso de sessao expirada (`LoginView`, prop `aviso`) e esquece o apenado aberto, a busca e as pre-selecoes (`esquecerTelas`, tambem no sair). Teste: `App.test.tsx` (sessao expirada). O login usa `skipAuthRedirect`, entao 401 de senha errada nao derruba nada.
 - Tempo limite: 15 s por padrao; `timeoutMs` muda por chamada (o `HeaderSaaS` usa 3 s no `/totem/status`, a cada 10 s). Estouro vira `ApiError` com `TIMEOUT_ERROR`; sem rede, `NETWORK_ERROR`. Ambos com status 0.
 - URL base: Electron (`getApiBaseUrl`, vinda de `CPMA_API_URL`) > `localStorage` > `DEFAULT_LOCAL_API_URL`.

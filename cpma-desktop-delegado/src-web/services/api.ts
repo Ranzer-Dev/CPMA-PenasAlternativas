@@ -4,7 +4,6 @@ const STORAGE_ADMIN_KEY = 'cpma_admin_session';
 const STORAGE_TOKEN_KEY = 'cpma_jwt_token';
 const STORAGE_API_URL_KEY = 'cpma_api_url';
 const DEFAULT_LOCAL_API_URL = 'http://127.0.0.1:8080/api/v1';
-const TOTEM_TERMINAL_KEY = 'CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026';
 
 declare global {
   interface Window {
@@ -139,7 +138,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   try {
     const response = await fetch(`${getApiBaseUrlSync()}${cleanPath}`, {
       ...options,
-      headers: montarCabecalhos(cleanPath, options),
+      headers: montarCabecalhos(options),
       body: serializarCorpo(options.body),
       signal: controller.signal,
     });
@@ -158,7 +157,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 }
 
-function montarCabecalhos(cleanPath: string, options: RequestOptions): Record<string, string> {
+function montarCabecalhos(options: RequestOptions): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     ...(options.headers as Record<string, string> | undefined),
@@ -169,9 +168,6 @@ function montarCabecalhos(cleanPath: string, options: RequestOptions): Record<st
   const token = obterTokenJwt();
   if (token && !headers['Authorization']) {
     headers['Authorization'] = `Bearer ${token}`;
-  }
-  if (cleanPath.startsWith('/totem') && !headers['X-Totem-Terminal-Key']) {
-    headers['X-Totem-Terminal-Key'] = TOTEM_TERMINAL_KEY;
   }
   return headers;
 }

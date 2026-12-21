@@ -89,11 +89,11 @@ describe('requisicoes', () => {
     expect(cabecalhos(fn).Authorization).toBeUndefined();
   });
 
-  it('rotas do Totem levam a chave do terminal', async () => {
+  it('o painel nao manda a chave do totem: a identificacao vale pelo login (B47)', async () => {
     const fn = fetchRespondendo(() => resposta(200, {}));
     await api.post('/totem/reconhecer', {});
-    expect(cabecalhos(fn)['X-Totem-Terminal-Key']).toBe('CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026');
-    await api.get('/usuarios');
+    expect(cabecalhos(fn)['X-Totem-Terminal-Key']).toBeUndefined();
+    await api.get('/totem/status');
     expect(cabecalhos(fn, 1)['X-Totem-Terminal-Key']).toBeUndefined();
   });
 
