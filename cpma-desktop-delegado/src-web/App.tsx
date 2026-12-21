@@ -36,11 +36,25 @@ export const App: React.FC = () => {
   const [buscaDoTopo, setBuscaDoTopo] = useState<BuscaDoTopo | null>(null);
   const vezDaBusca = useRef(0);
 
+  const [avisoLogin, setAvisoLogin] = useState<string | null>(null);
+
+  // Quem entrar depois comeca do zero: nada do que o anterior abriu ou buscou fica na memoria.
+  const esquecerTelas = () => {
+    setAdminLogado(null);
+    setViewAtual('dashboard');
+    setApenadoSelecionado(null);
+    setUsuarioParaEditar(null);
+    setIdUsuarioPreSelecionado(undefined);
+    setIdPenaPreSelecionada(undefined);
+    setTermoBuscaGlobal('');
+    setBuscaDoTopo(null);
+  };
+
   useEffect(() => {
     initApiBaseUrl();
     setOnUnauthorizedHandler(() => {
-      setAdminLogado(null);
-      setViewAtual('dashboard');
+      esquecerTelas();
+      setAvisoLogin('Sua sessão expirou. Faça login novamente. O que não foi salvo se perdeu.');
     });
     return () => {
       setOnUnauthorizedHandler(null);
@@ -65,6 +79,7 @@ export const App: React.FC = () => {
   }, [adminLogado]);
 
   const handleLoginSuccess = (admin: Administrador) => {
+    setAvisoLogin(null);
     setTelaLogin({ modo: 'login' });
     setAdminLogado(admin);
     setViewAtual('dashboard');
@@ -72,8 +87,8 @@ export const App: React.FC = () => {
 
   const handleLogout = () => {
     limparSessaoAdmin();
-    setAdminLogado(null);
-    setViewAtual('dashboard');
+    esquecerTelas();
+    setAvisoLogin(null);
   };
 
   const handleNavigate = (view: ViewDelegado) => {
@@ -130,6 +145,7 @@ export const App: React.FC = () => {
     }
     return (
       <LoginView
+        aviso={avisoLogin}
         onLoginSuccess={handleLoginSuccess}
         onNavigateRedefinir={() => setTelaLogin({ modo: 'redefinir' })}
         onTrocarSenha={(cpf, aviso) => setTelaLogin({ modo: 'trocar', cpf, aviso })}

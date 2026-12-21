@@ -8,12 +8,15 @@ interface LoginViewProps {
   onLoginSuccess: (admin: Administrador) => void;
   onNavigateRedefinir: () => void;
   onTrocarSenha: (cpf?: string, aviso?: string) => void;
+  /** Motivo de ter voltado ao login, como a sessao expirada. */
+  aviso?: string | null;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLoginSuccess,
   onNavigateRedefinir,
   onTrocarSenha,
+  aviso,
 }) => {
   const [cpf, setCpf] = useState('');
   const [senha, setSenha] = useState('');
@@ -128,6 +131,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
               Informe suas credenciais para gerenciar os cumprimentos de pena.
             </p>
           </div>
+
+          {aviso && !erro && (
+            <div role="status" className="mb-5 p-3.5 bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+              <span>{aviso}</span>
+            </div>
+          )}
 
           {erro && (
             <div className="mb-5 p-3.5 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg flex items-center space-x-2 animate-in fade-in">

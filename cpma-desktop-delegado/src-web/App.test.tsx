@@ -9,12 +9,16 @@ const USUARIOS = [
   { idUsuario: 5, nome: 'Zeca Souza', codigo: 'PENA-005', cpf: '39053344705' },
 ];
 let usuarios: typeof USUARIOS = USUARIOS;
+let sessaoVencida = false;
 
 beforeEach(() => {
   usuarios = USUARIOS;
+  sessaoVencida = false;
   localStorage.setItem('cpma_admin_session', JSON.stringify({ adminId: 1, nome: 'Delegacia', cpf: '1', nivelPermissao: 1, token: 't' }));
   localStorage.setItem('cpma_jwt_token', 't');
   vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+    if (url.endsWith('/auth/login')) return json({ adminId: 2, nome: 'Outra', cpf: '2', nivelPermissao: 1, token: 'u' });
+    if (sessaoVencida) return new Response(JSON.stringify({ message: 'Token expirado' }), { status: 401, headers: { 'content-type': 'application/json' } });
     if (url.endsWith('/usuarios')) return json(usuarios);
     if (url.endsWith('/instituicoes')) return json([{ idInstituicao: 3, nome: 'Escola' }]);
     if (url.endsWith('/totem/status')) return json({ status: 'UP' });
@@ -135,5 +139,31 @@ describe('busca do topo do painel', () => {
     await screen.findByText('Painel de Controle', { selector: 'h2' });
     await new Promise((r) => setTimeout(r, 50));
     expect(fichaAberta()).toBe(false);
+  });
+});
+
+describe('sessao expirada (B34)', () => {
+  it('o 401 volta ao login com o aviso, e quem entra depois comeca do zero', async () => {
+    await abrirFicha('Zeca Souza');
+    sessaoVencida = true;
+    buscarNoTopo('Alice');
+    await screen.findByText(/sessão expirou/i);
+    expect(document.querySelector('aside')).toBeNull();
+
+    sessaoVencida = false;
+    const form = document.querySelector('form')!;
+    fireEvent.change(form.querySelector('input:not([type="password"])')!, { target: { value: '52998224725' } });
+    fireEvent.change(form.querySelector('input[type="password"]')!, { target: { value: 'segredo' } });
+    fireEvent.submit(form);
+    await screen.findByText('Painel de Controle', { selector: 'h2' });
+    expect(document.querySelector<HTMLInputElement>('header input[type="text"]')!.value).toBe('');
+    expect(screen.queryByText(/sessão expirou/i)).toBeNull();
+  });
+
+  it('sair pelo menu nao mostra o aviso de sessao expirada', async () => {
+    await abrirFicha('Zeca Souza');
+    fireEvent.click(within(document.querySelector('aside')!).getByTitle('Encerrar Sessão'));
+    await waitFor(() => expect(document.querySelector('aside')).toBeNull());
+    expect(screen.queryByText(/sessão expirou/i)).toBeNull();
   });
 });
