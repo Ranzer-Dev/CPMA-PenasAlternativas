@@ -1,6 +1,7 @@
 package br.gov.sp.cpma;
 
 import br.gov.sp.cpma.api.dto.CadastroUsuarioRequest;
+import br.gov.sp.cpma.api.dto.UsuarioListaResponse;
 import br.gov.sp.cpma.api.dto.UsuarioResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.service.UsuarioService;
@@ -15,7 +16,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Com o banco de verdade: quem identifica o apenado e o CPF, escrito de qualquer jeito; o codigo pode se repetir. */
 @SpringBootTest
@@ -73,6 +76,21 @@ class CadastroDoApenadoTest {
 
         usuarios.atualizar(outro, pedido(OUTRO_CPF, "1b"));
         assertEquals("1a", usuarios.atualizar(outro, pedido(OUTRO_CPF, "1a")).getCodigo());
+    }
+
+    @Test
+    @DisplayName("B45: a lista nao traz a foto, so diz se ha uma; a foto vem pelo id")
+    void listaSemFoto() {
+        CadastroUsuarioRequest comFoto = pedido(CPF, "1a");
+        comFoto.setFoto("data:image/jpeg;base64,QUFB");
+        Long id = usuarios.cadastrar(comFoto).getIdUsuario();
+        Long semFoto = usuarios.cadastrar(pedido(OUTRO_CPF, "1b")).getIdUsuario();
+
+        UsuarioListaResponse naLista = usuarios.listarTodos().stream().filter(u -> u.idUsuario().equals(id)).findFirst().orElseThrow();
+        assertTrue(naLista.temFoto());
+        assertEquals("Apenado de teste", naLista.nome());
+        assertFalse(usuarios.listarTodos().stream().filter(u -> u.idUsuario().equals(semFoto)).findFirst().orElseThrow().temFoto());
+        assertEquals("data:image/jpeg;base64,QUFB", usuarios.buscarPorId(id).getFoto());
     }
 
     private static void assertCpfRepetido(org.junit.jupiter.api.function.Executable acao) {

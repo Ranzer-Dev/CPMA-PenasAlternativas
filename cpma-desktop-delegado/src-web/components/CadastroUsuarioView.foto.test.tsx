@@ -40,3 +40,15 @@ describe('remover a foto do apenado (B20)', () => {
     await waitFor(() => expect(corpoDoPut()).not.toHaveProperty('foto'));
   });
 });
+
+describe('a lista vem sem foto (B45)', () => {
+  it('editar pela lista busca o apenado pelo id e mostra a foto', async () => {
+    fetchMock.mockImplementation(async (url: string) =>
+      url.endsWith('/usuarios') ? json(200, [{ ...COM_FOTO, foto: undefined, temFoto: true }]) : json(200, COM_FOTO));
+    render(<CadastroUsuarioView adminId={1} onVoltar={() => {}} onSalvo={() => {}} />);
+    await screen.findByText('Maria');
+    fireEvent.click(screen.getByTitle('Editar'));
+    await waitFor(() => expect(fetchMock.mock.calls.some(([url]) => String(url).endsWith('/usuarios/2'))).toBe(true));
+    expect(await screen.findByText('Remover')).toBeTruthy();
+  });
+});

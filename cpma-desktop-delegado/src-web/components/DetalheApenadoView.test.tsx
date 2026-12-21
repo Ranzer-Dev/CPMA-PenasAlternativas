@@ -32,6 +32,7 @@ beforeEach(() => {
       apagados.push(id);
       return apagar(id);
     }
+    if (url.endsWith('/usuarios/10')) return json(200, { ...APENADO, foto: 'data:image/jpeg;base64,Rk9UTw==', observacao: 'obs completa' });
     if (url.includes('/penas/usuario/')) return json(200, penas);
     const daPena = registros.filter((r) => r.penaId === id);
     if (!url.endsWith('/resumo')) return json(200, daPena);
@@ -133,4 +134,11 @@ it('com uma pena so nao ha seletor', async () => {
   abrir();
   await screen.findByText(/^14h cumpridas de 100h/);
   expect(screen.queryByLabelText(/penas/)).toBeNull();
+});
+
+it('a lista nao traz a foto: a ficha busca o apenado pelo id e mostra a foto (B45)', async () => {
+  abrir();
+  const foto = await screen.findByAltText('Jose');
+  expect(foto.getAttribute('src')).toBe('data:image/jpeg;base64,Rk9UTw==');
+  expect(await screen.findByText('obs completa')).toBeTruthy();
 });

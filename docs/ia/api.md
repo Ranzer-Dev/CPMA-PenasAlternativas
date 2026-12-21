@@ -36,7 +36,7 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | POST `/auth/trocar-senha` | PAINEL | `TrocarSenhaRequest` (com a senha atual); 401 `INVALID_CREDENTIALS`; 422 `SENHA_FRACA` |
 | POST `/auth/redefinir-senha` | PAINEL | `RedefinirSenhaRequest`; 404 `ADMIN_NOT_FOUND`, 401 `INVALID_SECRET_ANSWER` |
 | POST `/usuarios` | ADMIN | `CadastroUsuarioRequest` -> 201 `UsuarioResponse`; 409 `CPF_ALREADY_EXISTS`; 404 `ADMIN_NOT_FOUND`. CPF com ou sem pontos: grava e devolve so os numeros. `codigo` pode se repetir |
-| GET `/usuarios` | ADMIN | lista de `UsuarioResponse` (com `foto`) |
+| GET `/usuarios` | ADMIN | lista de `UsuarioListaResponse`: sem `foto`, com `temFoto` (B45). A foto so vem em GET `/usuarios/{id}` |
 | GET `/usuarios/{id}` | ADMIN; APENADO se for o proprio id | `UsuarioResponse`; 404 `USER_NOT_FOUND` |
 | PUT `/usuarios/{id}` | ADMIN | mesmo corpo do POST; 409 se o CPF for de outro apenado |
 | DELETE `/usuarios/{id}` | ADMIN | 204; 409 `APENADO_COM_JORNADA`; apaga penas e codigos, solta os logs de acesso e grava `evento_administrativo` |
@@ -96,7 +96,7 @@ Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/h
 - A semantica de nulo muda por recurso. Antes de mexer num PUT ou num formulario, leia esta tabela e o teste do service.
 - `PUT /penas` nao passa por `@Valid`; limites de horas e datas sao conferidos em `PenaService`, no cadastro e na edicao.
 - `terminalId` das etapas 1 e 2 e aceito e nao e gravado em lugar nenhum.
-- `GET /usuarios` devolve a `foto` de todos; o painel chama essa rota em varias telas.
+- `GET /usuarios` nao traz a foto (`UsuarioRepository.listarSemFoto` nem a le do banco). A ficha (`DetalheApenadoView`) e a edicao (`CadastroUsuarioView.preencherParaEdicao`) buscam o apenado pelo id; na edicao, foto que o delegado nao mexeu nao e enviada.
 - O prontuario que o totem consome tem contrato em `contracts/prontuario-apenado.json`; mudar `UsuarioResponse` ou `PenaResponse` exige rodar `ProntuarioContratoTest` e os testes do totem.
 - Horario aceita `HH:mm`, `HH:mm:ss` ou vazio (`FormatoHorario.REGEX`); a resposta sai sempre `HH:mm`.
 - O painel le erros em `cpma-desktop-delegado/src-web/services/api.ts` (`erroDaResposta`); mudar o formato quebra as duas telas.

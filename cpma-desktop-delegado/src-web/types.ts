@@ -31,7 +31,10 @@ export interface Usuario {
   cep?: string;
   uf?: string;
   nacionalidade?: string;
+  /** So em GET /usuarios/{id}: a lista nao traz a foto (B45). */
   foto?: string;
+  /** So na lista (GET /usuarios). */
+  temFoto?: boolean;
   observacao?: string;
   telefone?: string;
   criadoEm?: string;

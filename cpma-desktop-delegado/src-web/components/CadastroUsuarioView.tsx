@@ -78,29 +78,56 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     carregarUsuarios();
   }, []);
 
+  // A lista nao traz a foto (B45): ao abrir para edicao, a foto vem de GET /usuarios/{id}.
+  // So entra se o delegado ainda estiver no mesmo apenado e nao tiver mexido na foto.
+  const edicaoAtual = useRef<number | undefined>(undefined);
+  const fotoMexida = useRef(false);
+  const mudarFoto = (nova: string, removida = false) => {
+    fotoMexida.current = true;
+    setFoto(nova);
+    setFotoRemovida(removida);
+  };
+
+  const preencherParaEdicao = (u: Usuario) => {
+    edicaoAtual.current = u.idUsuario;
+    fotoMexida.current = false;
+    setIdUsuario(u.idUsuario);
+    setCodigo(u.codigo);
+    setNome(u.nome);
+    setCpf(formatarCPF(u.cpf));
+    setDataNascimento(u.dataNascimento || '');
+    setTelefone(formatarTelefone(u.telefone || ''));
+    setEndereco(u.endereco || '');
+    setBairro(u.bairro || '');
+    setCidade(u.cidade || 'Votorantim');
+    setUf(u.uf || 'SP');
+    setCep(formatarCEP(u.cep || ''));
+    setNacionalidade(u.nacionalidade || 'Brasileira');
+    setObservacao(u.observacao || '');
+    setFoto(u.foto || '');
+    setFotoRemovida(false);
+    setFieldErrors({});
+    setErro(null);
+    if (!u.foto) {
+      api
+        .get<Usuario>(`/usuarios/${u.idUsuario}`)
+        .then((completo) => {
+          if (edicaoAtual.current === u.idUsuario && !fotoMexida.current && completo?.foto) {
+            setFoto(completo.foto);
+          }
+        })
+        .catch(() => {});
+    }
+  };
+
   useEffect(() => {
     if (usuarioParaEditar) {
-      setIdUsuario(usuarioParaEditar.idUsuario);
-      setCodigo(usuarioParaEditar.codigo);
-      setNome(usuarioParaEditar.nome);
-      setCpf(formatarCPF(usuarioParaEditar.cpf));
-      setDataNascimento(usuarioParaEditar.dataNascimento || '');
-      setTelefone(formatarTelefone(usuarioParaEditar.telefone || ''));
-      setEndereco(usuarioParaEditar.endereco || '');
-      setBairro(usuarioParaEditar.bairro || '');
-      setCidade(usuarioParaEditar.cidade || 'Votorantim');
-      setUf(usuarioParaEditar.uf || 'SP');
-      setCep(formatarCEP(usuarioParaEditar.cep || ''));
-      setNacionalidade(usuarioParaEditar.nacionalidade || 'Brasileira');
-      setObservacao(usuarioParaEditar.observacao || '');
-      setFoto(usuarioParaEditar.foto || '');
-      setFotoRemovida(false);
-      setFieldErrors({});
-      setErro(null);
+      preencherParaEdicao(usuarioParaEditar);
     }
   }, [usuarioParaEditar]);
 
   const limparFormulario = () => {
+    edicaoAtual.current = undefined;
     setIdUsuario(undefined);
     setCodigo(proximoCodigoApenado(usuarios.length));
     setNome('');
@@ -141,7 +168,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
       if (ctx) {
         ctx.drawImage(videoRef.current, 0, 0, 400, 400);
         const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        setFoto(dataUrl);
+        mudarFoto(dataUrl);
       }
       pararCamera();
     }
@@ -157,7 +184,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     if (file) {
       const reader = new FileReader();
       reader.onloadend = () => {
-        setFoto(reader.result as string);
+        mudarFoto(reader.result as string);
       };
       reader.readAsDataURL(file);
     }
@@ -178,8 +205,10 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
 
     setSalvando(true);
     try {
+      // Na edicao, foto que o delegado nao mexeu nao vai: o servidor mantem a gravada.
+      const fotoParaEnviar = idUsuario && !fotoMexida.current ? '' : foto;
       const payload = payloadDoUsuario(
-        { codigo, nome, cpf, dataNascimento, telefone, endereco, bairro, cidade, uf, cep, nacionalidade, observacao, foto, fotoRemovida },
+        { codigo, nome, cpf, dataNascimento, telefone, endereco, bairro, cidade, uf, cep, nacionalidade, observacao, foto: fotoParaEnviar, fotoRemovida },
         usuarios.length,
         adminId,
       );
@@ -343,10 +372,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
                       {foto && (
                         <button
                           type="button"
-                          onClick={() => {
-                            setFoto('');
-                            setFotoRemovida(true);
-                          }}
+                          onClick={() => mudarFoto('', true)}
                           className="px-2 py-1.5 text-xs text-red-600 hover:underline cursor-pointer"
                         >
                           Remover
@@ -593,25 +619,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
 
                   <div className="flex items-center space-x-1 shrink-0 ml-2">
                     <button
-                      onClick={() => {
-                        setIdUsuario(u.idUsuario);
-                        setCodigo(u.codigo);
-                        setNome(u.nome);
-                        setCpf(formatarCPF(u.cpf));
-                        setDataNascimento(u.dataNascimento || '');
-                        setTelefone(formatarTelefone(u.telefone || ''));
-                        setEndereco(u.endereco || '');
-                        setBairro(u.bairro || '');
-                        setCidade(u.cidade || 'Votorantim');
-                        setUf(u.uf || 'SP');
-                        setCep(formatarCEP(u.cep || ''));
-                        setNacionalidade(u.nacionalidade || 'Brasileira');
-                        setObservacao(u.observacao || '');
-                        setFoto(u.foto || '');
-                        setFotoRemovida(false);
-                        setFieldErrors({});
-                        setErro(null);
-                      }}
+                      onClick={() => preencherParaEdicao(u)}
                       title="Editar"
                       className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-lg cursor-pointer"
                     >

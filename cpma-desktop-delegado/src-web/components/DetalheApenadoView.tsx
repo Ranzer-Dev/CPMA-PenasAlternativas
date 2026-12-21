@@ -43,13 +43,30 @@ interface DetalheApenadoViewProps {
 }
 
 export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
-  usuario,
+  usuario: usuarioDaLista,
   adminId,
   onVoltar,
   onEditarUsuario,
   onNovoPonto,
   onNovaPena,
 }) => {
+  // A lista nao traz a foto (B45): a ficha busca o apenado completo e, enquanto isso, mostra o da lista.
+  const [completo, setCompleto] = useState<Usuario | null>(null);
+  const usuario = completo?.idUsuario === usuarioDaLista.idUsuario ? completo : usuarioDaLista;
+
+  useEffect(() => {
+    let cancelado = false;
+    api
+      .get<Usuario>(`/usuarios/${usuarioDaLista.idUsuario}`)
+      .then((u) => {
+        if (!cancelado && u) setCompleto(u);
+      })
+      .catch(() => {});
+    return () => {
+      cancelado = true;
+    };
+  }, [usuarioDaLista.idUsuario]);
+
   // null: ainda nao carregou, ou falhou. Nunca vira zero na tela.
   const [penas, setPenas] = useState<Pena[] | null>(null);
   const [penaId, setPenaId] = useState<number | undefined>();

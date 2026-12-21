@@ -1,6 +1,7 @@
 package br.gov.sp.cpma.domain.service;
 
 import br.gov.sp.cpma.api.dto.CadastroUsuarioRequest;
+import br.gov.sp.cpma.api.dto.UsuarioListaResponse;
 import br.gov.sp.cpma.api.dto.UsuarioResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.api.security.AdminAutenticado;
@@ -129,10 +130,8 @@ public class UsuarioService {
     }
 
     @Transactional(readOnly = true)
-    public List<UsuarioResponse> listarTodos() {
-        return usuarioRepository.findAll().stream()
-                .map(UsuarioResponse::new)
-                .collect(Collectors.toList());
+    public List<UsuarioListaResponse> listarTodos() {
+        return usuarioRepository.listarSemFoto();
     }
 
     @Transactional(readOnly = true)

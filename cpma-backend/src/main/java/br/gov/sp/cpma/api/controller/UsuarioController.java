@@ -1,6 +1,7 @@
 package br.gov.sp.cpma.api.controller;
 
 import br.gov.sp.cpma.api.dto.CadastroUsuarioRequest;
+import br.gov.sp.cpma.api.dto.UsuarioListaResponse;
 import br.gov.sp.cpma.api.dto.UsuarioResponse;
 import br.gov.sp.cpma.api.security.AdminAutenticado;
 import br.gov.sp.cpma.domain.service.UsuarioService;
@@ -28,8 +29,8 @@ public class UsuarioController {
     }
 
     @GetMapping
-    public ResponseEntity<List<UsuarioResponse>> listarTodos() {
-        List<UsuarioResponse> lista = usuarioService.listarTodos();
+    public ResponseEntity<List<UsuarioListaResponse>> listarTodos() {
+        List<UsuarioListaResponse> lista = usuarioService.listarTodos();
         return ResponseEntity.ok(lista);
     }
 
