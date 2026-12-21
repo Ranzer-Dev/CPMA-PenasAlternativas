@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Usuario } from '../types';
+import { useWebcam } from '../utils/useWebcam';
 import { api, ApiError, normalizarFotoBase64 } from '../services/api';
 import { formatarCPF, formatarTelefone, formatarCEP } from '../utils/formatters';
 import {
@@ -53,6 +54,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   // Webcam Capture State
   const [cameraAtiva, setCameraAtiva] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const webcam = useWebcam(videoRef, { width: 400, height: 400 });
 
   const [erro, setErro] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
@@ -73,9 +75,6 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
 
   useEffect(() => {
     carregarUsuarios();
-    return () => {
-      pararCamera();
-    };
   }, []);
 
   useEffect(() => {
@@ -122,13 +121,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   const iniciarCamera = async () => {
     setCameraAtiva(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 400, height: 400 },
-      });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
-      }
+      await webcam.ligar();
     } catch (err) {
       console.warn('Câmera indisponível:', err);
       setErro('Não foi possível acessar a câmera do dispositivo.');
@@ -152,10 +145,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   };
 
   const pararCamera = () => {
-    if (videoRef.current && videoRef.current.srcObject) {
-      const stream = videoRef.current.srcObject as MediaStream;
-      stream.getTracks().forEach((track) => track.stop());
-    }
+    webcam.parar();
     setCameraAtiva(false);
   };
 

@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Usuario, ReconhecimentoFacialResponse } from '../types';
+import { useWebcam } from '../utils/useWebcam';
 import { api, normalizarFotoBase64 } from '../services/api';
 import { formatarCPF } from '../utils/formatters';
 import {
@@ -31,25 +32,17 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
   const [erro, setErro] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const webcam = useWebcam(videoRef, { width: 480, height: 480 });
 
   useEffect(() => {
     iniciarCamera();
-    return () => {
-      pararCamera();
-    };
   }, []);
 
   const iniciarCamera = async () => {
     setCameraAtiva(true);
     setErro(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 480, height: 480 },
-      });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
-      }
+      await webcam.ligar();
     } catch (e) {
       console.warn('Webcam não disponível:', e);
       setCameraAtiva(false);
@@ -57,10 +50,7 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
   };
 
   const pararCamera = () => {
-    if (videoRef.current && videoRef.current.srcObject) {
-      const stream = videoRef.current.srcObject as MediaStream;
-      stream.getTracks().forEach((t) => t.stop());
-    }
+    webcam.parar();
     setCameraAtiva(false);
   };
 
@@ -75,6 +65,8 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
         const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
         setImagemAtual(dataUrl);
         setResultadoMatch(null);
+        // com a foto na tela a camera nao e mais vista; "Limpar" a liga de novo
+        pararCamera();
         return dataUrl;
       }
     }
@@ -88,6 +80,7 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
       reader.onloadend = () => {
         setImagemAtual(reader.result as string);
         setResultadoMatch(null);
+        pararCamera();
       };
       reader.readAsDataURL(file);
     }
