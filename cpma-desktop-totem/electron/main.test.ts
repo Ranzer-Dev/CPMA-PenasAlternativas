@@ -4,7 +4,7 @@ import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSy
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 
 /** Roda o main.cjs de verdade com um 'electron' falso, numa copia em pasta temporaria (ele grava na raiz do projeto). */
 const require = createRequire(import.meta.url);
@@ -17,6 +17,9 @@ let janela: any;
 let app: any;
 let atalhos: string[];
 let handlers: Record<string, (...args: any[]) => any>;
+
+let saudeDoSidecar: 'ok' | 'fora' = 'ok';
+let processoPython: EventEmitter | null = null;
 
 async function abrir(ambiente: Record<string, string> = {}) {
   for (const nome of ['CPMA_KIOSK', 'CPMA_ATALHOS_DEV', 'CPMA_API_URL', 'CPMA_SERVER_IP']) vi.stubEnv(nome, ambiente[nome]);
@@ -42,7 +45,21 @@ async function abrir(ambiente: Record<string, string> = {}) {
   };
   Module._load = function (nome: string, ...resto: any[]) {
     if (nome === 'electron') return electron;
-    if (nome === 'http') return { get: (_url: string, fn: any) => { fn({ statusCode: 200 }); return { on() {}, setTimeout() {} }; } };
+    if (nome === 'http') return {
+      get: (_url: string, fn: any) => {
+        const pedido = Object.assign(new EventEmitter(), { setTimeout() {}, abort() {}, destroy() {} });
+        if (saudeDoSidecar === 'ok') fn({ statusCode: 200, resume() {} });
+        else setImmediate(() => pedido.emit('error', new Error('ECONNREFUSED')));
+        return pedido;
+      },
+    };
+    if (nome === 'child_process') return {
+      exec() {},
+      spawn: () => {
+        processoPython = Object.assign(new EventEmitter(), { pid: 99, stdout: null, stderr: null, kill() {} });
+        return processoPython;
+      },
+    };
     if (nome === 'os') return { networkInterfaces: () => ({ eth0: [{ address: '192.168.0.10' }], lo: [{ address: '127.0.0.1' }] }) };
     return carregarOriginal.call(this, nome, ...resto);
   };
@@ -60,6 +77,8 @@ function fechar(): boolean {
 }
 
 beforeEach(() => {
+  saudeDoSidecar = 'ok';
+  processoPython = null;
   pasta = mkdtempSync(join(tmpdir(), 'totem-'));
   mkdirSync(join(pasta, 'totem/electron'), { recursive: true });
   for (const arquivo of ['main.cjs', 'operador.cjs']) copyFileSync(join(__dirname, arquivo), join(pasta, 'totem/electron', arquivo));
@@ -159,5 +178,25 @@ describe('quiosque', () => {
     expect(atalhos).toHaveLength(3);
     janela.emit('query-session-end');
     expect(fechar()).toBe(true);
+  });
+});
+
+describe('sem Python no PC do totem (B43)', () => {
+  it('a falha ao iniciar o servico facial e tratada, sem erro solto no processo principal', async () => {
+    mkdirSync(join(pasta, 'cpma-facial-service/app'), { recursive: true });
+    writeFileSync(join(pasta, 'cpma-facial-service/app/main.py'), '');
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const erro = vi.spyOn(console, 'error').mockImplementation(() => {});
+    saudeDoSidecar = 'fora';
+    const recursosAntes = (process as any).resourcesPath;
+    (process as any).resourcesPath = join(pasta, 'recursos'); // so o Electron define
+    onTestFinished(() => { (process as any).resourcesPath = recursosAntes; });
+    await abrir();
+    await new Promise((r) => setImmediate(r));
+    expect(processoPython).not.toBeNull();
+
+    const semPython = Object.assign(new Error('spawn python ENOENT'), { code: 'ENOENT' });
+    expect(() => processoPython!.emit('error', semPython)).not.toThrow();
+    expect(erro.mock.calls.flat().join(' ')).toMatch(/Python/);
   });
 });

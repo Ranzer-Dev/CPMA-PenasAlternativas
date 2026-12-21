@@ -189,6 +189,14 @@ function startPythonFacialService() {
         console.warn(`[Python Sidecar Warning]: ${chunk.toString().trim()}`);
       });
 
+      // Sem Python no PATH o spawn falha por evento, nao por excecao. Sem este
+      // tratamento o Electron mostrava uma janela de erro tecnico na abertura, e
+      // a webcam do navegador so entrava depois que alguem a fechasse (B43).
+      pythonProcess.on('error', (err) => {
+        console.error('[Sidecar] Nao foi possivel iniciar o Python. Usando webcam via WebRTC.', err.message);
+        pythonProcess = null;
+      });
+
       pythonProcess.on('exit', (code, signal) => {
         console.log(`[Sidecar] Processo Python finalizado com código ${code}, sinal ${signal}`);
         pythonProcess = null;
