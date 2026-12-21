@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { facialService } from './facialService';
 
 const SIDECAR = 'http://127.0.0.1:8001';
@@ -22,7 +22,7 @@ describe('facialService (cpma-facial-service na porta 8001)', () => {
     vi.stubGlobal('fetch', fetchFalso);
 
     expect(await facialService.captureFromLocalSidecar()).toBe('QUJD');
-    expect(fetchFalso).toHaveBeenCalledWith(`${SIDECAR}/camera/capture`, { method: 'GET' });
+    expect(fetchFalso).toHaveBeenCalledWith(`${SIDECAR}/camera/capture`, expect.objectContaining({ method: 'GET' }));
   });
 
   it('erro do servico usa o detail', async () => {
@@ -34,5 +34,24 @@ describe('facialService (cpma-facial-service na porta 8001)', () => {
   it('resposta sem imagem e erro', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ success: true }), { status: 200 })));
     await expect(facialService.captureFromLocalSidecar()).rejects.toThrow('Imagem vazia retornada pela câmera.');
+  });
+});
+
+describe('captura que nao responde (B44)', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('termina com erro em ate 15 s, para o totem nao ficar preso na etapa do rosto', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => new Promise((_res, rej) => {
+      init?.signal?.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError')));
+    })));
+    let estado = 'pendente';
+    let mensagem = '';
+    facialService.captureFromLocalSidecar().then(() => (estado = 'ok'), (e) => { estado = 'erro'; mensagem = e.message; });
+    await vi.advanceTimersByTimeAsync(14_000);
+    expect(estado).toBe('pendente');
+    await vi.advanceTimersByTimeAsync(1_500);
+    expect(estado).toBe('erro');
+    expect(mensagem).toMatch(/câmera não respondeu/i);
   });
 });
