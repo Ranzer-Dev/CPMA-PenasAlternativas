@@ -79,7 +79,7 @@ Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/h
 - Qualquer outra excecao: 500 `INTERNAL_SERVER_ERROR` com texto fixo. Nunca devolva `ex.getMessage()`: traz SQL. A causa vai para o arquivo de log, `cpma-backend/logs/cpma-backend.log` (`CPMA_LOG_FILE` muda o lugar).
 - O detalhe do PostgreSQL, que traria o CPF repetido, fica desligado no driver (`logServerErrorDetail`).
 - Filtros (`AdminAuthFilter`, `TotemSecurityFilter`) respondem outro formato: `status`, `error`, `code`, `mensagem`. Os dois fronts leem `message`, `mensagem` e `error`.
-- Codigos dos filtros: `AUTH_REQUIRED`, `INVALID_TOKEN`, `ACCESS_DENIED`, `FORBIDDEN`, `UNAUTHORIZED_NETWORK_IP`, `UNAUTHORIZED_TERMINAL_DEVICE`.
+- Codigos dos filtros: `AUTH_REQUIRED`, `INVALID_TOKEN`, `SESSION_REVOKED` (senha trocada ou administrador removido, 401), `ACCESS_DENIED`, `FORBIDDEN`, `UNAUTHORIZED_NETWORK_IP`, `UNAUTHORIZED_TERMINAL_DEVICE`.
 - Codigos em MAIUSCULAS_COM_SUBLINHADO, misturando portugues e ingles (`USER_NOT_FOUND` no apenado, `USUARIO_NOT_FOUND` na pena): copie o codigo existente, nao padronize. Mensagens dos services vao sem acento.
 
 ## Edicoes: nulo e vazio

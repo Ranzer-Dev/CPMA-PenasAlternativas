@@ -111,6 +111,7 @@ public class AuthService {
                     + " caracteres e diferente da senha padrao do sistema.", HttpStatus.UNPROCESSABLE_ENTITY);
         }
         admin.setSenha(PasswordHasher.hash(nova));
+        admin.encerrarSessoes();
     }
 
     private LoginResponse sessao(Administrador admin) {
@@ -118,7 +119,8 @@ public class AuthService {
                 admin.getIdAdmin(),
                 admin.getCpf(),
                 admin.getNome(),
-                admin.getNivelPermissao() != null ? admin.getNivelPermissao() : 1
+                admin.getNivelPermissao() != null ? admin.getNivelPermissao() : 1,
+                admin.getVersaoSessao()
         );
         return new LoginResponse(admin.getIdAdmin(), admin.getNome(), admin.getCpf(), admin.getNivelPermissao(), token);
     }

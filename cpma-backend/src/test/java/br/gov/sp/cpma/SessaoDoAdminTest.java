@@ -1,0 +1,78 @@
+package br.gov.sp.cpma;
+
+import br.gov.sp.cpma.api.dto.LoginRequest;
+import br.gov.sp.cpma.api.dto.TrocarSenhaRequest;
+import br.gov.sp.cpma.domain.service.AuthService;
+import br.gov.sp.cpma.domain.service.TokenService;
+import br.gov.sp.cpma.domain.util.PasswordHasher;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+
+/** B16: trocar a senha ou remover o administrador encerra as sessoes que ele ja tinha aberto. */
+@SpringBootTest
+@AutoConfigureMockMvc
+@TesteComBanco
+class SessaoDoAdminTest {
+
+    private static final String CPF = "39053344705";
+
+    @Autowired
+    private MockMvc mvc;
+    @Autowired
+    private TokenService tokens;
+    @Autowired
+    private AuthService auth;
+    @Autowired
+    private JdbcTemplate banco;
+
+    private Long admin;
+
+    @BeforeEach
+    void criarAdmin() {
+        banco.update("DELETE FROM administrador WHERE cpf = ?", CPF);
+        admin = banco.queryForObject("INSERT INTO administrador (cpf, criado_em, nivel_permissao, nome, senha, resposta_secreta) "
+                + "VALUES (?, now(), 1, 'Delegado', ?, 'azul') RETURNING id_admin", Long.class, CPF, PasswordHasher.hash("senha-antiga-1"));
+    }
+
+    @AfterEach
+    void apagar() {
+        banco.update("DELETE FROM administrador WHERE cpf = ?", CPF);
+    }
+
+    private int lista(String token) throws Exception {
+        return mvc.perform(get("/usuarios").header("Authorization", "Bearer " + token)).andReturn().getResponse().getStatus();
+    }
+
+    @Test
+    @DisplayName("Depois de trocar a senha, o token antigo e recusado e o do novo login vale")
+    void trocarSenhaEncerraAsSessoes() throws Exception {
+        String antigo = auth.login(new LoginRequest(CPF, "senha-antiga-1")).token();
+        assertEquals(200, lista(antigo));
+
+        auth.trocarSenha(new TrocarSenhaRequest(CPF, "senha-antiga-1", "senha-nova-22", null));
+
+        assertEquals(401, lista(antigo));
+        assertEquals(200, lista(auth.login(new LoginRequest(CPF, "senha-nova-22")).token()));
+    }
+
+    @Test
+    @DisplayName("Administrador removido perde o acesso na hora")
+    void adminRemovidoPerdeOAcesso() throws Exception {
+        String token = auth.login(new LoginRequest(CPF, "senha-antiga-1")).token();
+        assertEquals(200, lista(token));
+
+        banco.update("DELETE FROM administrador WHERE id_admin = ?", admin);
+
+        assertEquals(401, lista(token));
+    }
+}

@@ -38,7 +38,13 @@ public class TokenService {
         this.expirationHours = expirationHours;
     }
 
+    /** Token de versao 0: o de quem nunca trocou a senha depois da V8. */
     public String gerarTokenAdmin(Long adminId, String cpf, String nome, int nivelPermissao) {
+        return gerarTokenAdmin(adminId, cpf, nome, nivelPermissao, 0);
+    }
+
+    /** A versao da sessao vai no token; o AdminAuthFilter a confere com a do banco a cada pedido (B16). */
+    public String gerarTokenAdmin(Long adminId, String cpf, String nome, int nivelPermissao, int versaoSessao) {
         Instant now = Instant.now();
         Instant expiry = now.plus(expirationHours, ChronoUnit.HOURS);
 
@@ -48,6 +54,7 @@ public class TokenService {
                 .claim("cpf", cpf)
                 .claim("nome", nome)
                 .claim("nivelPermissao", nivelPermissao)
+                .claim("versao", versaoSessao)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiry))
                 .signWith(key)

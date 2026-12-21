@@ -61,7 +61,10 @@ class AcessoDoPainelTest {
             mvc.perform(enviar(rota, "{}").with(r -> { r.setRemoteAddr("192.168.0.50"); return r; }))
                     .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PAINEL_FORA_DA_REDE"));
         }
-        String token = "Bearer " + tokens.gerarTokenAdmin(1L, CPF, "a", 1);
+        // o administrador do token precisa existir: removido, o acesso cai (B16)
+        Long admin = banco.queryForObject("INSERT INTO administrador (cpf, criado_em, nivel_permissao, nome, senha) "
+                + "VALUES (?, now(), 1, 'a', 'x') RETURNING id_admin", Long.class, CPF);
+        String token = "Bearer " + tokens.gerarTokenAdmin(admin, CPF, "a", 1);
         mvc.perform(get("/usuarios").header("Authorization", token).header("X-Forwarded-For", "127.0.0.1")
                         .with(r -> { r.setRemoteAddr("192.168.0.50"); return r; }))
                 .andExpect(status().isForbidden()).andExpect(jsonPath("$.code").value("PAINEL_FORA_DA_REDE"));

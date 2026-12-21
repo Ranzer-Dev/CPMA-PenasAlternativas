@@ -9,14 +9,20 @@ import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 import java.io.IOException;
+import java.util.Optional;
+import java.util.function.Function;
 
 public class AdminAuthFilter extends OncePerRequestFilter {
 
     private final TokenService tokenService;
     private final PoliticaAcessoApenado politicaApenado;
     private final IpWhitelist redeDoPainel;
+    /** Versao atual da sessao do administrador; vazio se ele nao existe mais (B16). */
+    private final Function<Long, Optional<Integer>> versaoDaSessao;
 
-    public AdminAuthFilter(TokenService tokenService, PoliticaAcessoApenado politicaApenado, IpWhitelist redeDoPainel) {
+    public AdminAuthFilter(TokenService tokenService, PoliticaAcessoApenado politicaApenado, IpWhitelist redeDoPainel,
+                           Function<Long, Optional<Integer>> versaoDaSessao) {
+        this.versaoDaSessao = versaoDaSessao;
         this.tokenService = tokenService;
         this.politicaApenado = politicaApenado;
         this.redeDoPainel = redeDoPainel;
@@ -52,6 +58,11 @@ public class AdminAuthFilter extends OncePerRequestFilter {
                 PainelNaRedeFilter.recusar(response);
                 return;
             }
+            if (!sessaoDoAdminVale(claims)) {
+                enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, "SESSION_REVOKED",
+                        "Sessão encerrada: a senha mudou ou o administrador foi removido. Faça login novamente.");
+                return;
+            }
             request.setAttribute(AdminAutenticado.ATRIBUTO,
                     new AdminAutenticado(Long.valueOf(claims.getSubject()), claims.get("nome", String.class)));
         }
@@ -64,6 +75,15 @@ public class AdminAuthFilter extends OncePerRequestFilter {
             enviarRespostaErro(response, HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN",
                     "Perfil de acesso não autorizado.");
         }
+    }
+
+    /** Token sem versao e de antes da V8 e vale como 0. */
+    private boolean sessaoDoAdminVale(Claims claims) {
+        Number versao = claims.get("versao", Number.class);
+        int doToken = versao != null ? versao.intValue() : 0;
+        return versaoDaSessao.apply(Long.valueOf(claims.getSubject()))
+                .map(atual -> atual == doToken)
+                .orElse(false);
     }
 
     private boolean apenadoPodeAcessar(HttpServletRequest request, Claims claims) {

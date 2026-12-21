@@ -65,7 +65,7 @@ public class AuthServiceTest {
     @DisplayName("login: CPF com mascara e senha certa devolve o token e os dados do administrador")
     void loginComCpfMascarado() {
         when(adminRepository.findByCpf("52998224725")).thenReturn(Optional.of(admin));
-        when(tokenService.gerarTokenAdmin(1L, "52998224725", "Admin", 2)).thenReturn("jwt");
+        when(tokenService.gerarTokenAdmin(1L, "52998224725", "Admin", 2, 0)).thenReturn("jwt");
 
         LoginResponse res = authService.login(login("529.982.247-25", "senha-boa"));
 
@@ -81,7 +81,7 @@ public class AuthServiceTest {
     void loginTentaCpfComoDigitado() {
         admin.setCpf("529.982.247-25");
         when(adminRepository.findByCpf("529.982.247-25")).thenReturn(Optional.of(admin));
-        when(tokenService.gerarTokenAdmin(anyLong(), anyString(), anyString(), anyInt())).thenReturn("jwt");
+        when(tokenService.gerarTokenAdmin(anyLong(), anyString(), anyString(), anyInt(), anyInt())).thenReturn("jwt");
 
         assertEquals("jwt", authService.login(login("529.982.247-25", "senha-boa")).token());
     }
@@ -91,7 +91,7 @@ public class AuthServiceTest {
     void loginSemNivelUsaUm() {
         admin.setNivelPermissao(null);
         when(adminRepository.findByCpf("52998224725")).thenReturn(Optional.of(admin));
-        when(tokenService.gerarTokenAdmin(1L, "52998224725", "Admin", 1)).thenReturn("jwt");
+        when(tokenService.gerarTokenAdmin(1L, "52998224725", "Admin", 1, 0)).thenReturn("jwt");
 
         LoginResponse res = authService.login(login("52998224725", "senha-boa"));
 
@@ -114,7 +114,7 @@ public class AuthServiceTest {
             assertEquals("CPF ou senha incorretos.", ex.getMessage());
             assertEquals(HttpStatus.UNAUTHORIZED, ex.getStatus());
         }
-        verify(tokenService, never()).gerarTokenAdmin(anyLong(), anyString(), anyString(), anyInt());
+        verify(tokenService, never()).gerarTokenAdmin(anyLong(), anyString(), anyString(), anyInt(), anyInt());
     }
 
     @Test
@@ -152,7 +152,7 @@ public class AuthServiceTest {
     void primeiroAcesso() {
         when(adminRepository.count()).thenReturn(0L);
         when(adminRepository.save(any())).thenAnswer(i -> i.getArgument(0));
-        lenient().when(tokenService.gerarTokenAdmin(any(), anyString(), anyString(), anyInt())).thenReturn("jwt");
+        lenient().when(tokenService.gerarTokenAdmin(any(), anyString(), anyString(), anyInt(), anyInt())).thenReturn("jwt");
 
         LoginResponse res = authService.primeiroAcesso(new PrimeiroAcessoRequest("Delegada", "529.982.247-25", "minha-senha", "rua"));
 
