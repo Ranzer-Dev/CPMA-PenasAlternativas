@@ -6,20 +6,17 @@ import { Usuario } from '../types';
 // - Codigo igual ao termo vale mais: se alguem tem exatamente esse codigo, so eles voltam.
 //   O codigo pode se repetir entre apenados, entao isso ainda pode trazer varios.
 // - Senao, quem tem o termo no nome ou no codigo.
+const minusculo = (texto?: string) => (texto || '').trim().toLowerCase();
+const soDigitos = (texto?: string) => (texto || '').replace(/\D/g, '');
+
 export function buscarApenados(usuarios: Usuario[], termoDigitado: string): Usuario[] {
-  const termo = termoDigitado.trim().toLowerCase();
+  const termo = minusculo(termoDigitado);
   if (!termo) return [];
 
-  const codigoExato = usuarios.filter((u) => (u.codigo || '').trim().toLowerCase() === termo);
+  const codigoExato = usuarios.filter((u) => minusculo(u.codigo) === termo);
   if (codigoExato.length > 0) return codigoExato;
 
-  const pareceCpf = /^[\d.\-\s]+$/.test(termo);
-  const termoNum = termo.replace(/\D/g, '');
-
-  return usuarios.filter((u) => {
-    if (pareceCpf && termoNum && (u.cpf || '').replace(/\D/g, '').includes(termoNum)) return true;
-    if (u.nome && u.nome.toLowerCase().includes(termo)) return true;
-    if (u.codigo && u.codigo.toLowerCase().includes(termo)) return true;
-    return false;
-  });
+  const termoCpf = /^[\d.\-\s]+$/.test(termo) ? soDigitos(termo) : '';
+  const bateCpf = (u: Usuario) => termoCpf !== '' && soDigitos(u.cpf).includes(termoCpf);
+  return usuarios.filter((u) => bateCpf(u) || minusculo(u.nome).includes(termo) || minusculo(u.codigo).includes(termo));
 }

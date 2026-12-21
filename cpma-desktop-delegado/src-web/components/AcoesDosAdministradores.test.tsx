@@ -1,6 +1,6 @@
 import { cleanup, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { AcoesDosAdministradores } from './AcoesDosAdministradores';
+import { AcoesDosAdministradores, LIMITE_EVENTOS } from './AcoesDosAdministradores';
 
 const json = (status: number, corpo: unknown) =>
   new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } });
@@ -24,6 +24,23 @@ describe('acoes dos administradores na auditoria (B19)', () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(500, { message: 'falhou' })));
     render(<AcoesDosAdministradores />);
     expect(await screen.findByText(/falhou|Não foi possível/)).toBeTruthy();
+    expect(screen.queryByText('Nenhuma ação registrada.')).toBeNull();
+  });
+
+  it('lista vazia avisa que nada foi registrado', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (_url: string) => json(200, [])));
+    render(<AcoesDosAdministradores />);
+    expect(await screen.findByText('Nenhuma ação registrada.')).toBeTruthy();
+  });
+
+  it('no limite avisa que so as mais recentes aparecem; acao desconhecida sai com o codigo', async () => {
+    const muitos = Array.from({ length: LIMITE_EVENTOS }, (_, i) => ({
+      idEvento: i + 1, dataHora: '2026-12-20T12:00:00Z', acao: 'ACAO_NOVA', idAdmin: 1, adminNome: 'Ana', detalhes: '',
+    }));
+    vi.stubGlobal('fetch', vi.fn(async (_url: string) => json(200, muitos)));
+    render(<AcoesDosAdministradores />);
+    expect(await screen.findByText(`Mostrando as ${LIMITE_EVENTOS} mais recentes.`)).toBeTruthy();
+    expect(screen.getAllByText('ACAO_NOVA')).toHaveLength(LIMITE_EVENTOS);
     expect(screen.queryByText('Nenhuma ação registrada.')).toBeNull();
   });
 });
