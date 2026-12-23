@@ -79,6 +79,27 @@ describe('useCamera', () => {
     expect(result.current.pronta).toBe(false);
   });
 
+  it('o aviso de camera negada nao passa para a pessoa seguinte (B73)', async () => {
+    getUserMedia.mockRejectedValue(new Error('NotAllowedError'));
+    const { result, rerender } = renderHook(({ ativa }) => useCamera(ativa), { initialProps: { ativa: true } });
+    await waitFor(() => expect(result.current.erro).toBe(MSG_SEM_CAMERA));
+
+    rerender({ ativa: false });
+
+    expect(result.current.erro).toBeNull();
+  });
+
+  it('falha so ao listar as cameras nao vira aviso de camera inacessivel (B73)', async () => {
+    enumerateDevices.mockRejectedValue(new Error('falhou'));
+    const { result } = renderHook(() => useCamera(true));
+
+    await waitFor(() => expect(result.current.pronta).toBe(true));
+    await act(async () => {});
+
+    expect(result.current.erro).toBeNull();
+    expect(result.current.cameras).toEqual([]);
+  });
+
   it('desativar ou desmontar desliga a webcam', async () => {
     const { result, rerender, unmount } = renderHook(({ ativa }) => useCamera(ativa), { initialProps: { ativa: true } });
     await waitFor(() => expect(result.current.pronta).toBe(true));

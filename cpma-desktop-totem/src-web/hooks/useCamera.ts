@@ -25,7 +25,9 @@ export function useCamera(ativa: boolean) {
 
   useEffect(() => {
     if (!ativa) {
+      // O aviso era da pessoa que estava na camera: nao fica para a seguinte (B73).
       parar();
+      setErro(null);
       return;
     }
     let cancelado = false;
@@ -53,11 +55,13 @@ export function useCamera(ativa: boolean) {
           await videoRef.current.play().catch(() => {});
         }
         setPronta(true);
-        const dispositivos = await navigator.mediaDevices.enumerateDevices();
-        setCameras(dispositivos.filter((d) => d.kind === 'videoinput'));
       } catch {
         setErro(MSG_SEM_CAMERA);
+        return;
       }
+      // A camera ja abriu: sem a lista, so nao da para trocar de camera (B73).
+      const dispositivos = await navigator.mediaDevices.enumerateDevices().catch(() => []);
+      if (!cancelado) setCameras(dispositivos.filter((d) => d.kind === 'videoinput'));
     };
 
     iniciar();
