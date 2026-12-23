@@ -201,6 +201,27 @@ describe('gerar outro PIN do totem cancela o anterior (B90)', () => {
   });
 });
 
+describe('dado que ninguem informou (B87)', () => {
+  it('sem cidade, UF e nacionalidade a ficha diz "Não informado", e nao Votorantim - SP / Brasileira', async () => {
+    abrir();
+    await screen.findByText('obs completa');
+    expect(screen.queryByText(/Votorantim/)).toBeNull();
+    expect(screen.queryByText('Brasileira')).toBeNull();
+    expect(screen.getByText('Município não informado')).toBeTruthy();
+    expect(screen.getByText('Não informada')).toBeTruthy();
+  });
+
+  it('com bairro, cidade e UF mostra os tres', async () => {
+    const original = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => String(url).endsWith('/usuarios/10')
+      ? json(200, { ...APENADO, bairro: 'Centro', cidade: 'Sorocaba', uf: 'SP', nacionalidade: 'Boliviana' })
+      : original(url, init));
+    abrir();
+    expect(await screen.findByText('Centro, Sorocaba - SP')).toBeTruthy();
+    expect(screen.getByText('Boliviana')).toBeTruthy();
+  });
+});
+
 describe('percentual da pena (B56)', () => {
   it('faltando 1 minuto mostra 99.9%, nao 100.0%', async () => {
     penas = [pena(7, '2026-01-10', 400)];

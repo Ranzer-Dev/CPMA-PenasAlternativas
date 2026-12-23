@@ -48,3 +48,16 @@ describe('mensagens depois de salvar ou excluir (B83)', () => {
     expect(screen.getByText('Instituição excluída com sucesso.')).toBeTruthy();
   });
 });
+
+describe('cidade e UF que ninguem informou (B87)', () => {
+  it('cadastro novo sugere Votorantim - SP; editar uma instituicao sem cidade mostra vazio', async () => {
+    const { container } = render(<CadastroInstituicaoView onVoltar={() => {}} />);
+    await screen.findByText('Creche Sol');
+    const cidade = () => container.querySelector<HTMLInputElement>('input[placeholder="Votorantim"]')!.value;
+    const uf = () => container.querySelector<HTMLInputElement>('input[placeholder="SP"]')!.value;
+    expect([cidade(), uf()]).toEqual(['Votorantim', 'SP']);
+    fireEvent.click(screen.getByTitle('Editar'));
+    await waitFor(() => expect(container.querySelector<HTMLInputElement>('input[placeholder^="Ex: E.M."]')!.value).toBe('Creche Sol'));
+    expect([cidade(), uf()]).toEqual(['', '']);
+  });
+});

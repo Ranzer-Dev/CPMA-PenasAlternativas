@@ -42,6 +42,12 @@ interface DetalheApenadoViewProps {
   onNovaPena: (idUsuario: number) => void;
 }
 
+/** "Bairro, Cidade - UF" com o que houver; nada informado nao vira Votorantim - SP (B87). */
+function municipioDoApenado(u: Pick<Usuario, 'bairro' | 'cidade' | 'uf'>): string {
+  const cidadeUf = [u.cidade, u.uf].filter(Boolean).join(' - ');
+  return [u.bairro, cidadeUf].filter(Boolean).join(', ') || 'Município não informado';
+}
+
 export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
   usuario: usuarioDaLista,
   adminId,
@@ -305,8 +311,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           <div>
             <label className="text-xs font-bold text-slate-400 uppercase">Bairro / Município</label>
             <p className="text-slate-800 font-medium">
-              {usuario.bairro ? `${usuario.bairro}, ` : ''}
-              {usuario.cidade || 'Votorantim'} - {usuario.uf || 'SP'}
+              {municipioDoApenado(usuario)}
             </p>
           </div>
           <div>
@@ -315,7 +320,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           </div>
           <div>
             <label className="text-xs font-bold text-slate-400 uppercase">Nacionalidade</label>
-            <p className="text-slate-800 font-medium">{usuario.nacionalidade || 'Brasileira'}</p>
+            <p className="text-slate-800 font-medium">{usuario.nacionalidade || 'Não informada'}</p>
           </div>
           <div>
             <label className="text-xs font-bold text-slate-400 uppercase">Data de Cadastro</label>

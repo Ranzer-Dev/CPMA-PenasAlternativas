@@ -16,14 +16,14 @@ export interface Recusa {
   campos: Record<string, string>;
 }
 
+/** So sugestoes de um cadastro novo. Campo vazio vai vazio: o pedido nao inventa cidade nem nacionalidade (B87). */
 export const CIDADE_PADRAO = 'Votorantim';
 export const UF_PADRAO = 'SP';
 export const NACIONALIDADE_PADRAO = 'Brasileira';
 
 export const textoOuNada = (s: string): string | undefined => s.trim() || undefined;
 export const digitosOuNada = (s: string): string | undefined => s.replace(/\D/g, '') || undefined;
-const uf = (s: string): string => (s.trim() || UF_PADRAO).toUpperCase();
-const cidade = (s: string): string => s.trim() || CIDADE_PADRAO;
+const uf = (s: string): string | undefined => textoOuNada(s)?.toUpperCase();
 
 /** Codigo sugerido para o proximo apenado: PENA-001, PENA-002... */
 export function proximoCodigoApenado(quantidadeCadastrada: number): string {
@@ -75,10 +75,10 @@ export function payloadDoUsuario(f: FormUsuario, quantidadeCadastrada: number, a
     telefone: digitosOuNada(f.telefone),
     endereco: textoOuNada(f.endereco),
     bairro: textoOuNada(f.bairro),
-    cidade: cidade(f.cidade),
+    cidade: textoOuNada(f.cidade),
     uf: uf(f.uf),
     cep: digitosOuNada(f.cep),
-    nacionalidade: f.nacionalidade.trim() || NACIONALIDADE_PADRAO,
+    nacionalidade: textoOuNada(f.nacionalidade),
     observacao: textoOuNada(f.observacao),
     foto: f.foto || (f.fotoRemovida ? '' : undefined),
     adminId: adminId || 1,
@@ -115,7 +115,7 @@ export function payloadDaInstituicao(f: FormInstituicao, disponibilidades: Dispo
     nome: f.nome.trim(),
     endereco: textoOuNada(f.endereco),
     bairro: textoOuNada(f.bairro),
-    cidade: cidade(f.cidade),
+    cidade: textoOuNada(f.cidade),
     uf: uf(f.uf),
     cep: digitosOuNada(f.cep),
     responsavel: textoOuNada(f.responsavel),

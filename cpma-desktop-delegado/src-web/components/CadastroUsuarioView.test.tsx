@@ -10,12 +10,14 @@ let servidor: any[];
 let posts: any[];
 let avisoFoto: string | undefined;
 let listaFalha: boolean;
+let puts: any[];
 
 beforeEach(() => {
   servidor = [apenado(1, 'Jose', '52998224725'), apenado(2, 'Maria', '11144477735'), apenado(3, 'Ana', '39053344705')];
   posts = [];
   avisoFoto = undefined;
   listaFalha = false;
+  puts = [];
   vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
     if (init?.method === 'POST') {
       const corpo = JSON.parse(init.body as string);
@@ -23,6 +25,11 @@ beforeEach(() => {
       const salvo = { ...corpo, idUsuario: servidor.length + 1, versao: 0 };
       servidor.push(salvo);
       return json(201, { ...salvo, avisoFoto });
+    }
+    if (init?.method === 'PUT') {
+      const corpo = JSON.parse(init.body as string);
+      puts.push(corpo);
+      return json(200, { ...corpo, idUsuario: Number(url.match(/(\d+)$/)?.[1]), versao: 1 });
     }
     if (init?.method === 'DELETE') {
       servidor = servidor.filter((u) => !url.endsWith(`/usuarios/${u.idUsuario}`));
@@ -159,5 +166,36 @@ describe('filtro da lista (B82)', () => {
     filtrar(t, '');
     expect(screen.getByText('Jose')).toBeTruthy();
     expect(screen.getByText('Maria')).toBeTruthy();
+  });
+});
+
+describe('cidade, UF e nacionalidade que ninguem informou (B87)', () => {
+  const campo = (t: HTMLElement, ph: string) => t.querySelector<HTMLInputElement>(`input[placeholder="${ph}"]`)!;
+
+  it('cadastro novo sugere Votorantim - SP', async () => {
+    const t = await abrir();
+    expect(campo(t, 'Votorantim').value).toBe('Votorantim');
+    expect(campo(t, 'SP').value).toBe('SP');
+  });
+
+  it('editar quem nao tem cidade, UF nem nacionalidade mostra vazio e salva sem inventar', async () => {
+    const t = await abrir();
+    fireEvent.click(screen.getAllByTitle('Editar')[1]);
+    await waitFor(() => expect(nomeNoFormulario(t)).toBe('Maria'));
+    expect(campo(t, 'Votorantim').value).toBe('');
+    expect(campo(t, 'SP').value).toBe('');
+    fireEvent.click(screen.getByText('Salvar Alterações'));
+    await screen.findByText('Apenado atualizado com sucesso!');
+    expect([puts[0].cidade, puts[0].uf, puts[0].nacionalidade]).toEqual([undefined, undefined, undefined]);
+  });
+
+  it('editar quem tem cidade e nacionalidade manda as mesmas', async () => {
+    servidor[1] = { ...servidor[1], cidade: 'Sorocaba', uf: 'SP', nacionalidade: 'Boliviana' };
+    const t = await abrir();
+    fireEvent.click(screen.getAllByTitle('Editar')[1]);
+    await waitFor(() => expect(campo(t, 'Votorantim').value).toBe('Sorocaba'));
+    fireEvent.click(screen.getByText('Salvar Alterações'));
+    await screen.findByText('Apenado atualizado com sucesso!');
+    expect([puts[0].cidade, puts[0].uf, puts[0].nacionalidade]).toEqual(['Sorocaba', 'SP', 'Boliviana']);
   });
 });

@@ -14,7 +14,9 @@ import {
   AlertCircle,
   Search,
 } from 'lucide-react';
-import { payloadDoUsuario, proximoCodigoApenado, recusaDoUsuario } from '../cadastros/formularios';
+import {
+  CIDADE_PADRAO, NACIONALIDADE_PADRAO, UF_PADRAO, payloadDoUsuario, proximoCodigoApenado, recusaDoUsuario,
+} from '../cadastros/formularios';
 import { buscarApenados } from '../utils/busca';
 
 interface CadastroUsuarioViewProps {
@@ -44,11 +46,12 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   );
   const [endereco, setEndereco] = useState(usuarioParaEditar?.endereco || '');
   const [bairro, setBairro] = useState(usuarioParaEditar?.bairro || '');
-  const [cidade, setCidade] = useState(usuarioParaEditar?.cidade || 'Votorantim');
-  const [uf, setUf] = useState(usuarioParaEditar?.uf || 'SP');
+  // O padrao so vale para cadastro novo; na edicao, vazio continua vazio (B87).
+  const [cidade, setCidade] = useState(usuarioParaEditar ? usuarioParaEditar.cidade || '' : CIDADE_PADRAO);
+  const [uf, setUf] = useState(usuarioParaEditar ? usuarioParaEditar.uf || '' : UF_PADRAO);
   const [cep, setCep] = useState(usuarioParaEditar?.cep ? formatarCEP(usuarioParaEditar.cep) : '');
   const [nacionalidade, setNacionalidade] = useState(
-    usuarioParaEditar?.nacionalidade || 'Brasileira'
+    usuarioParaEditar ? usuarioParaEditar.nacionalidade || '' : NACIONALIDADE_PADRAO
   );
   const [observacao, setObservacao] = useState(usuarioParaEditar?.observacao || '');
   const [foto, setFoto] = useState(usuarioParaEditar?.foto || '');
@@ -110,10 +113,10 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     setTelefone(formatarTelefone(u.telefone || ''));
     setEndereco(u.endereco || '');
     setBairro(u.bairro || '');
-    setCidade(u.cidade || 'Votorantim');
-    setUf(u.uf || 'SP');
+    setCidade(u.cidade || '');
+    setUf(u.uf || '');
     setCep(formatarCEP(u.cep || ''));
-    setNacionalidade(u.nacionalidade || 'Brasileira');
+    setNacionalidade(u.nacionalidade || '');
     setObservacao(u.observacao || '');
     setFoto(u.foto || '');
     setFotoRemovida(false);
@@ -148,10 +151,10 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     setTelefone('');
     setEndereco('');
     setBairro('');
-    setCidade('Votorantim');
-    setUf('SP');
+    setCidade(CIDADE_PADRAO);
+    setUf(UF_PADRAO);
     setCep('');
-    setNacionalidade('Brasileira');
+    setNacionalidade(NACIONALIDADE_PADRAO);
     setObservacao('');
     setFoto('');
     setFotoRemovida(false);

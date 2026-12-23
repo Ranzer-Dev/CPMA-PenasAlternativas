@@ -34,11 +34,11 @@ describe('apenado', () => {
     expect(recusaDoUsuario(USUARIO)).toBeNull();
   });
 
-  it('monta o pedido com padroes, so digitos e campos vazios omitidos', () => {
+  it('monta o pedido com so digitos e campos vazios omitidos, sem inventar cidade nem nacionalidade (B87)', () => {
     expect(payloadDoUsuario(USUARIO, 9, 7)).toEqual({
       codigo: 'PENA-010', nome: 'Jose Pereira', cpf: '52998224725', dataNascimento: undefined,
-      telefone: '15991234567', endereco: undefined, bairro: 'Centro', cidade: 'Votorantim', uf: 'SP',
-      cep: '18110000', nacionalidade: 'Brasileira', observacao: undefined, foto: undefined, adminId: 7,
+      telefone: '15991234567', endereco: undefined, bairro: 'Centro', cidade: undefined, uf: 'SP',
+      cep: '18110000', nacionalidade: undefined, observacao: undefined, foto: undefined, adminId: 7,
     });
   });
 
@@ -78,10 +78,10 @@ describe('instituicao', () => {
     expect(recusaDaInstituicao(INSTITUICAO)).toBeNull();
   });
 
-  it('monta o pedido', () => {
+  it('monta o pedido; cidade e UF vazias nao viram Votorantim - SP (B87)', () => {
     const disp = [{ diaSemana: 'Segunda', horaInicio1: '08:00' }];
     expect(payloadDaInstituicao(INSTITUICAO, disp)).toEqual({
-      nome: 'Escola', endereco: undefined, bairro: undefined, cidade: 'Votorantim', uf: 'SP', cep: '18110000',
+      nome: 'Escola', endereco: undefined, bairro: undefined, cidade: undefined, uf: undefined, cep: '18110000',
       responsavel: 'Ana', telefone: undefined, tipoId: 2, disponibilidades: disp,
     });
   });

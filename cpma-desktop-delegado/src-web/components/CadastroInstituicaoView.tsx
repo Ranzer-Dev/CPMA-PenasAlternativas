@@ -15,7 +15,9 @@ import {
   AlertCircle,
   Search,
 } from 'lucide-react';
-import { comDisponibilidade, payloadDaInstituicao, recusaDaInstituicao, semDisponibilidade } from '../cadastros/formularios';
+import {
+  CIDADE_PADRAO, UF_PADRAO, comDisponibilidade, payloadDaInstituicao, recusaDaInstituicao, semDisponibilidade,
+} from '../cadastros/formularios';
 
 interface CadastroInstituicaoViewProps {
   onVoltar: () => void;
@@ -33,8 +35,8 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
   const [nome, setNome] = useState('');
   const [endereco, setEndereco] = useState('');
   const [bairro, setBairro] = useState('');
-  const [cidade, setCidade] = useState('Votorantim');
-  const [uf, setUf] = useState('SP');
+  const [cidade, setCidade] = useState(CIDADE_PADRAO);
+  const [uf, setUf] = useState(UF_PADRAO);
   const [cep, setCep] = useState('');
   const [responsavel, setResponsavel] = useState('');
   const [telefone, setTelefone] = useState('');
@@ -82,8 +84,8 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
     setNome('');
     setEndereco('');
     setBairro('');
-    setCidade('Votorantim');
-    setUf('SP');
+    setCidade(CIDADE_PADRAO);
+    setUf(UF_PADRAO);
     setCep('');
     setResponsavel('');
     setTelefone('');
@@ -171,8 +173,9 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
     setNome(inst.nome);
     setEndereco(inst.endereco || '');
     setBairro(inst.bairro || '');
-    setCidade(inst.cidade || 'Votorantim');
-    setUf(inst.uf || 'SP');
+    // Na edicao, vazio continua vazio (B87).
+    setCidade(inst.cidade || '');
+    setUf(inst.uf || '');
     setCep(formatarCEP(inst.cep || ''));
     setResponsavel(inst.responsavel || '');
     setTelefone(formatarTelefone(inst.telefone || ''));
