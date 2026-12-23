@@ -59,9 +59,9 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | GET `/registros-trabalho/pena/{penaId}` | ADMIN; APENADO se for dono | lista por data decrescente |
 | GET `/registros-trabalho/pena/{penaId}/resumo` | ADMIN; APENADO se for dono | mesmo resumo de `/penas/{id}/resumo` |
 | GET `/registros-trabalho/pena/{penaId}/mes/{ano}/{mes}` | ADMIN; APENADO se for dono | lista do mes |
-| GET `/auditoria/logs` | ADMIN | query opcional `limite`, `termo`, `apenasFalhas` -> `LogAuditoriaDTO` |
+| GET `/auditoria/logs` | ADMIN | query opcional `limite` (padrao 150), `termo`, `apenasFalhas` -> `LogAuditoriaDTO`, mais novos primeiro. Filtro e limite rodam no banco (`LogAcessoApenadoRepository.buscar`, B68): o termo e texto literal (`%` e `_` nao sao curinga) e procura em nome e CPF do apenado, codigo tentado, mensagem e codigo do metodo |
 | GET `/auditoria/eventos` | ADMIN | query opcional `limite` (padrao 150, maximo 500) -> `EventoAdministrativoDTO`, mais recente primeiro (B19) |
-| GET `/auditoria/estatisticas` | ADMIN | `EstatisticasAuditoriaDTO` |
+| GET `/auditoria/estatisticas` | ADMIN | `EstatisticasAuditoriaDTO`, contado no banco (B68). Falha biometrica: metodo biometrico ou mensagem com "biometric" ou "rosto", a mesma regra do risco CRITICO |
 | GET `/totem/status` | ANON, sem filtro de IP | `status`, `service`, `database` |
 | POST `/totem/codigo-temporario` | ADMIN | `GerarCodigoAcessoRequest` (`minutosValidade` ausente ou <=0 vale 60) -> 201 `CodigoAcessoResponse`. O administrador do codigo e o do token; o `adminId` do corpo e ignorado (B19) |
 | POST `/totem/etapa1/validar-codigo` | TOTEM | `ValidarCodigoEtapa1Request`; 400 `INVALID_OR_EXPIRED_CODE`, `USER_PHOTO_NOT_REGISTERED`; 429 `TOO_MANY_ATTEMPTS` (tambem na etapa 2) |

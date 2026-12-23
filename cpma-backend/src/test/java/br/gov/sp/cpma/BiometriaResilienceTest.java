@@ -7,6 +7,9 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.http.HttpStatus;
 
+import com.sun.net.httpserver.HttpServer;
+import java.net.InetSocketAddress;
+
 import static org.junit.jupiter.api.Assertions.*;
 
 public class BiometriaResilienceTest {
@@ -28,6 +31,30 @@ public class BiometriaResilienceTest {
         assertEquals("BIOMETRIC_SERVICE_UNAVAILABLE", ex.getCode());
         assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatus());
         assertEquals("O servico local de biometria facial nao esta disponivel ou nao respondeu.", ex.getMessage());
+    }
+
+    @Test
+    @DisplayName("B68: interrompida no meio da comparacao, responde 503 e devolve o aviso de interrupcao a thread")
+    void interrupcaoNaoEEngolida() throws Exception {
+        HttpServer lento = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        lento.createContext("/compare", troca -> {
+            try { Thread.sleep(3000); } catch (InterruptedException ignorada) { Thread.currentThread().interrupt(); }
+            troca.sendResponseHeaders(200, -1);
+            troca.close();
+        });
+        lento.start();
+        try {
+            BiometriaClientService service = new BiometriaClientService("http://127.0.0.1:" + lento.getAddress().getPort(), objectMapper);
+            Thread.currentThread().interrupt();
+
+            DomainException ex = assertThrows(DomainException.class, () -> service.compararFaces("a", "b", 0.7));
+
+            assertEquals("BIOMETRIC_SERVICE_UNAVAILABLE", ex.getCode());
+            assertTrue(Thread.interrupted(), "a thread perdeu o aviso de interrupcao");
+        } finally {
+            Thread.interrupted();
+            lento.stop(0);
+        }
     }
 
     @Test

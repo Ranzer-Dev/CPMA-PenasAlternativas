@@ -88,6 +88,9 @@ public class BiometriaClientService {
         } catch (DomainException e) {
             throw e;
         } catch (Exception e) {
+            if (e instanceof InterruptedException) {
+                Thread.currentThread().interrupt(); // quem chamou ainda precisa saber que foi interrompido (B68)
+            }
             log.warn("Servico facial nao respondeu em {}", facialServiceUrl, e);
             throw new DomainException(
                     "BIOMETRIC_SERVICE_UNAVAILABLE",
