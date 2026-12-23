@@ -145,6 +145,35 @@ describe('erros', () => {
     expect(carregarSessaoAdmin()).toBeNull();
   });
 
+  it('401 atrasado de um pedido feito com o token anterior nao derruba a sessao nova (B93)', async () => {
+    salvarSessaoAdmin(ADMIN);
+    const aviso = vi.fn();
+    setOnUnauthorizedHandler(aviso);
+    let responder!: () => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((ok) => { responder = () => ok(resposta(401, { message: 'expirado' })); })));
+    const pendente = api.get('/usuarios').catch((e) => e);
+    // o delegado sai e entra de novo enquanto o pedido antigo ainda esta no ar
+    salvarSessaoAdmin({ ...ADMIN, token: 'jwt-novo' });
+    responder();
+    expect(await pendente).toMatchObject({ status: 401 });
+    expect(obterTokenJwt()).toBe('jwt-novo');
+    expect(carregarSessaoAdmin()).not.toBeNull();
+    expect(aviso).not.toHaveBeenCalled();
+  });
+
+  it('401 de um pedido sem token, quando alguem entrou no meio, tambem nao derruba quem entrou (B93)', async () => {
+    const aviso = vi.fn();
+    setOnUnauthorizedHandler(aviso);
+    let responder!: () => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((ok) => { responder = () => ok(resposta(401, {})); })));
+    const pendente = api.get('/usuarios').catch((e) => e);
+    salvarSessaoAdmin(ADMIN);
+    responder();
+    await pendente;
+    expect(obterTokenJwt()).toBe('jwt-admin');
+    expect(aviso).not.toHaveBeenCalled();
+  });
+
   it('401 sem aviso registrado ainda limpa a sessao', async () => {
     salvarSessaoAdmin(ADMIN);
     fetchRespondendo(() => resposta(401, {}));

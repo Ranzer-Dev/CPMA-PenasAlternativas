@@ -135,6 +135,8 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs || 15000);
+  // A sessao com que o pedido saiu: um 401 que chega depois de outro login nao derruba o novo (B93).
+  const tokenDoPedido = obterTokenJwt();
   try {
     const response = await fetch(`${getApiBaseUrlSync()}${cleanPath}`, {
       ...options,
@@ -147,7 +149,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     }
     const data = await lerCorpo(response);
     if (!response.ok) {
-      throw erroDaResposta(response.status, data, cleanPath, options);
+      throw erroDaResposta(response.status, data, cleanPath, options, tokenDoPedido);
     }
     return data as T;
   } catch (err: any) {
@@ -191,9 +193,11 @@ async function lerCorpo(response: Response): Promise<any> {
   }
 }
 
-/** Erro no formato StandardApiError do backend. 401 fora de /auth/ encerra a sessao. */
-function erroDaResposta(status: number, data: any, cleanPath: string, options: RequestOptions): ApiError {
-  if (status === 401 && !options.skipAuthRedirect && !cleanPath.startsWith('/auth/')) {
+/** Erro no formato StandardApiError do backend. 401 fora de /auth/ encerra a sessao, se ainda for a do pedido. */
+function erroDaResposta(
+  status: number, data: any, cleanPath: string, options: RequestOptions, tokenDoPedido: string | null,
+): ApiError {
+  if (status === 401 && !options.skipAuthRedirect && !cleanPath.startsWith('/auth/') && obterTokenJwt() === tokenDoPedido) {
     encerrarSessao();
   }
   const corpo = data || {};
