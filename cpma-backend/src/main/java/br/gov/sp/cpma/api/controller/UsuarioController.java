@@ -1,5 +1,8 @@
 package br.gov.sp.cpma.api.controller;
 
+import br.gov.sp.cpma.api.dto.validation.Edicao;
+import jakarta.validation.groups.Default;
+import org.springframework.validation.annotation.Validated;
 import br.gov.sp.cpma.api.dto.CadastroUsuarioRequest;
 import br.gov.sp.cpma.api.dto.UsuarioDoTotemResponse;
 import br.gov.sp.cpma.api.dto.UsuarioListaResponse;
@@ -60,7 +63,7 @@ public class UsuarioController {
     @PutMapping("/{id}")
     public ResponseEntity<UsuarioResponse> atualizar(
             @PathVariable Long id,
-            @Valid @RequestBody CadastroUsuarioRequest request) {
+            @Validated({Default.class, Edicao.class}) @RequestBody CadastroUsuarioRequest request) {
         String aviso = conferirFotoNova(request);
         UsuarioResponse response = usuarioService.atualizar(id, request);
         response.setAvisoFoto(aviso);

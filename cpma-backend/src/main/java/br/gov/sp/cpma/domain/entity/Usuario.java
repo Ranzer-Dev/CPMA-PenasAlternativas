@@ -52,6 +52,11 @@ public class Usuario {
     @Column(name = "telefone")
     private String telefone;
 
+    /** Soma 1 a cada gravacao; a edicao com versao antiga e recusada (B59). */
+    @Version
+    @Column(name = "versao", nullable = false)
+    private Integer versao;
+
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "fk_administrador_id_admin", nullable = false)
     private Administrador administrador;
@@ -192,5 +197,9 @@ public class Usuario {
 
     public void setCriadoEm(Instant criadoEm) {
         this.criadoEm = criadoEm;
+    }
+
+    public Integer getVersao() {
+        return versao;
     }
 }

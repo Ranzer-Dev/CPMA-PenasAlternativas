@@ -40,6 +40,8 @@ export interface Usuario {
   observacao?: string;
   telefone?: string;
   criadoEm?: string;
+  /** Sobe a cada gravacao; a edicao manda a que abriu (B59). */
+  versao?: number;
 }
 
 export interface CadastroUsuarioPayload {
@@ -57,6 +59,8 @@ export interface CadastroUsuarioPayload {
   observacao?: string;
   telefone?: string;
   adminId: number;
+  /** So na edicao: sem ela o servidor recusa, e com uma antiga responde 409 EDICAO_DESATUALIZADA (B59). */
+  versao?: number;
 }
 
 export interface TipoInstituicao {

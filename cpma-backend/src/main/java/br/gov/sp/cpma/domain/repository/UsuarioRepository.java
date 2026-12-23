@@ -28,7 +28,7 @@ public interface UsuarioRepository extends JpaRepository<Usuario, Long> {
     /** A lista do painel, sem ler a foto do banco (B45). */
     @Query("SELECT new br.gov.sp.cpma.api.dto.UsuarioListaResponse(u.idUsuario, u.codigo, u.nome, u.cpf, u.dataNascimento, "
             + "u.endereco, u.bairro, u.cidade, u.cep, u.uf, u.nacionalidade, u.observacao, u.telefone, u.criadoEm, "
-            + "CASE WHEN u.foto IS NOT NULL AND u.foto <> '' THEN true ELSE false END) FROM Usuario u ORDER BY u.idUsuario")
+            + "CASE WHEN u.foto IS NOT NULL AND u.foto <> '' THEN true ELSE false END, u.versao) FROM Usuario u ORDER BY u.idUsuario")
     List<UsuarioListaResponse> listarSemFoto();
 
     /** Compare so com numeros (Cpf.soDigitos), como o CPF e gravado. O codigo nao identifica ninguem: pode se repetir. */

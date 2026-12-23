@@ -22,6 +22,7 @@ public record UsuarioListaResponse(
         String observacao,
         String telefone,
         Instant criadoEm,
-        boolean temFoto
+        boolean temFoto,
+        Integer versao
 ) {
 }

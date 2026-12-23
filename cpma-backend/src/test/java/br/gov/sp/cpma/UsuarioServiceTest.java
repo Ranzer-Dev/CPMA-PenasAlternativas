@@ -161,7 +161,7 @@ public class UsuarioServiceTest {
     @DisplayName("atualizar: CPF igual ao atual nao consulta duplicidade")
     void atualizarSemTrocarCpf() {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
-        when(usuarioRepository.save(usuario)).thenReturn(usuario);
+        when(usuarioRepository.saveAndFlush(usuario)).thenReturn(usuario);
         CadastroUsuarioRequest req = pedido();
         req.setCpf("52998224725");
 
@@ -174,7 +174,7 @@ public class UsuarioServiceTest {
     @DisplayName("atualizar: sobrescreve os campos (ate com nulo), mas mantem nacionalidade nula, foto nula e administrador")
     void atualizarSobrescreveCampos() {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
-        when(usuarioRepository.save(usuario)).thenReturn(usuario);
+        when(usuarioRepository.saveAndFlush(usuario)).thenReturn(usuario);
         CadastroUsuarioRequest req = pedido();
         req.setNacionalidade(null);
         req.setFoto(null);
@@ -194,7 +194,7 @@ public class UsuarioServiceTest {
     @DisplayName("atualizar: nacionalidade e foto informadas sao trocadas")
     void atualizarTrocaNacionalidadeEFoto() {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
-        when(usuarioRepository.save(usuario)).thenReturn(usuario);
+        when(usuarioRepository.saveAndFlush(usuario)).thenReturn(usuario);
 
         usuarioService.atualizar(7L, pedido());
 
@@ -206,7 +206,7 @@ public class UsuarioServiceTest {
     @DisplayName("B20: foto vazia remove a foto do apenado")
     void atualizarFotoVaziaRemove() {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
-        when(usuarioRepository.save(usuario)).thenReturn(usuario);
+        when(usuarioRepository.saveAndFlush(usuario)).thenReturn(usuario);
         CadastroUsuarioRequest req = pedido();
         req.setFoto(" ");
 
@@ -322,7 +322,7 @@ public class UsuarioServiceTest {
 
     private String detalhesDaEdicao(CadastroUsuarioRequest req) {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
-        when(usuarioRepository.save(usuario)).thenReturn(usuario);
+        when(usuarioRepository.saveAndFlush(usuario)).thenReturn(usuario);
         usuarioService.atualizar(7L, req);
         org.mockito.ArgumentCaptor<String> detalhes = org.mockito.ArgumentCaptor.forClass(String.class);
         verify(eventos).registrar(org.mockito.ArgumentMatchers.eq(AcaoAdministrativa.APENADO_EDITADO),
@@ -343,7 +343,7 @@ public class UsuarioServiceTest {
     @DisplayName("evento: salvar sem mudar nada nao grava edicao")
     void eventoSemMudanca() {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
-        when(usuarioRepository.save(usuario)).thenReturn(usuario);
+        when(usuarioRepository.saveAndFlush(usuario)).thenReturn(usuario);
 
         usuarioService.atualizar(7L, pedidoIgualAoGravado());
 

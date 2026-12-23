@@ -72,7 +72,7 @@ class AcoesDoAdministradorTest {
         long idUsuario = apenado.get("idUsuario").asLong();
         assertEquals(logado, banco.queryForObject("SELECT fk_administrador_id_admin FROM usuario WHERE id_usuario = ?", Long.class, idUsuario));
 
-        enviar(put("/usuarios/" + idUsuario), Map.of("nome", "Jose Pereira", "cpf", "52998224725", "codigo", "1a", "adminId", outro));
+        enviar(put("/usuarios/" + idUsuario), Map.of("nome", "Jose Pereira", "cpf", "52998224725", "codigo", "1a", "adminId", outro, "versao", 0));
 
         JsonNode pena = enviar(post("/penas"), Map.of("usuarioId", idUsuario, "instituicaoId", instituicao, "tipoPena", "PSC",
                 "dataInicio", "2026-01-10", "horasSemanais", 8, "horasTotais", 100));

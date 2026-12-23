@@ -1,5 +1,7 @@
 package br.gov.sp.cpma.api.exception;
 
+import br.gov.sp.cpma.domain.service.UsuarioService;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import com.fasterxml.jackson.core.exc.StreamConstraintsException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.slf4j.Logger;
@@ -73,6 +75,12 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MethodArgumentTypeMismatchException.class)
     public ResponseEntity<StandardApiError> handleParametroInvalido(MethodArgumentTypeMismatchException ex) {
         return responder(HttpStatus.BAD_REQUEST, "INVALID_PARAMETER", "Valor invalido para '" + ex.getName() + "'.");
+    }
+
+    /** Duas gravacoes do mesmo apenado ao mesmo tempo: a segunda perde, como o formulario desatualizado (B59). */
+    @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
+    public ResponseEntity<StandardApiError> handleGravacaoConcorrente(ObjectOptimisticLockingFailureException ex) {
+        return responder(HttpStatus.CONFLICT, "EDICAO_DESATUALIZADA", UsuarioService.EDICAO_DESATUALIZADA);
     }
 
     /** O banco recusou o dado. O motivo tecnico vai para o log; a resposta nunca mostra SQL. */

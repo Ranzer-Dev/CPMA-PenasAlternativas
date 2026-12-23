@@ -57,7 +57,7 @@ class CadastroDoApenadoTest {
         assertCpfRepetido(() -> usuarios.cadastrar(pedido(CPF_COM_PONTOS, "1b")));
 
         UsuarioResponse outro = usuarios.cadastrar(pedido(OUTRO_CPF, "1a"));
-        assertCpfRepetido(() -> usuarios.atualizar(outro.getIdUsuario(), pedido(CPF_COM_PONTOS, "1a")));
+        assertCpfRepetido(() -> usuarios.atualizar(outro.getIdUsuario(), naVersao(pedido(CPF_COM_PONTOS, "1a"), outro.getIdUsuario())));
     }
 
     @Test
@@ -65,7 +65,7 @@ class CadastroDoApenadoTest {
     void editarComOProprioCpfPontuado() {
         Long id = usuarios.cadastrar(pedido(CPF, "1a")).getIdUsuario();
 
-        assertEquals(CPF, usuarios.atualizar(id, pedido(CPF_COM_PONTOS, "1a")).getCpf());
+        assertEquals(CPF, usuarios.atualizar(id, naVersao(pedido(CPF_COM_PONTOS, "1a"), id)).getCpf());
     }
 
     @Test
@@ -74,8 +74,8 @@ class CadastroDoApenadoTest {
         usuarios.cadastrar(pedido(CPF, "1a"));
         Long outro = usuarios.cadastrar(pedido(OUTRO_CPF, "1a")).getIdUsuario();
 
-        usuarios.atualizar(outro, pedido(OUTRO_CPF, "1b"));
-        assertEquals("1a", usuarios.atualizar(outro, pedido(OUTRO_CPF, "1a")).getCodigo());
+        usuarios.atualizar(outro, naVersao(pedido(OUTRO_CPF, "1b"), outro));
+        assertEquals("1a", usuarios.atualizar(outro, naVersao(pedido(OUTRO_CPF, "1a"), outro)).getCodigo());
     }
 
     @Test
@@ -95,6 +95,12 @@ class CadastroDoApenadoTest {
 
     private static void assertCpfRepetido(org.junit.jupiter.api.function.Executable acao) {
         assertEquals("CPF_ALREADY_EXISTS", assertThrows(DomainException.class, acao).getCode());
+    }
+
+    /** A edicao leva a versao gravada, como o formulario aberto agora (B59). */
+    private CadastroUsuarioRequest naVersao(CadastroUsuarioRequest pedido, Long id) {
+        pedido.setVersao(usuarios.buscarPorId(id).getVersao());
+        return pedido;
     }
 
     private CadastroUsuarioRequest pedido(String cpf, String codigo) {

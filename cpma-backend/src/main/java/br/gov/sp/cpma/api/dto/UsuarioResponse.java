@@ -22,6 +22,7 @@ public class UsuarioResponse {
     private String observacao;
     private String telefone;
     private Instant criadoEm;
+    private Integer versao;
     /** So no cadastro e na edicao, quando a foto foi gravada sem o servico facial conferir (B46). */
     @JsonInclude(JsonInclude.Include.NON_NULL)
     private String avisoFoto;
@@ -44,6 +45,7 @@ public class UsuarioResponse {
         this.observacao = usuario.getObservacao();
         this.telefone = usuario.getTelefone();
         this.criadoEm = usuario.getCriadoEm();
+        this.versao = usuario.getVersao();
     }
 
     public Long getIdUsuario() {
@@ -112,5 +114,9 @@ public class UsuarioResponse {
 
     public void setAvisoFoto(String avisoFoto) {
         this.avisoFoto = avisoFoto;
+    }
+
+    public Integer getVersao() {
+        return versao;
     }
 }

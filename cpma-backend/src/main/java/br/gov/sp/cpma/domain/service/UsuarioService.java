@@ -76,9 +76,16 @@ public class UsuarioService {
         return new UsuarioResponse(salvo);
     }
 
+    public static final String EDICAO_DESATUALIZADA = "Este apenado foi alterado depois que o formulario foi aberto, por outra pessoa "
+            + "ou por um cadastro de pena. Abra o cadastro de novo para ver os dados atuais e refaca a alteracao.";
+
+    /** A versao do pedido tem de ser a gravada: se outra gravacao veio antes, salvar desfaria essa gravacao (B59). */
     @Transactional
     public UsuarioResponse atualizar(Long id, CadastroUsuarioRequest request) {
         Usuario usuario = buscar(id);
+        if (!Objects.equals(request.getVersao(), usuario.getVersao())) {
+            throw new DomainException("EDICAO_DESATUALIZADA", EDICAO_DESATUALIZADA, HttpStatus.CONFLICT);
+        }
         recusarCpfDeOutro(usuario, Cpf.soDigitos(request.getCpf()));
         Map<String, Object> antes = camposDoEvento(usuario);
         String fotoAntes = usuario.getFoto();
@@ -90,7 +97,8 @@ public class UsuarioService {
             // nula mantem; vazia e o "Remover" do painel e tira a foto, que sai da identificacao (B20)
             usuario.setFoto(request.getFoto().isBlank() ? null : request.getFoto());
         }
-        Usuario salvo = usuarioRepository.save(usuario);
+        // flush: a versao so sobe ao gravar, e a resposta precisa trazer a nova para o proximo salvar
+        Usuario salvo = usuarioRepository.saveAndFlush(usuario);
         String mudancas = mudancas(antes, camposDoEvento(salvo), fotoAntes, salvo.getFoto());
         if (!mudancas.isEmpty()) {
             eventos.registrar(AcaoAdministrativa.APENADO_EDITADO, salvo.getIdUsuario(), null, "Apenado " + salvo.getNome() + ": " + mudancas);

@@ -175,6 +175,7 @@ public class UsuarioControllerTest {
         request.setCpf("52998224725");
         request.setCodigo("1a");
         request.setAdminId(1L);
+        request.setVersao(0);
         request.setFoto("sem rosto");
         when(fotoDoApenado.conferir("sem rosto"))
                 .thenThrow(new DomainException("PHOTO_NO_FACE", "Nenhum rosto", HttpStatus.UNPROCESSABLE_ENTITY));
@@ -193,6 +194,7 @@ public class UsuarioControllerTest {
         request.setCpf("52998224725");
         request.setCodigo("1a");
         request.setAdminId(1L);
+        request.setVersao(0);
         Usuario entity = new Usuario();
         entity.setIdUsuario(1L);
         when(usuarioService.atualizar(org.mockito.ArgumentMatchers.eq(1L), any(CadastroUsuarioRequest.class))).thenReturn(new UsuarioResponse(entity));

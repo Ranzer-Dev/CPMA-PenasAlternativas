@@ -48,6 +48,8 @@ export interface FormUsuario {
   foto: string;
   /** O delegado clicou em "Remover". So isso manda a remocao: campo vazio por outro motivo mantem a foto (B20). */
   fotoRemovida?: boolean;
+  /** Na edicao, a versao que o formulario abriu (B59). */
+  versao?: number;
 }
 
 export function recusaDoUsuario(f: Pick<FormUsuario, 'nome' | 'cpf'>): Recusa | null {
@@ -80,6 +82,7 @@ export function payloadDoUsuario(f: FormUsuario, quantidadeCadastrada: number, a
     observacao: textoOuNada(f.observacao),
     foto: f.foto || (f.fotoRemovida ? '' : undefined),
     adminId: adminId || 1,
+    versao: f.versao,
   };
 }
 

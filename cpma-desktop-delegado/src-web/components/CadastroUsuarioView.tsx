@@ -52,6 +52,8 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   const [observacao, setObservacao] = useState(usuarioParaEditar?.observacao || '');
   const [foto, setFoto] = useState(usuarioParaEditar?.foto || '');
   const [fotoRemovida, setFotoRemovida] = useState(false);
+  // A versao que o formulario mostra; vai na edicao e troca pela nova depois de salvar (B59).
+  const [versao, setVersao] = useState<number | undefined>(usuarioParaEditar?.versao);
 
   // Webcam Capture State
   const [cameraAtiva, setCameraAtiva] = useState(false);
@@ -95,6 +97,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     edicaoAtual.current = u.idUsuario;
     fotoMexida.current = false;
     setIdUsuario(u.idUsuario);
+    setVersao(u.versao);
     setCodigo(u.codigo);
     setNome(u.nome);
     setCpf(formatarCPF(u.cpf));
@@ -132,6 +135,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   const limparFormulario = () => {
     edicaoAtual.current = undefined;
     setIdUsuario(undefined);
+    setVersao(undefined);
     setCodigo(proximoCodigoApenado(usuarios.length));
     setNome('');
     setCpf('');
@@ -213,7 +217,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
       // Na edicao, foto que o delegado nao mexeu nao vai: o servidor mantem a gravada.
       const fotoParaEnviar = idUsuario && !fotoMexida.current ? '' : foto;
       const payload = payloadDoUsuario(
-        { codigo, nome, cpf, dataNascimento, telefone, endereco, bairro, cidade, uf, cep, nacionalidade, observacao, foto: fotoParaEnviar, fotoRemovida },
+        { codigo, nome, cpf, dataNascimento, telefone, endereco, bairro, cidade, uf, cep, nacionalidade, observacao, foto: fotoParaEnviar, fotoRemovida, versao },
         usuarios.length,
         adminId,
       );
@@ -226,6 +230,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
         idUsuario ? 'Apenado atualizado com sucesso!' : 'Apenado cadastrado com sucesso!'
       );
       setAvisoFoto(salvo?.avisoFoto ?? null);
+      setVersao(salvo?.versao);
       await carregarUsuarios();
       if (!idUsuario) {
         limparFormulario();

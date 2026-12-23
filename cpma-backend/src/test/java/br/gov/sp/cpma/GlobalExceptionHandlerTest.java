@@ -128,4 +128,14 @@ public class GlobalExceptionHandlerTest {
         assertEquals("PAYLOAD_TOO_LARGE", resposta.getBody().getCode());
         assertFalse(resposta.getBody().getMessage().contains("datas"));
     }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("B59: duas gravacoes do mesmo apenado ao mesmo tempo: a segunda responde 409 EDICAO_DESATUALIZADA")
+    void gravacaoSimultanea() {
+        var resposta = handler.handleGravacaoConcorrente(
+                new org.springframework.orm.ObjectOptimisticLockingFailureException(br.gov.sp.cpma.domain.entity.Usuario.class, 7L));
+
+        assertEquals(409, resposta.getStatusCode().value());
+        assertEquals("EDICAO_DESATUALIZADA", resposta.getBody().getCode());
+    }
 }

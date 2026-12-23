@@ -1,5 +1,6 @@
 package br.gov.sp.cpma.api.dto;
 
+import br.gov.sp.cpma.api.dto.validation.Edicao;
 import br.gov.sp.cpma.api.dto.validation.Tamanho;
 import br.gov.sp.cpma.api.dto.validation.CpfValido;
 import jakarta.validation.constraints.NotBlank;
@@ -42,6 +43,10 @@ public class CadastroUsuarioRequest {
 
     @NotNull(message = "O ID do administrador responsavel e obrigatorio.")
     private Long adminId;
+
+    /** So na edicao: a versao que o formulario abriu (B59). */
+    @NotNull(message = "Informe a versao do cadastro que o formulario abriu.", groups = Edicao.class)
+    private Integer versao;
 
     public String getNome() {
         return nome;
@@ -153,5 +158,13 @@ public class CadastroUsuarioRequest {
 
     public void setAdminId(Long adminId) {
         this.adminId = adminId;
+    }
+
+    public Integer getVersao() {
+        return versao;
+    }
+
+    public void setVersao(Integer versao) {
+        this.versao = versao;
     }
 }

@@ -47,6 +47,11 @@ describe('apenado', () => {
     expect([p.codigo, p.cidade, p.uf, p.foto, p.adminId]).toEqual(['PENA-777', 'Sorocaba', 'RJ', 'data:x', 1]);
   });
 
+  it('a versao que o formulario abriu vai junto; no cadastro nao ha versao (B59)', () => {
+    expect(payloadDoUsuario({ ...USUARIO, versao: 4 }, 0).versao).toBe(4);
+    expect(payloadDoUsuario(USUARIO, 0).versao).toBeUndefined();
+  });
+
   it('foto vazia so vai quando o delegado clicou em Remover (B20)', () => {
     expect(payloadDoUsuario({ ...USUARIO, foto: '' }, 0).foto).toBeUndefined();
     expect(payloadDoUsuario({ ...USUARIO, foto: '', fotoRemovida: true }, 0).foto).toBe('');
