@@ -50,6 +50,10 @@ public class InstituicaoService {
         TipoInstituicao tipo = buscarTipo(req.getTipoId());
         aplicarDados(inst, req, tipo);
         Instituicao salva = instituicaoRepository.save(inst);
+        // Lista nula mantem os horarios gravados; lista informada (mesmo vazia) os substitui (B64).
+        if (req.getDisponibilidades() == null) {
+            return comDisponibilidades(salva);
+        }
         disponibilidadeRepository.deleteByInstituicao_IdInstituicao(salva.getIdInstituicao());
         return resposta(salva, gravarDisponibilidades(salva, req.getDisponibilidades()));
     }
