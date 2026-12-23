@@ -40,11 +40,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const buscaAplicada = useRef(0);
   const [erroConexao, setErroConexao] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
-  const [stats, setStats] = useState({
-    totalApenados: 0,
-    totalPenas: 0,
-    totalInstituicoes: 0,
-  });
+  // Null enquanto carrega ou se a carga falhou: o cartao mostra "-", nao um 0 que parece contagem (B91).
+  const [stats, setStats] = useState<{ totalApenados: number; totalPenas: number; totalInstituicoes: number } | null>(null);
 
   const carregarDados = async () => {
     setCarregando(true);
@@ -64,6 +61,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         totalPenas: (penasData || []).length,
       });
     } catch (e: any) {
+      setStats(null);
       setErroConexao(
         e?.message ||
           'Não foi possível carregar os dados do servidor local (127.0.0.1:8080).'
@@ -167,7 +165,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Apenados Cadastrados
             </span>
             <span className="text-3xl font-black text-slate-900 mt-1 block">
-              {stats.totalApenados}
+              {stats?.totalApenados ?? '-'}
             </span>
             <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1.5 mt-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -188,11 +186,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Processos / Penas
             </span>
             <span className="text-3xl font-black text-slate-900 mt-1 block">
-              {stats.totalPenas}
+              {stats?.totalPenas ?? '-'}
             </span>
             <span className="text-xs text-blue-600 font-semibold flex items-center gap-1.5 mt-1.5">
-              <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
-              Em Cumprimento
+              <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+              Penas cadastradas
             </span>
           </div>
           <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
@@ -209,7 +207,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Instituições Parceiras
             </span>
             <span className="text-3xl font-black text-slate-900 mt-1 block">
-              {stats.totalInstituicoes}
+              {stats?.totalInstituicoes ?? '-'}
             </span>
             <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1.5 mt-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
