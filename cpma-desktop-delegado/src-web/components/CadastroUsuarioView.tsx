@@ -46,13 +46,11 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   );
   const [endereco, setEndereco] = useState(usuarioParaEditar?.endereco || '');
   const [bairro, setBairro] = useState(usuarioParaEditar?.bairro || '');
-  // O padrao so vale para cadastro novo; na edicao, vazio continua vazio (B87).
-  const [cidade, setCidade] = useState(usuarioParaEditar ? usuarioParaEditar.cidade || '' : CIDADE_PADRAO);
-  const [uf, setUf] = useState(usuarioParaEditar ? usuarioParaEditar.uf || '' : UF_PADRAO);
+  // Sugestao de cadastro novo; na edicao, preencherParaEdicao troca pelo gravado, vazio inclusive (B87).
+  const [cidade, setCidade] = useState(CIDADE_PADRAO);
+  const [uf, setUf] = useState(UF_PADRAO);
   const [cep, setCep] = useState(usuarioParaEditar?.cep ? formatarCEP(usuarioParaEditar.cep) : '');
-  const [nacionalidade, setNacionalidade] = useState(
-    usuarioParaEditar ? usuarioParaEditar.nacionalidade || '' : NACIONALIDADE_PADRAO
-  );
+  const [nacionalidade, setNacionalidade] = useState(NACIONALIDADE_PADRAO);
   const [observacao, setObservacao] = useState(usuarioParaEditar?.observacao || '');
   const [foto, setFoto] = useState(usuarioParaEditar?.foto || '');
   const [fotoRemovida, setFotoRemovida] = useState(false);

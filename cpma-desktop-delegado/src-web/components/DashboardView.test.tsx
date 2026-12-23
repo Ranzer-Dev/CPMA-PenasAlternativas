@@ -10,6 +10,12 @@ const abrir = () => render(<DashboardView onNavigate={() => {}} onSelecionarApen
 const contagens = () => Array.from(document.querySelectorAll('span.text-3xl')).map((e) => e.textContent);
 
 describe('cartoes do inicio (B91)', () => {
+  it('servidor sem nenhum cadastro mostra 0 nos tres, e nao "-"', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => json(200, [])));
+    abrir();
+    await waitFor(() => expect(contagens()).toEqual(['0', '0', '0']));
+  });
+
   it('quando a carga falha, os cartoes mostram "-" e nao 0', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => json(500, { message: 'banco fora' })));
     abrir();

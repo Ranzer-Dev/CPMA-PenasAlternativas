@@ -59,7 +59,7 @@ describe('lista da auditoria', () => {
 describe('risco e taxa na auditoria (B86)', () => {
   const comDados = (estatisticas: unknown, logs: unknown[]) =>
     vi.stubGlobal('fetch', vi.fn(async (url: string) =>
-      url.includes('estatisticas') ? json(200, estatisticas) : json(200, logs)));
+      url.includes('estatisticas') ? json(200, estatisticas) : json(200, url.includes('/auditoria/logs') ? logs : [])));
 
   it('cada nivel que o servidor grava tem sua etiqueta: ALERTA nao fica cinza como NORMAL', async () => {
     comDados({ totalLogs: 3, totalSucessos: 1, totalFalhas: 2, falhasBiometricas: 1, falhasCodigo: 1 }, [
@@ -73,6 +73,18 @@ describe('risco e taxa na auditoria (B86)', () => {
     expect(etiqueta('ALERTA')).toContain('bg-amber-100');
     expect(etiqueta('CRITICO')).toContain('bg-red-100');
     expect(etiqueta('NORMAL')).toContain('bg-slate-100');
+  });
+
+  it('um acesso so, que falhou, da 0%; sem nenhum acesso a taxa nao vira NaN', async () => {
+    comDados({ totalLogs: 1, totalSucessos: 0, totalFalhas: 1, falhasBiometricas: 0, falhasCodigo: 1 }, []);
+    const { unmount } = render(<AuditoriaView onVoltar={() => {}} />);
+    expect(await screen.findByText('0%')).toBeTruthy();
+    unmount();
+    comDados({ totalLogs: 0, totalSucessos: 0, totalFalhas: 0, falhasBiometricas: 0, falhasCodigo: 0 }, []);
+    render(<AuditoriaView onVoltar={() => {}} />);
+    await screen.findByText('Nenhum registro de auditoria encontrado.');
+    expect(screen.queryByText('NaN%')).toBeNull();
+    expect(screen.getByText('100%')).toBeTruthy();
   });
 
   it('199 sucessos em 200 mostram 99%, nao 100%', async () => {
