@@ -1,10 +1,13 @@
 package br.gov.sp.cpma.api.dto;
 
+import br.gov.sp.cpma.api.dto.validation.Tamanho;
+import jakarta.validation.constraints.Size;
 import br.gov.sp.cpma.api.dto.validation.FormatoHorario;
 import jakarta.validation.constraints.Pattern;
 
 public class DisponibilidadeDTO {
 
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String diaSemana;
     @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
     private String horaInicio1;

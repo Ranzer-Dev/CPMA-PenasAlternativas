@@ -76,6 +76,7 @@ Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/h
 
 - `StandardApiError` (handler e `DomainException`): `status`, `code`, `message`, `timestamp`, `errors[{field,message}]` (so em validacao).
 - `GlobalExceptionHandler`: validacao 422 `VALIDATION_FAILED`; corpo ilegivel ou data impossivel 400 `MALFORMED_REQUEST`; texto acima do limite do Jackson (foto enorme) 413 `PAYLOAD_TOO_LARGE`; rota inexistente, metodo e tipo de conteudo com o status do Spring.
+- Tamanho dos textos (B60): os pedidos de cadastro levam `@Size` com os limites das colunas (`cpma-backend/src/main/java/br/gov/sp/cpma/api/dto/validation/Tamanho.java`: 255, CEP 10, UF 2) e as listas nao aceitam item nulo. Passar do limite responde 422 `VALIDATION_FAILED` com o campo em `errors`, antes de chegar ao banco. O `PUT /penas/{id}` e parcial e valida so o grupo `SoTamanho`. Coluna de texto nova precisa do `@Size` no pedido. Teste: `TamanhoDosCamposTest`.
 - Parametro que nao converte (`/penas/abc`, mes 13): 400 `INVALID_PARAMETER`. Recusa do banco (`DataIntegrityViolationException`): 409 `DUPLICATE_RECORD` (valor repetido), 409 `RECORD_IN_USE` (item ligado a outro) ou 422 `INVALID_DATA`.
 - Qualquer outra excecao: 500 `INTERNAL_SERVER_ERROR` com texto fixo. Nunca devolva `ex.getMessage()`: traz SQL. A causa vai para o arquivo de log, `cpma-backend/logs/cpma-backend.log` (`CPMA_LOG_FILE` muda o lugar).
 - O detalhe do PostgreSQL, que traria o CPF repetido, fica desligado no driver (`logServerErrorDetail`).

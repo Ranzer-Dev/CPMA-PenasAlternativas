@@ -1,5 +1,9 @@
 package br.gov.sp.cpma.api.dto;
 
+import br.gov.sp.cpma.api.dto.validation.Tamanho;
+import jakarta.validation.constraints.Size;
+import jakarta.validation.groups.Default;
+import br.gov.sp.cpma.api.dto.validation.SoTamanho;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -16,6 +20,7 @@ public class CadastroPenaRequest {
     private Long instituicaoId;
 
     @NotBlank(message = "Tipo de pena e obrigatorio")
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM, groups = {Default.class, SoTamanho.class})
     private String tipoPena;
 
     @NotNull(message = "Data de inicio e obrigatoria")
@@ -23,6 +28,7 @@ public class CadastroPenaRequest {
 
     private LocalDate dataTermino;
     private String descricao;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM, groups = {Default.class, SoTamanho.class})
     private String diasSemanaEHorariosDisponivel;
     private String atividadesAcordadas;
 
@@ -34,7 +40,7 @@ public class CadastroPenaRequest {
     @Min(value = 1, message = "Horas totais devem ser maiores que zero")
     private Integer horasTotais;
 
-    private List<Long> outrasInstituicoesIds;
+    private List<@NotNull(message = "Instituicao vazia na lista.", groups = {Default.class, SoTamanho.class}) Long> outrasInstituicoesIds;
 
     /** Opcional e so usada no cadastro: repetir a mesma chave devolve a pena ja criada. */
     private UUID chaveIdempotencia;

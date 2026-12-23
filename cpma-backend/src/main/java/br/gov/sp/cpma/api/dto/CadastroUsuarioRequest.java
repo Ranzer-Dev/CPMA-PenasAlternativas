@@ -1,5 +1,6 @@
 package br.gov.sp.cpma.api.dto;
 
+import br.gov.sp.cpma.api.dto.validation.Tamanho;
 import br.gov.sp.cpma.api.dto.validation.CpfValido;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
@@ -18,16 +19,24 @@ public class CadastroUsuarioRequest {
     private String cpf;
 
     @NotBlank(message = "O codigo do apenado e obrigatorio.")
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String codigo;
 
     private LocalDate dataNascimento;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String endereco;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String bairro;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String cidade;
+    @Size(max = Tamanho.CEP, message = Tamanho.MENSAGEM)
     private String cep;
+    @Size(max = Tamanho.UF, message = Tamanho.MENSAGEM)
     private String uf;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String nacionalidade;
     private String observacao;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String telefone;
     private String foto;
 

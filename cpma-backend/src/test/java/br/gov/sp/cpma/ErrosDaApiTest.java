@@ -92,10 +92,10 @@ class ErrosDaApiTest {
     }
 
     @Test
-    @DisplayName("Texto maior do que o banco aceita responde 422")
+    @DisplayName("Texto maior do que o banco aceita responde 422 antes de chegar ao banco (B60; o 22001 do banco tem teste no GlobalExceptionHandlerTest)")
     void textoLongoDemais() throws Exception {
         String corpo = "{\"nome\":\"" + "n".repeat(300) + "\",\"tipoId\":" + tipo + ",\"cidade\":\"V\",\"uf\":\"SP\"}";
-        assertErro("cadastrar", 422, "INVALID_DATA", pedir(post("/instituicoes").contentType(MediaType.APPLICATION_JSON).content(corpo)));
+        assertErro("cadastrar", 422, "VALIDATION_FAILED", pedir(post("/instituicoes").contentType(MediaType.APPLICATION_JSON).content(corpo)));
     }
 
     @Test

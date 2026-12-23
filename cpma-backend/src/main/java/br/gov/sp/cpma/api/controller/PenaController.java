@@ -6,7 +6,9 @@ import br.gov.sp.cpma.api.dto.EstimativaPenaResponse;
 import br.gov.sp.cpma.api.dto.PenaResponse;
 import br.gov.sp.cpma.api.security.AdminAutenticado;
 import br.gov.sp.cpma.domain.service.PenaService;
+import br.gov.sp.cpma.api.dto.validation.SoTamanho;
 import jakarta.validation.Valid;
+import org.springframework.validation.annotation.Validated;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
@@ -52,7 +54,8 @@ public class PenaController {
     }
 
     @PutMapping("/{id}")
-    public ResponseEntity<PenaResponse> atualizar(@PathVariable Long id, @RequestBody CadastroPenaRequest req) {
+    public ResponseEntity<PenaResponse> atualizar(@PathVariable Long id,
+            @Validated(SoTamanho.class) @RequestBody CadastroPenaRequest req) {
         return ResponseEntity.ok(penaService.atualizar(id, req));
     }
 

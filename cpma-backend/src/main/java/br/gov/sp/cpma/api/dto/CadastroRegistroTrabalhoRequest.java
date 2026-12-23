@@ -1,5 +1,7 @@
 package br.gov.sp.cpma.api.dto;
 
+import br.gov.sp.cpma.api.dto.validation.Tamanho;
+import jakarta.validation.constraints.Size;
 import br.gov.sp.cpma.api.dto.validation.FormatoHorario;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -7,7 +9,6 @@ import java.time.LocalDate;
 
 /** So os horarios: as horas cumpridas sao sempre calculadas pelo servidor. */
 public class CadastroRegistroTrabalhoRequest {
-
 
     @NotNull(message = "ID da pena e obrigatorio")
     private Long penaId;
@@ -17,6 +18,7 @@ public class CadastroRegistroTrabalhoRequest {
     @NotNull(message = "Data de trabalho e obrigatoria")
     private LocalDate dataTrabalho;
 
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String atividades;
     @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
     private String horarioInicio;
