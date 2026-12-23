@@ -94,4 +94,19 @@ class SessaoDoAdminTest {
 
         assertEquals(401, lista(semVersao));
     }
+
+    @Test
+    @DisplayName("B67: token vencido responde 401 TOKEN_EXPIRED, e token adulterado INVALID_TOKEN")
+    void tokenVencidoTemCodigoProprio() throws Exception {
+        SecretKey chave = (SecretKey) ReflectionTestUtils.getField(tokens, "key");
+        String vencido = Jwts.builder().subject(String.valueOf(admin)).claim("type", "ADMIN").claim("nome", "Delegado")
+                .expiration(Date.from(Instant.now().minusSeconds(60))).signWith(chave).compact();
+        var r = mvc.perform(get("/usuarios").header("Authorization", "Bearer " + vencido)).andReturn().getResponse();
+        assertEquals(401, r.getStatus());
+        assertEquals("TOKEN_EXPIRED", com.jayway.jsonpath.JsonPath.read(r.getContentAsString(), "$.code"));
+
+        var adulterado = mvc.perform(get("/usuarios").header("Authorization", "Bearer x.y.z")).andReturn().getResponse();
+        assertEquals(401, adulterado.getStatus());
+        assertEquals("INVALID_TOKEN", com.jayway.jsonpath.JsonPath.read(adulterado.getContentAsString(), "$.code"));
+    }
 }

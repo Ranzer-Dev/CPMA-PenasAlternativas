@@ -37,7 +37,7 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | POST `/auth/redefinir-senha` | PAINEL | `RedefinirSenhaRequest`; 404 `ADMIN_NOT_FOUND`, 401 `INVALID_SECRET_ANSWER` |
 | POST `/usuarios` | ADMIN | `CadastroUsuarioRequest` -> 201 `UsuarioResponse`; 409 `CPF_ALREADY_EXISTS`; 404 `ADMIN_NOT_FOUND`. CPF com ou sem pontos: grava e devolve so os numeros. `codigo` pode se repetir. Foto nova e conferida antes de gravar (`FotoDoApenado`, fora da transacao): 422 `PHOTO_TOO_LARGE` (mais de 3 milhoes de caracteres), `PHOTO_INVALID` (nao e imagem) ou `PHOTO_NO_FACE`. Servico facial fora: grava e devolve `avisoFoto` (B46). O painel reduz a foto de arquivo para 640 px (`cpma-desktop-delegado/src-web/utils/reduzirFoto.ts`) |
 | GET `/usuarios` | ADMIN | lista de `UsuarioListaResponse`: sem `foto`, com `temFoto` (B45). A foto so vem em GET `/usuarios/{id}` |
-| GET `/usuarios/{id}` | ADMIN; APENADO se for o proprio id | ADMIN: `UsuarioResponse`. APENADO: `UsuarioDoTotemResponse` (`idUsuario`, `codigo`, `nome`, `cpf` mascarado, `foto`; contrato `contracts/prontuario-apenado.json`). 404 `USER_NOT_FOUND` |
+| GET `/usuarios/{id}` | ADMIN; APENADO se for o proprio id | ADMIN: `UsuarioResponse`. APENADO: `UsuarioDoTotemResponse` (`idUsuario`, `codigo`, `nome`, `cpf` mascarado, `foto`; contrato `contracts/prontuario-apenado.json`). 404 `USUARIO_NOT_FOUND` |
 | PUT `/usuarios/{id}` | ADMIN | mesmo corpo do POST, mais `versao` obrigatoria (a que o formulario abriu; ausente: 422), com a mesma conferencia da foto nova; 409 se o CPF for de outro apenado; 409 `EDICAO_DESATUALIZADA` se o apenado foi gravado depois (outra edicao ou cadastro de pena) ou se duas edicoes chegam juntas (B59). A resposta traz a `versao` nova; `GET /usuarios` e `GET /usuarios/{id}` tambem a trazem |
 | DELETE `/usuarios/{id}` | ADMIN | 204; 409 `APENADO_COM_JORNADA`; apaga penas e codigos, solta os logs de acesso e grava `evento_administrativo` |
 | POST `/instituicoes` | ADMIN | `CadastroInstituicaoRequest` (com `disponibilidades`) -> 201 `InstituicaoResponse`; 404 `TIPO_INSTITUICAO_NOT_FOUND`; 409 `INSTITUICAO_DUPLICADA` se ja houver outra com o mesmo nome na mesma cidade (sem diferenca de maiusculas e espacos; cidade ausente conta como vazia; B65) |
@@ -81,8 +81,8 @@ Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/h
 - Qualquer outra excecao: 500 `INTERNAL_SERVER_ERROR` com texto fixo. Nunca devolva `ex.getMessage()`: traz SQL. A causa vai para o arquivo de log, `cpma-backend/logs/cpma-backend.log` (`CPMA_LOG_FILE` muda o lugar).
 - O detalhe do PostgreSQL, que traria o CPF repetido, fica desligado no driver (`logServerErrorDetail`).
 - Filtros (`AdminAuthFilter`, `TotemSecurityFilter`) respondem outro formato: `status`, `error`, `code`, `mensagem`. Os dois fronts leem `message`, `mensagem` e `error`.
-- Codigos dos filtros: `AUTH_REQUIRED`, `INVALID_TOKEN`, `SESSION_REVOKED` (senha trocada ou administrador removido, 401), `ACCESS_DENIED`, `FORBIDDEN`, `UNAUTHORIZED_NETWORK_IP`, `UNAUTHORIZED_TERMINAL_DEVICE`.
-- Codigos em MAIUSCULAS_COM_SUBLINHADO, misturando portugues e ingles (`USER_NOT_FOUND` no apenado, `USUARIO_NOT_FOUND` na pena): copie o codigo existente, nao padronize. Mensagens dos services vao sem acento.
+- Codigos dos filtros: `AUTH_REQUIRED`, `TOKEN_EXPIRED` (token vencido), `INVALID_TOKEN`, `SESSION_REVOKED` (senha trocada ou administrador removido, 401), `ACCESS_DENIED`, `FORBIDDEN`, `UNAUTHORIZED_NETWORK_IP`, `UNAUTHORIZED_TERMINAL_DEVICE`.
+- Codigos em MAIUSCULAS_COM_SUBLINHADO, misturando portugues e ingles. Apenado inexistente e `USUARIO_NOT_FOUND` em todos os services (B67; antes `USER_NOT_FOUND` em `UsuarioService` e `TotemService`). Copie o codigo existente para o mesmo caso. Mensagens dos services vao sem acento.
 
 ## Edicoes: nulo e vazio
 

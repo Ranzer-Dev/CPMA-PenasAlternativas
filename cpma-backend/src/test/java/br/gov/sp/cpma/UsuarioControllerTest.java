@@ -113,11 +113,11 @@ public class UsuarioControllerTest {
     @DisplayName("Deve retornar 404 quando usuario nao for encontrado por ID")
     void deveRetornar404UsuarioNaoEncontrado() throws Exception {
         when(usuarioService.buscarPorId(999L))
-                .thenThrow(new DomainException("USER_NOT_FOUND", "Apenado nao encontrado", HttpStatus.NOT_FOUND));
+                .thenThrow(new DomainException("USUARIO_NOT_FOUND", "Apenado nao encontrado", HttpStatus.NOT_FOUND));
 
         mockMvc.perform(get("/usuarios/999"))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("USER_NOT_FOUND"))
+                .andExpect(jsonPath("$.code").value("USUARIO_NOT_FOUND"))
                 .andExpect(jsonPath("$.status").value(404));
     }
 

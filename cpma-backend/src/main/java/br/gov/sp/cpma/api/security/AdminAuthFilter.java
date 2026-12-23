@@ -1,5 +1,6 @@
 package br.gov.sp.cpma.api.security;
 
+import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.domain.service.TokenService;
 import io.jsonwebtoken.Claims;
 import jakarta.servlet.FilterChain;
@@ -46,9 +47,13 @@ public class AdminAuthFilter extends OncePerRequestFilter {
         Claims claims;
         try {
             claims = tokenService.validarToken(authHeader);
-        } catch (Exception ex) {
-            enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, "INVALID_TOKEN",
-                    "Token inválido ou expirado.");
+        } catch (DomainException ex) {
+            // TOKEN_EXPIRED ou INVALID_TOKEN, como o TokenService decidiu (B67)
+            enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, ex.getCode(),
+                    "TOKEN_EXPIRED".equals(ex.getCode()) ? "Sessão expirada: entre de novo." : "Token inválido.");
+            return;
+        } catch (RuntimeException ex) {
+            enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, "INVALID_TOKEN", "Token inválido.");
             return;
         }
 

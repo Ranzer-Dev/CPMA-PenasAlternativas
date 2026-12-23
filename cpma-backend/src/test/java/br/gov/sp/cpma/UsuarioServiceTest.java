@@ -134,13 +134,13 @@ public class UsuarioServiceTest {
     // ---------- atualizar ----------
 
     @Test
-    @DisplayName("atualizar: apenado inexistente responde USER_NOT_FOUND com o id na mensagem")
+    @DisplayName("atualizar: apenado inexistente responde USUARIO_NOT_FOUND com o id na mensagem")
     void atualizarInexistente() {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.empty());
 
         DomainException ex = assertThrows(DomainException.class, () -> usuarioService.atualizar(7L, pedido()));
 
-        assertEquals("USER_NOT_FOUND", ex.getCode());
+        assertEquals("USUARIO_NOT_FOUND", ex.getCode());
         assertEquals("Apenado nao encontrado com o ID fornecido: 7", ex.getMessage());
     }
 
@@ -249,13 +249,13 @@ public class UsuarioServiceTest {
     }
 
     @Test
-    @DisplayName("excluir: apenado inexistente responde USER_NOT_FOUND e nao apaga nada")
+    @DisplayName("excluir: apenado inexistente responde USUARIO_NOT_FOUND e nao apaga nada")
     void excluirInexistente() {
         when(usuarioRepository.findById(7L)).thenReturn(Optional.empty());
 
         DomainException ex = assertThrows(DomainException.class, () -> usuarioService.excluir(7L, ADMIN));
 
-        assertEquals("USER_NOT_FOUND", ex.getCode());
+        assertEquals("USUARIO_NOT_FOUND", ex.getCode());
         verifyNoInteractions(logAcessoRepository, codigoAcessoRepository, penaRepository, registroRepository);
     }
 

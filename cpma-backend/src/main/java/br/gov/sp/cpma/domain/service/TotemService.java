@@ -74,7 +74,7 @@ public class TotemService {
     @Transactional
     public CodigoAcessoResponse gerarCodigoAcesso(GerarCodigoAcessoRequest request) {
         Usuario usuario = usuarioRepository.findByIdWithLock(request.usuarioId())
-                .orElseThrow(() -> new DomainException("USER_NOT_FOUND", "Apenado nao encontrado.", HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new DomainException("USUARIO_NOT_FOUND", "Apenado nao encontrado.", HttpStatus.NOT_FOUND));
 
         // quem gera e quem esta logado; o adminId do corpo so vale fora de uma rota do painel (B19)
         Long idAdmin = eventos.adminDaRequisicao().map(AdminAutenticado::id).orElse(request.adminId());

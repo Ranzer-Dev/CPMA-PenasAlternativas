@@ -169,7 +169,7 @@ public class UsuarioService {
 
     private Usuario buscar(Long id) {
         return usuarioRepository.findById(id)
-                .orElseThrow(() -> new DomainException("USER_NOT_FOUND", "Apenado nao encontrado com o ID fornecido: " + id, HttpStatus.NOT_FOUND));
+                .orElseThrow(() -> new DomainException("USUARIO_NOT_FOUND", "Apenado nao encontrado com o ID fornecido: " + id, HttpStatus.NOT_FOUND));
     }
 
     /** So exclui quem nao tem jornada. Os registros de acesso ficam na auditoria, sem o vinculo. */
