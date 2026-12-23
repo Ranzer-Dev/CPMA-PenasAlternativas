@@ -14,7 +14,7 @@ import java.util.regex.Pattern;
  * (127.0.0.1 e ::1), um prefixo terminado em {@code .*} ou uma faixa CIDR.
  *
  * <p>So enderecos IP literais entram numa faixa CIDR: nomes de host nunca sao resolvidos
- * por DNS, porque o IP pode vir do cabecalho X-Forwarded-For, controlado pelo cliente.
+ * por DNS, porque o IP poderia vir de um texto controlado pelo cliente.
  */
 public final class IpWhitelist {
 

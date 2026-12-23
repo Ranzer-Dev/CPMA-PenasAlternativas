@@ -31,9 +31,6 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
     @Value("${cpma.totem.allowed-ips:127.0.0.1,0:0:0:0:0:0:0:1,localhost,::1}")
     private String allowedIps;
 
-    @Value("${cpma.security.trust-forwarded-for:false}")
-    private boolean trustForwardedFor;
-
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LogAcessoApenadoRepository logAcessoRepository;
 
@@ -53,7 +50,7 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
             return;
         }
 
-        String clientIp = extrairIpCliente(request);
+        String clientIp = request.getRemoteAddr(); // o IP da conexao; X-Forwarded-For e do cliente e nao conta (B69)
         if (ipFilterEnabled && !new IpWhitelist(allowedIps).permite(clientIp)) {
             bloquearRede(response, subPath, clientIp);
             return;
@@ -86,14 +83,6 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
     private boolean chaveDeTerminalValida(String chave) {
         return chave != null && terminalKey != null
                 && MessageDigest.isEqual(chave.getBytes(StandardCharsets.UTF_8), terminalKey.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private String extrairIpCliente(HttpServletRequest request) {
-        String xForwarded = trustForwardedFor ? request.getHeader("X-Forwarded-For") : null;
-        if (xForwarded != null && !xForwarded.isBlank()) {
-            return xForwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 
     private void bloquearRede(HttpServletResponse response, String subPath, String clientIp) throws IOException {
