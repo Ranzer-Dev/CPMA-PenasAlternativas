@@ -3,6 +3,7 @@ import { Shield, Wifi, WifiOff, Settings, RefreshCw } from 'lucide-react';
 import { TotemConfig, TotemStatusResponse } from '../types';
 import { totemApi } from '../services/totemApi';
 import { useCamera } from '../hooks/useCamera';
+import { useOcioso } from '../hooks/useOcioso';
 import {
   AcaoFluxo,
   ESTADO_INICIAL,
@@ -84,22 +85,8 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
   // O aviso da impressao e de quem tentou imprimir: nao passa para o proximo
   useEffect(() => setErroImpressao(false), [etapa]);
 
-  // Etapas 1 e 2 paradas (B72): toque, tecla ou mudanca do fluxo recomecam a contagem; o redutor decide se reinicia.
-  const [toques, setToques] = useState(0);
-  useEffect(() => {
-    const tocou = () => setToques((n) => n + 1);
-    window.addEventListener('pointerdown', tocou);
-    window.addEventListener('keydown', tocou);
-    return () => {
-      window.removeEventListener('pointerdown', tocou);
-      window.removeEventListener('keydown', tocou);
-    };
-  }, []);
-  useEffect(() => {
-    if (etapa === 'ETAPA_3_PRONTUARIO' || loading) return;
-    const timer = setTimeout(() => despachar({ tipo: 'OCIOSO' }), TEMPO_OCIOSO_SEGUNDOS * 1000);
-    return () => clearTimeout(timer);
-  }, [estado, toques]);
+  // Etapas 1 e 2 paradas voltam ao inicio (B72); o redutor ignora o aviso durante um envio e no prontuario.
+  useOcioso(estado, () => despachar({ tipo: 'OCIOSO' }), TEMPO_OCIOSO_SEGUNDOS * 1000);
 
   // Encerramento automatico da etapa 3 (privacidade): o relogio so dispara TICK
   useEffect(() => {

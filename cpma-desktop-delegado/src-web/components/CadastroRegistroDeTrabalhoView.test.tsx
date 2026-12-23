@@ -72,6 +72,21 @@ describe('so grava o que o delegado digitou', () => {
     expect(posts[0]).not.toHaveProperty('atividades');
   });
 
+  it('dia com dois turnos e atividade vai com os quatro horarios e o texto', async () => {
+    const tela = await abrir({ idUsuarioPreSelecionado: 10 });
+    await waitFor(() => expect(tela.pena.value).toBe('7'));
+    ['07:00', '11:00', '12:00', '15:00'].forEach((h, i) => fireEvent.change(tela.horarios()[i], { target: { value: h } }));
+    fireEvent.change(screen.getByPlaceholderText('Atividades realizadas'), { target: { value: 'Jardinagem' } });
+
+    salvar();
+
+    await waitFor(() => expect(posts).toHaveLength(1));
+    expect(posts[0]).toEqual({
+      penaId: 7, instituicaoId: 3, dataTrabalho: posts[0].dataTrabalho, atividades: 'Jardinagem',
+      horarioInicio: '07:00', horarioAlmoco: '11:00', horarioVolta: '12:00', horarioSaida: '15:00',
+    });
+  });
+
   it('"Adicionar Dia" e "Adicionar Mês" nao trazem atividade pronta', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-20T12:00:00-03:00') });
     await abrir({ idUsuarioPreSelecionado: 10 });
@@ -225,12 +240,42 @@ describe('a grade nao some sem o delegado querer (B88)', () => {
     fireEvent.click(screen.getByText('Limpar Grade'));
 
     expect(confirmar).toHaveBeenCalledTimes(2);
-    expect(confirmar.mock.calls[0][0]).toContain('1 linha');
+    expect(confirmar.mock.calls[0][0]).toBe('Gerar a grade do mês apaga 1 linha preenchida que ainda não foi salva. Continuar?');
     expect(tela.horarios().map((h) => h.value)).toEqual(['07:00', '', '', '11:00']);
+
+    fireEvent.click(screen.getByText('+ Adicionar Dia'));
+    fireEvent.click(screen.getByText('Limpar Grade'));
+    expect(confirmar.mock.calls[2][0]).toBe('Limpar a grade apaga 2 linhas preenchidas que ainda não foram salvas. Continuar?');
 
     confirmar.mockReturnValue(true);
     fireEvent.click(screen.getByText('Limpar Grade'));
     expect(tela.horarios()).toEqual([]);
+  });
+
+  it('uma linha de 1 minuto ja conta como digitada', async () => {
+    const tela = await abrir({ idUsuarioPreSelecionado: 10 });
+    await waitFor(() => expect(tela.pena.value).toBe('7'));
+    fireEvent.change(tela.horarios()[0], { target: { value: '07:00' } });
+    fireEvent.change(tela.horarios()[3], { target: { value: '07:01' } });
+    const confirmar = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirmar);
+
+    fireEvent.click(screen.getByText('Limpar Grade'));
+
+    expect(confirmar).toHaveBeenCalledOnce();
+  });
+
+  it('se todas forem recusadas, nao ha mensagem de sucesso', async () => {
+    respostas = [[409, { message: 'motivo unico' }]];
+    const tela = await abrir({ idUsuarioPreSelecionado: 10 });
+    await waitFor(() => expect(tela.pena.value).toBe('7'));
+    fireEvent.change(tela.horarios()[0], { target: { value: '07:00' } });
+    fireEvent.change(tela.horarios()[3], { target: { value: '11:00' } });
+
+    salvar();
+
+    expect(await screen.findByText(/1 de 1 linha não foi salva e continua na grade/)).toBeTruthy();
+    expect(screen.queryByText(/lançado\(s\)/)).toBeNull();
   });
 
   it('com a grade sem nada digitado, nao pergunta', async () => {
@@ -244,6 +289,23 @@ describe('a grade nao some sem o delegado querer (B88)', () => {
 
     expect(confirmar).not.toHaveBeenCalled();
     expect(tela.horarios().length).toBeGreaterThan(4);
+  });
+
+  it('duas recusadas: as duas ficam, e o erro traz o motivo de cada uma', async () => {
+    respostas = [[409, { message: 'motivo A' }], [201, {}], [422, { message: 'motivo B' }]];
+    const tela = await abrir({ idUsuarioPreSelecionado: 10 });
+    await waitFor(() => expect(tela.pena.value).toBe('7'));
+    fireEvent.change(tela.horarios()[0], { target: { value: '07:00' } });
+    fireEvent.change(tela.horarios()[3], { target: { value: '11:00' } });
+    fireEvent.click(screen.getByText('+ Adicionar Dia'));
+    fireEvent.click(screen.getByText('+ Adicionar Dia'));
+
+    salvar();
+
+    expect(await screen.findByText(/2 de 3 linhas não foram salvas e continuam na grade/)).toBeTruthy();
+    screen.getByText(/motivo A.*\|.*motivo B/);
+    screen.getByText('1 registro(s) lançado(s) e retirado(s) da grade.');
+    await waitFor(() => expect(tela.horarios()).toHaveLength(8));
   });
 
   it('uma linha recusada nao impede as outras: so ela fica na grade, com o motivo', async () => {
@@ -260,7 +322,7 @@ describe('a grade nao some sem o delegado querer (B88)', () => {
 
     await waitFor(() => expect(posts).toHaveLength(3));
     expect(await screen.findByText(/Ja ha registro nesse horario/)).toBeTruthy();
-    screen.getByText(/1 de 3/);
+    screen.getByText(/1 de 3 linha não foi salva e continua na grade/);
     await waitFor(() => expect(outra.horarios().map((h) => h.value)).toEqual(['07:00', '', '', '11:00']));
     expect(onSalvo).not.toHaveBeenCalled();
   });

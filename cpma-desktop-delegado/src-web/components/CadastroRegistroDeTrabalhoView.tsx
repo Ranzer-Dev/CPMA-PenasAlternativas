@@ -39,6 +39,33 @@ interface CadastroRegistroDeTrabalhoViewProps {
   onSalvo?: () => void;
 }
 
+/** Texto da confirmacao, ou null se nenhuma linha tem horas ou atividade digitadas (B88). */
+function perguntaAntesDeDescartar(linhas: RowTemp[], acao: string): string | null {
+  const digitadas = linhas.filter((l) => l.minutos > 0 || l.atividades.trim()).length;
+  if (digitadas === 0) return null;
+  const quantas = digitadas === 1 ? '1 linha preenchida que ainda não foi salva' : `${digitadas} linhas preenchidas que ainda não foram salvas`;
+  return `${acao} apaga ${quantas}. Continuar?`;
+}
+
+/** As linhas recusadas ficam na grade; o erro diz quantas e o motivo de cada uma (B88). */
+function erroDasRecusas(recusas: string[], total: number): string {
+  const ficam = recusas.length === 1 ? 'linha não foi salva e continua' : 'linhas não foram salvas e continuam';
+  return `${recusas.length} de ${total} ${ficam} na grade. ${recusas.join(' | ')}`;
+}
+
+function payloadDaLinha(l: RowTemp, penaId: number, instituicaoId: number): CadastroRegistroTrabalhoPayload {
+  return {
+    penaId,
+    instituicaoId,
+    dataTrabalho: l.data,
+    atividades: l.atividades || undefined,
+    horarioInicio: l.inicio || undefined,
+    horarioAlmoco: l.almoco || undefined,
+    horarioVolta: l.volta || undefined,
+    horarioSaida: l.saida || undefined,
+  };
+}
+
 export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalhoViewProps> = ({
   idUsuarioPreSelecionado,
   idPenaPreSelecionada,
@@ -142,10 +169,8 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
 
   // Pergunta antes de trocar ou apagar uma grade com algo digitado (B88).
   const podeDescartarGrade = (acao: string) => {
-    const digitadas = linhas.filter((l) => l.minutos > 0 || l.atividades.trim()).length;
-    if (digitadas === 0) return true;
-    const quantas = digitadas === 1 ? '1 linha preenchida' : `${digitadas} linhas preenchidas`;
-    return confirm(`${acao} apaga ${quantas} que ainda não ${digitadas === 1 ? 'foi salva' : 'foram salvas'}. Continuar?`);
+    const pergunta = perguntaAntesDeDescartar(linhas, acao);
+    return !pergunta || confirm(pergunta);
   };
 
   const handleLimparGrade = () => {
@@ -235,7 +260,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
     const recusas: string[] = [];
     for (const l of linhas) {
       try {
-        const gravado = await api.post<RegistroLancado>('/registros-trabalho', payloadDaLinha(l));
+        const gravado = await api.post<RegistroLancado>('/registros-trabalho', payloadDaLinha(l, penaId, instituicaoId));
         salvos++;
         if (gravado?.aviso) avisosPorDia.set(l.data, gravado.aviso);
         setLinhas((prev) => prev.filter((p) => p.id !== l.id));
@@ -247,8 +272,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
     setAvisos([...avisosPorDia.values()]);
     setSalvando(false);
     if (recusas.length > 0) {
-      const resumo = `${recusas.length} de ${linhas.length} ${linhas.length === 1 ? 'linha não foi salva e continua' : 'linhas não foram salvas e continuam'} na grade`;
-      setErro(`${resumo}. ${recusas.join(' | ')}`);
+      setErro(erroDasRecusas(recusas, linhas.length));
       if (salvos > 0) setSucesso(`${salvos} registro(s) lançado(s) e retirado(s) da grade.`);
       return;
     }
@@ -256,17 +280,6 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
     // Com aviso a tela fica aberta, para o delegado ler antes de sair.
     if (onSalvo && avisosPorDia.size === 0) onSalvo();
   };
-
-  const payloadDaLinha = (l: RowTemp): CadastroRegistroTrabalhoPayload => ({
-    penaId: Number(penaId),
-    instituicaoId: Number(instituicaoId),
-    dataTrabalho: l.data,
-    atividades: l.atividades || undefined,
-    horarioInicio: l.inicio || undefined,
-    horarioAlmoco: l.almoco || undefined,
-    horarioVolta: l.volta || undefined,
-    horarioSaida: l.saida || undefined,
-  });
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
