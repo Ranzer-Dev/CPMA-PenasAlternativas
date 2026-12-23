@@ -129,8 +129,8 @@ public class RegistroTrabalhoControllerTest {
     }
 
     @ParameterizedTest(name = "horario \"{0}\" e recusado")
-    @ValueSource(strings = {"8h", "25:00", "08:60", "oito horas"})
-    @DisplayName("Horario mal formatado e recusado na entrada em vez de virar 0 hora")
+    @ValueSource(strings = {"8h", "25:00", "08:60", "oito horas", "08:00:30", "08:00:00"})
+    @DisplayName("Horario mal formatado ou com segundos (B57: perderia 1 min) e recusado na entrada")
     void deveRecusarHorarioMalFormatado(String horario) throws Exception {
         String corpo = "{\"penaId\":1,\"dataTrabalho\":\"2026-12-01\",\"horarioInicio\":\"" + horario
                 + "\",\"horarioSaida\":\"17:00\"}";

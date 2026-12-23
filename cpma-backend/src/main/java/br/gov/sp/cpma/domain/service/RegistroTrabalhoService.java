@@ -229,7 +229,7 @@ public class RegistroTrabalhoService {
         return new DomainException(codigo, mensagem, status);
     }
 
-    // Os horarios ja chegam validados pelo CadastroRegistroTrabalhoRequest (formato HH:mm).
+    // Os horarios ja chegam validados pelo CadastroRegistroTrabalhoRequest (so HH:mm, FormatoHorario.REGEX_JORNADA).
     private static LocalTime horario(String valor) {
         return valor == null || valor.isBlank() ? null : LocalTime.parse(valor.trim());
     }

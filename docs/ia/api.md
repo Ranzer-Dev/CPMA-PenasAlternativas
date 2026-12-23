@@ -100,7 +100,7 @@ Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/h
 - `terminalId` das etapas 1 e 2 e aceito e nao e gravado em lugar nenhum.
 - `GET /usuarios` nao traz a foto (`UsuarioRepository.listarSemFoto` nem a le do banco). A ficha (`DetalheApenadoView`) e a edicao (`CadastroUsuarioView.preencherParaEdicao`) buscam o apenado pelo id; na edicao, foto que o delegado nao mexeu nao e enviada.
 - O prontuario que o totem consome tem contrato em `contracts/prontuario-apenado.json`; mudar `UsuarioResponse` ou `PenaResponse` exige rodar `ProntuarioContratoTest` e os testes do totem.
-- Horario aceita `HH:mm`, `HH:mm:ss` ou vazio (`FormatoHorario.REGEX`); a resposta sai sempre `HH:mm`.
+- Horario da jornada (`POST /registros-trabalho`) aceita so `HH:mm` ou vazio (`FormatoHorario.REGEX_JORNADA`): segundos dao 422, porque a minutagem os descartaria (B57). Horario de atendimento da instituicao aceita `HH:mm`, `HH:mm:ss` ou vazio (`FormatoHorario.REGEX`), e e guardado como texto. A resposta da jornada sai sempre `HH:mm`.
 - O painel le erros em `cpma-desktop-delegado/src-web/services/api.ts` (`erroDaResposta`); mudar o formato quebra as duas telas.
 
 ## Como provar

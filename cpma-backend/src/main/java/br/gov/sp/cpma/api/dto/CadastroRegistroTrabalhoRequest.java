@@ -20,13 +20,13 @@ public class CadastroRegistroTrabalhoRequest {
 
     @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String atividades;
-    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
+    @Pattern(regexp = FormatoHorario.REGEX_JORNADA, message = FormatoHorario.MENSAGEM)
     private String horarioInicio;
-    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
+    @Pattern(regexp = FormatoHorario.REGEX_JORNADA, message = FormatoHorario.MENSAGEM)
     private String horarioAlmoco;
-    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
+    @Pattern(regexp = FormatoHorario.REGEX_JORNADA, message = FormatoHorario.MENSAGEM)
     private String horarioVolta;
-    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
+    @Pattern(regexp = FormatoHorario.REGEX_JORNADA, message = FormatoHorario.MENSAGEM)
     private String horarioSaida;
 
     public Long getPenaId() { return penaId; }
