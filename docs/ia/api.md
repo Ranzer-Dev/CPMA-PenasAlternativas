@@ -40,12 +40,12 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | GET `/usuarios/{id}` | ADMIN; APENADO se for o proprio id | ADMIN: `UsuarioResponse`. APENADO: `UsuarioDoTotemResponse` (`idUsuario`, `codigo`, `nome`, `cpf` mascarado, `foto`; contrato `contracts/prontuario-apenado.json`). 404 `USER_NOT_FOUND` |
 | PUT `/usuarios/{id}` | ADMIN | mesmo corpo do POST, mais `versao` obrigatoria (a que o formulario abriu; ausente: 422), com a mesma conferencia da foto nova; 409 se o CPF for de outro apenado; 409 `EDICAO_DESATUALIZADA` se o apenado foi gravado depois (outra edicao ou cadastro de pena) ou se duas edicoes chegam juntas (B59). A resposta traz a `versao` nova; `GET /usuarios` e `GET /usuarios/{id}` tambem a trazem |
 | DELETE `/usuarios/{id}` | ADMIN | 204; 409 `APENADO_COM_JORNADA`; apaga penas e codigos, solta os logs de acesso e grava `evento_administrativo` |
-| POST `/instituicoes` | ADMIN | `CadastroInstituicaoRequest` (com `disponibilidades`) -> 201 `InstituicaoResponse`; 404 `TIPO_INSTITUICAO_NOT_FOUND` |
+| POST `/instituicoes` | ADMIN | `CadastroInstituicaoRequest` (com `disponibilidades`) -> 201 `InstituicaoResponse`; 404 `TIPO_INSTITUICAO_NOT_FOUND`; 409 `INSTITUICAO_DUPLICADA` se ja houver outra com o mesmo nome na mesma cidade (sem diferenca de maiusculas e espacos; cidade ausente conta como vazia; B65) |
 | GET `/instituicoes` | ADMIN | lista ordenada por nome |
 | GET `/instituicoes/{id}` | ADMIN | `InstituicaoResponse`; 404 `INSTITUICAO_NOT_FOUND` |
-| PUT `/instituicoes/{id}` | ADMIN | mesmo corpo do POST |
+| PUT `/instituicoes/{id}` | ADMIN | mesmo corpo do POST; 409 `INSTITUICAO_DUPLICADA` se o novo nome e cidade forem os de outra |
 | DELETE `/instituicoes/{id}` | ADMIN | 204; 409 `INSTITUICAO_IN_USE` se houver pena ligada |
-| POST e GET `/instituicoes/tipos` | ADMIN | `CadastroTipoInstituicaoRequest` -> 201 `TipoInstituicaoResponse`; GET lista |
+| POST e GET `/instituicoes/tipos` | ADMIN | `CadastroTipoInstituicaoRequest` -> 201 `TipoInstituicaoResponse`; 409 `TIPO_INSTITUICAO_DUPLICADO` se o tipo ja existir (sem diferenca de maiusculas e espacos; B65); GET lista |
 | POST `/penas` | ADMIN | `CadastroPenaRequest` -> 201 `PenaResponse`; 404 `USUARIO_NOT_FOUND`, `INSTITUICAO_NOT_FOUND`; 409 `PENA_JA_CADASTRADA` |
 | GET `/penas` | ADMIN | todas as penas |
 | GET `/penas/{id}` | ADMIN | 404 `PENA_NOT_FOUND` |
