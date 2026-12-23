@@ -25,7 +25,13 @@ public enum MetodoAcesso {
     /** Sistema legado (JavaFX). */
     CODIGO("CODIGO", false),
     /** Sistema legado (JavaFX). */
-    FACIAL("FACIAL", true);
+    FACIAL("FACIAL", true),
+
+    /**
+     * Texto do banco que o sistema nao conhece. So e lido, nunca gravado pelo sistema: com ele a auditoria
+     * abre em vez de quebrar a listagem inteira (B63).
+     */
+    DESCONHECIDO("DESCONHECIDO", false);
 
     private final String codigo;
     private final boolean biometrico;
@@ -49,6 +55,6 @@ public enum MetodoAcesso {
         return Arrays.stream(values())
                 .filter(m -> m.codigo.equals(codigo))
                 .findFirst()
-                .orElseThrow(() -> new IllegalArgumentException("Metodo de acesso desconhecido: " + codigo));
+                .orElse(DESCONHECIDO);
     }
 }

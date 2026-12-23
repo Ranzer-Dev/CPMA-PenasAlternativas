@@ -11,7 +11,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class MetodoAcessoTest {
@@ -40,9 +39,10 @@ public class MetodoAcessoTest {
     }
 
     @Test
-    @DisplayName("Codigo desconhecido no banco falha de forma explicita")
-    void codigoDesconhecidoFalha() {
-        assertThrows(IllegalArgumentException.class, () -> metodoConverter.convertToEntityAttribute("PIN"));
+    @DisplayName("Codigo desconhecido no banco vira DESCONHECIDO, que nao e biometrico (B63)")
+    void codigoDesconhecidoViraDesconhecido() {
+        assertEquals(MetodoAcesso.DESCONHECIDO, metodoConverter.convertToEntityAttribute("PIN"));
+        assertFalse(MetodoAcesso.DESCONHECIDO.isBiometrico());
     }
 
     @Test

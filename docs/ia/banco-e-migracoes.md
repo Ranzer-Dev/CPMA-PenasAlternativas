@@ -52,7 +52,7 @@ O unico banco e o PostgreSQL, e o esquema pertence ao Flyway: `spring.jpa.hibern
 | Chave de idempotencia da pena | `chave_idempotencia UUID UNIQUE`, nula nas penas antigas | `UUID` |
 | `evento_administrativo` (`V4`) | quem, quando, acao e detalhes em texto; ids sem chave estrangeira, para a linha sobreviver a exclusao do apenado | `EventoAdministrativo`, so insercao |
 | `log_acesso_apenado.sucesso` | `INTEGER` 0 ou 1 | `boolean`, via `BooleanoInteiroConverter` |
-| `log_acesso_apenado.metodo` | texto | `MetodoAcesso`, via `MetodoAcessoConverter` (valor desconhecido falha de forma explicita) |
+| `log_acesso_apenado.metodo` | texto | `MetodoAcesso`, via `MetodoAcessoConverter` (texto desconhecido e lido como `DESCONHECIDO`, que o sistema nunca grava; B63) |
 
 O "hoje" das regras de jornada usa `RelogioConfig` e a propriedade `cpma.fuso-horario`, nao o fuso da maquina. Detalhes em [jornada-e-datas.md](jornada-e-datas.md).
 
