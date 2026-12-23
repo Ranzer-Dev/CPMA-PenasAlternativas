@@ -79,6 +79,7 @@ describe('so grava o que o delegado digitou', () => {
 
     fireEvent.click(screen.getByText('+ Adicionar Dia'));
     expect(atividades()).toEqual(['', '']);
+    vi.stubGlobal('confirm', () => true);
     fireEvent.click(screen.getByText('Adicionar Mês'));
     expect(atividades().length).toBeGreaterThan(2);
     expect(new Set(atividades())).toEqual(new Set(['']));
@@ -207,6 +208,61 @@ describe('mais de 8h no dia avisa e nao impede', () => {
 
     await screen.findByText(/coincide/);
     screen.getByText('ficou com 9h');
+  });
+});
+
+describe('a grade nao some sem o delegado querer (B88)', () => {
+  it('"Adicionar Mês" e "Limpar Grade" perguntam antes de apagar o que foi digitado', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-20T12:00:00-03:00') });
+    const tela = await abrir({ idUsuarioPreSelecionado: 10 });
+    await waitFor(() => expect(tela.pena.value).toBe('7'));
+    fireEvent.change(tela.horarios()[0], { target: { value: '07:00' } });
+    fireEvent.change(tela.horarios()[3], { target: { value: '11:00' } });
+    const confirmar = vi.fn((_texto: string) => false);
+    vi.stubGlobal('confirm', confirmar);
+
+    fireEvent.click(screen.getByText('Adicionar Mês'));
+    fireEvent.click(screen.getByText('Limpar Grade'));
+
+    expect(confirmar).toHaveBeenCalledTimes(2);
+    expect(confirmar.mock.calls[0][0]).toContain('1 linha');
+    expect(tela.horarios().map((h) => h.value)).toEqual(['07:00', '', '', '11:00']);
+
+    confirmar.mockReturnValue(true);
+    fireEvent.click(screen.getByText('Limpar Grade'));
+    expect(tela.horarios()).toEqual([]);
+  });
+
+  it('com a grade sem nada digitado, nao pergunta', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-03-20T12:00:00-03:00') });
+    const tela = await abrir({ idUsuarioPreSelecionado: 10 });
+    await waitFor(() => expect(tela.pena.value).toBe('7'));
+    const confirmar = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirmar);
+
+    fireEvent.click(screen.getByText('Adicionar Mês'));
+
+    expect(confirmar).not.toHaveBeenCalled();
+    expect(tela.horarios().length).toBeGreaterThan(4);
+  });
+
+  it('uma linha recusada nao impede as outras: so ela fica na grade, com o motivo', async () => {
+    respostas = [[409, { code: 'JORNADA_SOBREPOSTA', message: 'Ja ha registro nesse horario' }], [201, {}], [201, {}]];
+    const onSalvo = vi.fn();
+    const outra = await abrir({ idUsuarioPreSelecionado: 10, onSalvo });
+    await waitFor(() => expect(outra.pena.value).toBe('7'));
+    fireEvent.change(outra.horarios()[0], { target: { value: '07:00' } });
+    fireEvent.change(outra.horarios()[3], { target: { value: '11:00' } });
+    fireEvent.click(screen.getByText('+ Adicionar Dia'));
+    fireEvent.click(screen.getByText('+ Adicionar Dia'));
+
+    salvar();
+
+    await waitFor(() => expect(posts).toHaveLength(3));
+    expect(await screen.findByText(/Ja ha registro nesse horario/)).toBeTruthy();
+    screen.getByText(/1 de 3/);
+    await waitFor(() => expect(outra.horarios().map((h) => h.value)).toEqual(['07:00', '', '', '11:00']));
+    expect(onSalvo).not.toHaveBeenCalled();
   });
 });
 

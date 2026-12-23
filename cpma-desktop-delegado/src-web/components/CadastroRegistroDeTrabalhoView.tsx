@@ -140,6 +140,18 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
     setLinhas((prev) => [...prev, novaLinha]);
   };
 
+  // Pergunta antes de trocar ou apagar uma grade com algo digitado (B88).
+  const podeDescartarGrade = (acao: string) => {
+    const digitadas = linhas.filter((l) => l.minutos > 0 || l.atividades.trim()).length;
+    if (digitadas === 0) return true;
+    const quantas = digitadas === 1 ? '1 linha preenchida' : `${digitadas} linhas preenchidas`;
+    return confirm(`${acao} apaga ${quantas} que ainda não ${digitadas === 1 ? 'foi salva' : 'foram salvas'}. Continuar?`);
+  };
+
+  const handleLimparGrade = () => {
+    if (podeDescartarGrade('Limpar a grade')) setLinhas([]);
+  };
+
   const handleAdicionarMes = () => {
     const inicioDaPena = penaEscolhida?.dataInicio;
     const novas: RowTemp[] = diasDaGradeMensal(new Date(), inicioDaPena).map((data) => ({
@@ -157,6 +169,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
       setErro('Nenhuma segunda ou quarta-feira deste mês já passou dentro do período da pena.');
       return;
     }
+    if (!podeDescartarGrade('Gerar a grade do mês')) return;
     setErro(null);
     setLinhas(novas);
     setSucesso(`Grade mensal gerada com ${novas.length} dias, até hoje.`);
@@ -218,38 +231,42 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
     let salvos = 0;
     // Um por dia: o ultimo ja soma os anteriores.
     const avisosPorDia = new Map<string, string>();
-    try {
-      for (const l of linhas) {
-        const payload: CadastroRegistroTrabalhoPayload = {
-          penaId: Number(penaId),
-          instituicaoId: Number(instituicaoId),
-          dataTrabalho: l.data,
-          atividades: l.atividades || undefined,
-          horarioInicio: l.inicio || undefined,
-          horarioAlmoco: l.almoco || undefined,
-          horarioVolta: l.volta || undefined,
-          horarioSaida: l.saida || undefined,
-        };
-        const gravado = await api.post<RegistroLancado>('/registros-trabalho', payload);
+    // Uma linha recusada nao impede as outras: ela fica na grade com o motivo, as gravadas saem (B88).
+    const recusas: string[] = [];
+    for (const l of linhas) {
+      try {
+        const gravado = await api.post<RegistroLancado>('/registros-trabalho', payloadDaLinha(l));
         salvos++;
         if (gravado?.aviso) avisosPorDia.set(l.data, gravado.aviso);
-        // Sai da grade assim que grava: se uma linha seguinte for recusada, o reenvio nao repete esta.
         setLinhas((prev) => prev.filter((p) => p.id !== l.id));
+      } catch (err: any) {
+        recusas.push(`${formatarData(l.data)}: ${err?.message || 'Falha ao salvar registros de trabalho.'}`);
       }
-
-      setSucesso(
-        `Sucesso! ${linhas.length} registros de trabalho lançados (${formatarMinutos(totalMinutos)}).`
-      );
-      // Com aviso a tela fica aberta, para o delegado ler antes de sair.
-      if (onSalvo && avisosPorDia.size === 0) onSalvo();
-    } catch (err: any) {
-      const motivo = err?.message || 'Falha ao salvar registros de trabalho.';
-      setErro(salvos > 0 ? `${motivo} (${salvos} de ${linhas.length} já foram salvos e saíram da grade)` : motivo);
-    } finally {
-      setAvisos([...avisosPorDia.values()]);
-      setSalvando(false);
     }
+
+    setAvisos([...avisosPorDia.values()]);
+    setSalvando(false);
+    if (recusas.length > 0) {
+      const resumo = `${recusas.length} de ${linhas.length} ${linhas.length === 1 ? 'linha não foi salva e continua' : 'linhas não foram salvas e continuam'} na grade`;
+      setErro(`${resumo}. ${recusas.join(' | ')}`);
+      if (salvos > 0) setSucesso(`${salvos} registro(s) lançado(s) e retirado(s) da grade.`);
+      return;
+    }
+    setSucesso(`Sucesso! ${linhas.length} registros de trabalho lançados (${formatarMinutos(totalMinutos)}).`);
+    // Com aviso a tela fica aberta, para o delegado ler antes de sair.
+    if (onSalvo && avisosPorDia.size === 0) onSalvo();
   };
+
+  const payloadDaLinha = (l: RowTemp): CadastroRegistroTrabalhoPayload => ({
+    penaId: Number(penaId),
+    instituicaoId: Number(instituicaoId),
+    dataTrabalho: l.data,
+    atividades: l.atividades || undefined,
+    horarioInicio: l.inicio || undefined,
+    horarioAlmoco: l.almoco || undefined,
+    horarioVolta: l.volta || undefined,
+    horarioSaida: l.saida || undefined,
+  });
 
   return (
     <div className="max-w-6xl mx-auto px-4 py-8 space-y-8">
@@ -393,7 +410,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
             </button>
             <button
               type="button"
-              onClick={() => setLinhas([])}
+              onClick={handleLimparGrade}
               className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold border border-slate-300 transition-colors cursor-pointer"
             >
               Limpar Grade
