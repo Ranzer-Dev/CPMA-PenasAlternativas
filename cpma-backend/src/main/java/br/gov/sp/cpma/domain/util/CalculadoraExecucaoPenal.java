@@ -37,14 +37,12 @@ public final class CalculadoraExecucaoPenal {
     }
 
     public static double calcularPercentualCumprido(double horasTotais, double horasCumpridas) {
-        if (horasTotais <= 0.0 || horasCumpridas <= 0.0) {
+        if (horasTotais <= 0.0) {
             return 0.0;
         }
-        if (horasCumpridas >= horasTotais) {
-            return 100.0;
-        }
+        double cumpridas = Math.min(Math.max(0.0, horasCumpridas), horasTotais);
         // Para baixo: 100% so quando nao falta nenhum minuto.
-        return BigDecimal.valueOf(horasCumpridas)
+        return BigDecimal.valueOf(cumpridas)
                 .multiply(BigDecimal.valueOf(100))
                 .divide(BigDecimal.valueOf(horasTotais), 2, RoundingMode.DOWN)
                 .doubleValue();
@@ -69,11 +67,12 @@ public final class CalculadoraExecucaoPenal {
     }
 
     public static int calcularDiasNecessarios(int horasTotais, int horasSemanais) {
-        if (horasTotais <= 0 || horasSemanais <= 0) {
+        if (horasSemanais <= 0) {
             return 0;
         }
+        long horas = Math.max(0, horasTotais);
         // Teto em inteiros: a conta em double dava 1 dia a mais em divisoes exatas (29 h a 7 h/semana).
-        return Math.toIntExact((horasTotais * 7L + horasSemanais - 1) / horasSemanais);
+        return Math.toIntExact((horas * 7L + horasSemanais - 1) / horasSemanais);
     }
 
     public static LocalDate calcularDataTerminoEstimada(LocalDate dataInicio, int horasTotais, int horasSemanais) {

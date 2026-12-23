@@ -81,7 +81,7 @@ describe('formatarMinutos', () => {
 });
 
 describe('formatarPercentual (B56)', () => {
-  it('uma casa, sempre para baixo, sem perder casa por erro do double', async () => {
+  it('uma casa, sempre para baixo; valor exato nao perde casa', async () => {
     const { formatarPercentual } = await import('./formatters');
     expect(formatarPercentual(99.99)).toBe('99.9');
     expect(formatarPercentual(99.9958)).toBe('99.9');

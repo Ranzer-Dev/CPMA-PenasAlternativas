@@ -74,7 +74,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     try {
       const data = (await api.get<Usuario[]>('/usuarios')) || [];
       setUsuarios(data);
-      if (!usuarioParaEditar && !idUsuario) {
+      if (!idUsuario) {
         setCodigo(proximoCodigoApenado(data.length));
       }
       return data;

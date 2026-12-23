@@ -79,7 +79,7 @@ it.each([[undefined, '0h'], [5, '0h05'], [240, '4h'], [500, '8h20']])(
   'duracao %s -> %s', (minutos, esperado) => expect(formatarMinutos(minutos)).toBe(esperado));
 
 describe('formatarPercentual (B56)', () => {
-  it('uma casa, sempre para baixo, sem perder casa por erro do double', async () => {
+  it('uma casa, sempre para baixo; valor exato nao perde casa', async () => {
     const { formatarPercentual } = await import('./prontuario');
     expect(formatarPercentual(99.99)).toBe('99.9');
     expect(formatarPercentual(99.9958)).toBe('99.9');

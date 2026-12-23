@@ -96,6 +96,7 @@ public class CalculadoraExecucaoPenalTest {
         assertEquals(100.0, CalculadoraExecucaoPenal.calcularPercentualCumprido(100.0, 100.0), 0.001);
         assertEquals(100.0, CalculadoraExecucaoPenal.calcularPercentualCumprido(100.0, 110.0), 0.001);
         assertEquals(0.0, CalculadoraExecucaoPenal.calcularPercentualCumprido(0.0, 50.0), 0.001);
+        assertEquals(0.0, CalculadoraExecucaoPenal.calcularPercentualCumprido(100.0, -5.0), 0.001);
     }
 
     @Test
