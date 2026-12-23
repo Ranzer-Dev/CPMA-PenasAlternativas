@@ -148,13 +148,14 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
         await api.post<Instituicao>('/instituicoes', payload);
       }
 
+      await carregarDados();
+      // Limpar apaga as mensagens: limpa primeiro e mostra depois (B83).
+      if (!idInst) limparFormulario();
       setSucesso(
         idInst
           ? 'Instituição atualizada com sucesso!'
           : 'Instituição cadastrada com sucesso!'
       );
-      await carregarDados();
-      if (!idInst) limparFormulario();
     } catch (err: any) {
       if (err instanceof ApiError && err.fieldErrors) {
         setFieldErrors(err.fieldErrors);
@@ -188,9 +189,9 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
     setSucesso(null);
     try {
       await api.delete(`/instituicoes/${id}`);
-      setSucesso('Instituição excluída com sucesso.');
       await carregarDados();
       if (idInst === id) limparFormulario();
+      setSucesso('Instituição excluída com sucesso.');
     } catch (e: any) {
       setErro(e?.message || 'Não foi possível excluir esta instituição.');
     }

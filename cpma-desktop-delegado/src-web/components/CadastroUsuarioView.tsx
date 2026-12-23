@@ -15,6 +15,7 @@ import {
   Search,
 } from 'lucide-react';
 import { payloadDoUsuario, proximoCodigoApenado, recusaDoUsuario } from '../cadastros/formularios';
+import { buscarApenados } from '../utils/busca';
 
 interface CadastroUsuarioViewProps {
   adminId: number;
@@ -67,15 +68,19 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   const [avisoFoto, setAvisoFoto] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
-  const carregarUsuarios = async () => {
+  // Devolve a lista recem-carregada: quem limpa o formulario logo depois sugere o codigo por ela,
+  // e nao pelo estado da renderizacao anterior (B81). Null se a carga falhou.
+  const carregarUsuarios = async (): Promise<Usuario[] | null> => {
     try {
-      const data = await api.get<Usuario[]>('/usuarios');
-      setUsuarios(data || []);
+      const data = (await api.get<Usuario[]>('/usuarios')) || [];
+      setUsuarios(data);
       if (!usuarioParaEditar && !idUsuario) {
-        setCodigo(proximoCodigoApenado(data?.length || 0));
+        setCodigo(proximoCodigoApenado(data.length));
       }
+      return data;
     } catch (e: any) {
       setErro(e?.message || 'Erro ao carregar lista de apenados.');
+      return null;
     }
   };
 
@@ -132,11 +137,11 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     }
   }, [usuarioParaEditar]);
 
-  const limparFormulario = () => {
+  const limparFormulario = (cadastrados: number = usuarios.length) => {
     edicaoAtual.current = undefined;
     setIdUsuario(undefined);
     setVersao(undefined);
-    setCodigo(proximoCodigoApenado(usuarios.length));
+    setCodigo(proximoCodigoApenado(cadastrados));
     setNome('');
     setCpf('');
     setDataNascimento('');
@@ -226,15 +231,17 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
         ? await api.put<Usuario>(`/usuarios/${idUsuario}`, payload)
         : await api.post<Usuario>('/usuarios', payload);
 
+      const lista = await carregarUsuarios();
+      // Limpar apaga as mensagens: limpa primeiro e mostra depois (B83).
+      if (idUsuario) {
+        setVersao(salvo?.versao);
+      } else {
+        limparFormulario(lista?.length);
+      }
       setSucesso(
         idUsuario ? 'Apenado atualizado com sucesso!' : 'Apenado cadastrado com sucesso!'
       );
       setAvisoFoto(salvo?.avisoFoto ?? null);
-      setVersao(salvo?.versao);
-      await carregarUsuarios();
-      if (!idUsuario) {
-        limparFormulario();
-      }
       onSalvo();
     } catch (err: any) {
       if (err instanceof ApiError && err.fieldErrors) {
@@ -252,20 +259,16 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     setSucesso(null);
     try {
       await api.delete(`/usuarios/${id}`);
+      const lista = await carregarUsuarios();
+      if (idUsuario === id) limparFormulario(lista?.length);
       setSucesso('Apenado excluído com sucesso.');
-      await carregarUsuarios();
-      if (idUsuario === id) limparFormulario();
     } catch (err: any) {
       setErro(err?.message || 'Erro ao excluir apenado.');
     }
   };
 
-  const usuariosFiltrados = usuarios.filter(
-    (u) =>
-      u.nome.toLowerCase().includes(filtro.toLowerCase()) ||
-      (u.cpf && u.cpf.includes(filtro.replace(/\D/g, ''))) ||
-      (u.codigo && u.codigo.toLowerCase().includes(filtro.toLowerCase()))
-  );
+  // Mesma busca do topo do painel: um nome nao casa com todo CPF (B82).
+  const usuariosFiltrados = filtro.trim() ? buscarApenados(usuarios, filtro) : usuarios;
 
   const fotoPreview = normalizarFotoBase64(foto);
 
@@ -298,7 +301,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
             <h3 className="font-bold text-slate-900 text-sm">Dados Pessoais e Cadastrais</h3>
             {idUsuario && (
               <button
-                onClick={limparFormulario}
+                onClick={() => limparFormulario()}
                 className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
               >
                 + Novo Cadastro
@@ -566,7 +569,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
             <div className="flex items-center justify-end space-x-3 pt-2">
               <button
                 type="button"
-                onClick={limparFormulario}
+                onClick={() => limparFormulario()}
                 className="px-4 py-2.5 border border-slate-300 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
               >
                 Limpar

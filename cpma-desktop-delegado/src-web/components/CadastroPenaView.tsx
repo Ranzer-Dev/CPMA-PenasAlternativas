@@ -186,9 +186,9 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
     setSucesso(null);
     try {
       await api.delete(`/penas/${id}`);
-      setSucesso('Pena excluída com sucesso.');
       await carregarDados();
       if (idPena === id) limparFormulario();
+      setSucesso('Pena excluída com sucesso.');
     } catch (e: any) {
       setErro(e?.message || 'Erro ao excluir pena.');
     }

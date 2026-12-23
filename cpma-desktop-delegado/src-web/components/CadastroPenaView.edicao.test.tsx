@@ -113,3 +113,20 @@ describe('B37: trocar o apenado na edicao', () => {
     expect(selects(t)[0].disabled).toBe(true);
   });
 });
+
+describe('B83: excluir a pena que esta no formulario', () => {
+  it('a confirmacao de exclusao continua na tela', async () => {
+    vi.stubGlobal('confirm', () => true);
+    const anterior = vi.mocked(fetch).getMockImplementation()!;
+    vi.mocked(fetch).mockImplementation(async (url, init) => {
+      if (init?.method !== 'DELETE') return anterior(url, init);
+      penasNoServidor = [];
+      return new Response(null, { status: 204 });
+    });
+    const t = await abrir();
+    await editar(t);
+    fireEvent.click(screen.getByTitle('Excluir'));
+    await waitFor(() => expect(screen.queryByText('Jose', { selector: 'h4' })).toBeNull());
+    expect(screen.getByText('Pena excluída com sucesso.')).toBeTruthy();
+  });
+});

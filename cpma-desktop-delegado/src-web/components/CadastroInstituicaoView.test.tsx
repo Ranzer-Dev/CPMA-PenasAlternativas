@@ -1,0 +1,50 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CadastroInstituicaoView } from './CadastroInstituicaoView';
+
+const json = (status: number, corpo: unknown) =>
+  new Response(JSON.stringify(corpo), { status, headers: { 'content-type': 'application/json' } });
+
+let instituicoes: any[];
+
+beforeEach(() => {
+  instituicoes = [{ idInstituicao: 5, nome: 'Creche Sol', tipoId: 1, tipoNome: 'Escola' }];
+  vi.stubGlobal('confirm', () => true);
+  vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+    if (init?.method === 'POST') {
+      const nova = { ...JSON.parse(init.body as string), idInstituicao: 6, tipoNome: 'Escola' };
+      instituicoes.push(nova);
+      return json(201, nova);
+    }
+    if (init?.method === 'DELETE') {
+      instituicoes = instituicoes.filter((i) => !url.endsWith(`/instituicoes/${i.idInstituicao}`));
+      return new Response(null, { status: 204 });
+    }
+    if (url.endsWith('/instituicoes/tipos')) return json(200, [{ idTipo: 1, tipo: 'Escola' }]);
+    if (url.endsWith('/instituicoes')) return json(200, instituicoes);
+    return json(200, []);
+  }));
+});
+afterEach(() => cleanup());
+
+describe('mensagens depois de salvar ou excluir (B83)', () => {
+  it('cadastrar deixa a confirmacao na tela e o formulario limpo', async () => {
+    const { container } = render(<CadastroInstituicaoView onVoltar={() => {}} />);
+    await screen.findByText('Creche Sol');
+    const nome = container.querySelector<HTMLInputElement>('input[placeholder^="Ex: E.M."]')!;
+    fireEvent.change(nome, { target: { value: 'Escola Nova' } });
+    fireEvent.submit(container.querySelector('form')!);
+    await screen.findByText('Escola Nova');
+    expect(screen.getByText('Instituição cadastrada com sucesso!')).toBeTruthy();
+    expect(nome.value).toBe('');
+  });
+
+  it('excluir a instituicao aberta no formulario deixa a confirmacao na tela', async () => {
+    render(<CadastroInstituicaoView onVoltar={() => {}} />);
+    await screen.findByText('Creche Sol');
+    fireEvent.click(screen.getByTitle('Editar'));
+    fireEvent.click(screen.getByTitle('Excluir'));
+    await waitFor(() => expect(screen.queryByText('Creche Sol')).toBeNull());
+    expect(screen.getByText('Instituição excluída com sucesso.')).toBeTruthy();
+  });
+});
