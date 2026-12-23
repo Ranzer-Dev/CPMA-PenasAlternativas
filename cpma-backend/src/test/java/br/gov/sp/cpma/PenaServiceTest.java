@@ -240,6 +240,36 @@ public class PenaServiceTest {
     }
 
     @Test
+    @DisplayName("B58: outra instituicao inexistente responde INSTITUICAO_NOT_FOUND com o id, e a pena nao e gravada")
+    void cadastrarOutraInstituicaoInexistente() {
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.of(usuario()));
+        when(instituicaoRepository.findById(1L)).thenReturn(Optional.of(instituicao(1L)));
+        when(instituicaoRepository.findAllById(List.of(4L, 99L))).thenReturn(List.of(instituicao(4L)));
+        CadastroPenaRequest req = pedidoCadastro();
+        req.setOutrasInstituicoesIds(List.of(4L, 99L));
+
+        DomainException ex = assertThrows(DomainException.class, () -> penaService.cadastrar(req));
+
+        assertEquals("INSTITUICAO_NOT_FOUND", ex.getCode());
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+        assertTrue(ex.getMessage().contains("99"), ex.getMessage());
+        verify(penaRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("B58: a mesma instituicao repetida na lista nao conta como inexistente")
+    void cadastrarOutraInstituicaoRepetida() {
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.of(usuario()));
+        when(instituicaoRepository.findById(1L)).thenReturn(Optional.of(instituicao(1L)));
+        when(instituicaoRepository.findAllById(List.of(4L, 4L))).thenReturn(List.of(instituicao(4L)));
+        when(penaRepository.save(any(Pena.class))).thenAnswer(inv -> inv.getArgument(0));
+        CadastroPenaRequest req = pedidoCadastro();
+        req.setOutrasInstituicoesIds(List.of(4L, 4L));
+
+        assertEquals(1, penaService.cadastrar(req).getInstituicoesVinculadasIds().size());
+    }
+
+    @Test
     @DisplayName("cadastrar: grava a pena, calcula tempo e termino e da ao apenado o proximo codigo")
     void cadastrarGravaPenaECodigo() {
         Usuario usuario = usuario();

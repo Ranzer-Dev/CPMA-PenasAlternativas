@@ -30,6 +30,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 
 @Service
@@ -246,11 +247,22 @@ public class PenaService {
         return horas < 1 || horas > maximo;
     }
 
-    /** Lista nula mantem os vinculos; lista informada (mesmo vazia) os substitui. */
+    /**
+     * Lista nula mantem os vinculos; lista informada (mesmo vazia) os substitui. Id que nao existe e recusado:
+     * descartado em silencio, o reenvio do mesmo pedido parecia ter "outros dados" (B58).
+     */
     private void vincularOutras(Pena pena, List<Long> idsInstituicoes) {
-        if (idsInstituicoes != null) {
-            pena.setInstituicoesVinculadas(new ArrayList<>(instituicaoRepository.findAllById(idsInstituicoes)));
+        if (idsInstituicoes == null) {
+            return;
         }
+        List<Instituicao> encontradas = instituicaoRepository.findAllById(idsInstituicoes);
+        Set<Long> faltando = new TreeSet<>(idsInstituicoes);
+        encontradas.forEach(i -> faltando.remove(i.getIdInstituicao()));
+        if (!faltando.isEmpty()) {
+            throw new DomainException("INSTITUICAO_NOT_FOUND",
+                    "Instituicao vinculada nao encontrada: " + faltando, HttpStatus.NOT_FOUND);
+        }
+        pena.setInstituicoesVinculadas(new ArrayList<>(encontradas));
     }
 
     /** So exclui pena sem jornada: com horas lancadas, ela e a prova do que foi cumprido. */
