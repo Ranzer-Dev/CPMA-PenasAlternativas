@@ -28,7 +28,7 @@ A pena liga um apenado a uma instituicao principal, com carga total e semanal. O
 - Reenvio com a mesma chave: devolve a pena ja criada, sem nova pena e sem avancar o codigo do apenado. Se qualquer dado diferir, `PENA_JA_CADASTRADA` (409). `dataTermino` e `outrasInstituicoesIds` ausentes no reenvio nao contam na comparacao (`mesmosDados`).
 - Termino (`PenaService.recalcularPrazo`):
   - informado em `dataTermino`: vale como veio;
-  - nao informado e com `dataInicio`: `dataInicio` + `ceil(horasTotais / horasSemanais * 7)` dias (`CalculadoraExecucaoPenal.calcularDataTerminoEstimada`);
+  - nao informado e com `dataInicio`: `dataInicio` + `ceil(horasTotais * 7 / horasSemanais)` dias, em aritmetica inteira (`CalculadoraExecucaoPenal.calcularDataTerminoEstimada`; a conta em double dava 1 dia a mais em divisoes exatas, B53);
   - sem inicio: fica vazio.
   `tempoPena` (meses) = `horasTotais / (horasSemanais * 4)`, recalculado a cada gravacao.
 - Edicao com campo nulo mantem o valor (`mesclarDados`): `tipoPena` nulo ou em branco, datas, horas, textos, `instituicaoId`. Para limpar `descricao`, `atividadesAcordadas` ou `diasSemanaEHorariosDisponivel`, o pedido manda `""`. `outrasInstituicoesIds` nulo mantem os vinculos; lista informada, mesmo vazia, substitui. Mas o termino e recalculado em toda edicao: sem `dataTermino` no pedido, o termino volta a ser o estimado (o informado antes se perde).

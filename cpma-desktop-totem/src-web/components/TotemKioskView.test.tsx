@@ -179,7 +179,7 @@ describe('Etapa 3: prontuario', () => {
     await chegarNoProntuario();
     expect(screen.getByText('PENA-010')).toBeTruthy();
     expect(screen.getAllByText('Escola Estadual Votorantim').length).toBeGreaterThan(0);
-    expect(screen.getByText('26.3%')).toBeTruthy();
+    expect(screen.getByText('26.2%')).toBeTruthy();
     expect(screen.getByText(/2 registros/)).toBeTruthy();
     expect(screen.getByText('17:00')).toBeTruthy();
   });

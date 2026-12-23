@@ -79,3 +79,18 @@ describe('formatarMinutos', () => {
     expect(formatarMinutos(dia * 12)).toBe('100h');
   });
 });
+
+describe('formatarPercentual (B56)', () => {
+  it('uma casa, sempre para baixo, sem perder casa por erro do double', async () => {
+    const { formatarPercentual } = await import('./formatters');
+    expect(formatarPercentual(99.99)).toBe('99.9');
+    expect(formatarPercentual(99.9958)).toBe('99.9');
+    expect(formatarPercentual(0.3)).toBe('0.3');
+    expect(formatarPercentual(57.3)).toBe('57.3');
+    expect(formatarPercentual(66.66)).toBe('66.6');
+    expect(formatarPercentual(4.1)).toBe('4.1');
+    expect(formatarPercentual(0.29)).toBe('0.2');
+    expect(formatarPercentual(100)).toBe('100.0');
+    expect(formatarPercentual(undefined)).toBe('0.0');
+  });
+});

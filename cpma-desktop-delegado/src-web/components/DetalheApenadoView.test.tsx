@@ -200,3 +200,14 @@ describe('gerar outro PIN do totem cancela o anterior (B90)', () => {
     await vi.waitFor(() => expect(pinsPedidos()).toHaveLength(1));
   });
 });
+
+describe('percentual da pena (B56)', () => {
+  it('faltando 1 minuto mostra 99.9%, nao 100.0%', async () => {
+    penas = [pena(7, '2026-01-10', 400)];
+    registros = [registro(31, 7, '2026-01-12', 400 * 60 - 1)];
+    abrir();
+    await screen.findByText(/^399h59 cumpridas de 400h/);
+    expect(screen.getByText('Progresso da Pena: 99.9%')).toBeTruthy();
+    expect(screen.queryByText('Progresso da Pena: 100.0%')).toBeNull();
+  });
+});

@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { CheckCircle2, Clock, Building2, Calendar, FileText, Printer, LogOut, Award } from 'lucide-react';
 import { ProntuarioApenado } from '../types';
-import { fimDoDia, formatarDataBr, formatarMinutos, horasDaPena, inicioDoDia, mascararCpf, nomeDaInstituicao } from '../utils/prontuario';
+import { fimDoDia, formatarDataBr, formatarMinutos, formatarPercentual, horasDaPena, inicioDoDia, mascararCpf, nomeDaInstituicao } from '../utils/prontuario';
 
 export interface EtapaProntuarioProps {
   prontuario: ProntuarioApenado;
@@ -211,7 +211,7 @@ export const EtapaProntuario: React.FC<EtapaProntuarioProps> = ({ prontuario, se
                     Progresso Total de Cumprimento
                   </span>
                   <span className="text-emerald-400 text-sm">
-                    {horas.percentual.toFixed(1)}%
+                    {formatarPercentual(horas.percentual)}%
                   </span>
                 </div>
                 <div className="h-4 w-full overflow-hidden rounded-full bg-slate-800 p-0.5">

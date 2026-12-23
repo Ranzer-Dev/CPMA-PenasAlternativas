@@ -77,3 +77,18 @@ describe('privacidade e datas', () => {
 
 it.each([[undefined, '0h'], [5, '0h05'], [240, '4h'], [500, '8h20']])(
   'duracao %s -> %s', (minutos, esperado) => expect(formatarMinutos(minutos)).toBe(esperado));
+
+describe('formatarPercentual (B56)', () => {
+  it('uma casa, sempre para baixo, sem perder casa por erro do double', async () => {
+    const { formatarPercentual } = await import('./prontuario');
+    expect(formatarPercentual(99.99)).toBe('99.9');
+    expect(formatarPercentual(99.9958)).toBe('99.9');
+    expect(formatarPercentual(0.3)).toBe('0.3');
+    expect(formatarPercentual(57.3)).toBe('57.3');
+    expect(formatarPercentual(26.25)).toBe('26.2');
+    expect(formatarPercentual(41)).toBe('41.0');
+    expect(formatarPercentual(0.29)).toBe('0.2');
+    expect(formatarPercentual(100)).toBe('100.0');
+    expect(formatarPercentual(null)).toBe('0.0');
+  });
+});

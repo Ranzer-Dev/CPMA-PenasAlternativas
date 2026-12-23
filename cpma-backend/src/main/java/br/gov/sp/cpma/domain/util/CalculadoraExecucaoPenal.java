@@ -43,8 +43,11 @@ public final class CalculadoraExecucaoPenal {
         if (horasCumpridas >= horasTotais) {
             return 100.0;
         }
-        double percentual = (horasCumpridas / horasTotais) * 100.0;
-        return arredondarDuasCasas(percentual);
+        // Para baixo: 100% so quando nao falta nenhum minuto.
+        return BigDecimal.valueOf(horasCumpridas)
+                .multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(horasTotais), 2, RoundingMode.DOWN)
+                .doubleValue();
     }
 
     /** Cumprida quando os minutos trabalhados alcancam o total de horas da pena. */
@@ -69,8 +72,8 @@ public final class CalculadoraExecucaoPenal {
         if (horasTotais <= 0 || horasSemanais <= 0) {
             return 0;
         }
-        double semanas = (double) horasTotais / (double) horasSemanais;
-        return (int) Math.ceil(semanas * 7.0);
+        // Teto em inteiros: a conta em double dava 1 dia a mais em divisoes exatas (29 h a 7 h/semana).
+        return Math.toIntExact((horasTotais * 7L + horasSemanais - 1) / horasSemanais);
     }
 
     public static LocalDate calcularDataTerminoEstimada(LocalDate dataInicio, int horasTotais, int horasSemanais) {
@@ -79,17 +82,6 @@ public final class CalculadoraExecucaoPenal {
         }
         int diasNecessarios = calcularDiasNecessarios(horasTotais, horasSemanais);
         return dataInicio.plusDays(diasNecessarios);
-    }
-
-    public static LocalDate recalcularTerminoComFaltas(LocalDate terminoOriginal, int horasFaltas, int horasSemanais) {
-        if (terminoOriginal == null) {
-            throw new IllegalArgumentException("Data de termino original nao pode ser nula");
-        }
-        if (horasFaltas <= 0 || horasSemanais <= 0) {
-            return terminoOriginal;
-        }
-        int diasCompensatorios = (int) Math.ceil(((double) horasFaltas / (double) horasSemanais) * 7.0);
-        return terminoOriginal.plusDays(diasCompensatorios);
     }
 
     private static double arredondarDuasCasas(double valor) {

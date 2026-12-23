@@ -7,7 +7,7 @@ import {
   CodigoAcessoResponse,
 } from '../types';
 import { api, normalizarFotoBase64 } from '../services/api';
-import { formatarCPF, formatarData, formatarMinutos, formatarTelefone } from '../utils/formatters';
+import { formatarCPF, formatarData, formatarMinutos, formatarPercentual, formatarTelefone } from '../utils/formatters';
 import {
   ArrowLeft,
   Printer,
@@ -385,7 +385,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           <div className="space-y-3">
             <div className="flex justify-between text-xs font-bold text-slate-700">
               <span>
-                Progresso da Pena: {resumo ? `${Number(resumo.percentualConcluido || 0).toFixed(1)}%` : '—'}
+                Progresso da Pena: {resumo ? `${formatarPercentual(resumo.percentualConcluido)}%` : '—'}
               </span>
               <span>
                 {resumo ? formatarMinutos(resumo.minutosCumpridos) : '—'} cumpridas de {penaAtiva.horasTotais}h totais

@@ -34,3 +34,16 @@ describe('horas que nao carregaram no totem (B15)', () => {
     expect(screen.getByText('Em Cumprimento')).toBeTruthy();
   });
 });
+
+describe('percentual do prontuario (B56)', () => {
+  it('faltando minutos nao mostra 100%: arredonda para baixo', () => {
+    abrir(prontuario({ ...(contrato.resumo.corpo as any), percentualConcluido: 99.99 }, false));
+    expect(screen.getByText('99.9%')).toBeTruthy();
+    expect(screen.queryByText('100.0%')).toBeNull();
+  });
+
+  it('26,25% aparece como 26,2%, nao 26,3%', () => {
+    abrir(prontuario(contrato.resumo.corpo, false));
+    expect(screen.getByText('26.2%')).toBeTruthy();
+  });
+});

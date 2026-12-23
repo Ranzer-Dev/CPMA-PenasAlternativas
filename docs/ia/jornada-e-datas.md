@@ -50,7 +50,7 @@ Correcao (`DELETE /registros-trabalho/{id}` -> `RegistroTrabalhoService.excluir`
 Resumo (`GET /penas/{id}/resumo` e `GET /registros-trabalho/pena/{id}/resumo`, mesmo `obterResumo`):
 - `minutosCumpridos` = soma no banco; `minutosRestantes` = `horasTotais * 60` menos isso, minimo 0;
 - `status` = `CONCLUIDA` quando `minutosRestantes == 0`, senao `EM_CUMPRIMENTO`. Decide pelos minutos, nao pelas horas decimais;
-- `percentualConcluido` calculado sobre minutos, 2 casas, 100 quando completo.
+- `percentualConcluido` calculado sobre minutos, 2 casas arredondadas para baixo: so da 100 quando nao falta nenhum minuto (B56). As telas mostram 1 casa, tambem para baixo, com `formatarPercentual` (`cpma-desktop-delegado/src-web/utils/formatters.ts`, `cpma-desktop-totem/src-web/utils/prontuario.ts`).
 
 Onde cada tela mostra:
 - Folha de ponto: `cpma-desktop-delegado/src-web/components/CadastroRegistroDeTrabalhoView.tsx` mostra previa em `formatarMinutos` (ex.: 500 -> `8h20`) e envia so os horarios. A previa nao e gravada. Marca "Mais de 8h no dia" somando so as linhas da grade. Depois de salvar, se o servidor mandar `aviso`, a tela mostra um por dia e fica aberta; sem aviso, volta ao inicio.

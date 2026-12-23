@@ -133,33 +133,41 @@ public class CalculadoraExecucaoPenalTest {
     }
 
     @Test
-    @DisplayName("Deve recalcular termino compensando horas de faltas justificadas ou nao")
-    void deveRecalcularTerminoComFaltas() {
-        LocalDate terminoOriginal = LocalDate.of(2026, 6, 1);
-        int horasFaltas = 14;
-        int horasSemanais = 7;
-
-        LocalDate novoTermino = CalculadoraExecucaoPenal.recalcularTerminoComFaltas(terminoOriginal, horasFaltas, horasSemanais);
-        assertEquals(LocalDate.of(2026, 6, 15), novoTermino);
-
-        LocalDate mesmoTermino = CalculadoraExecucaoPenal.recalcularTerminoComFaltas(terminoOriginal, 0, 7);
-        assertEquals(terminoOriginal, mesmoTermino);
-    }
-
-    @Test
-    @DisplayName("Deve lancar excecao ao recalcular termino com data original nula")
-    void deveLancarExcecaoAoRecalcularTerminoComDataNula() {
-        assertThrows(IllegalArgumentException.class, () ->
-                CalculadoraExecucaoPenal.recalcularTerminoComFaltas(null, 10, 7));
-    }
-
-    @Test
     @DisplayName("Dias necessarios: qualquer hora positiva conta; zero ou negativo da zero dias")
     void diasNecessariosNosLimites() {
         assertEquals(1, CalculadoraExecucaoPenal.calcularDiasNecessarios(1, 7));
         assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(0, 7));
         assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(10, 0));
         assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(-5, 7));
+    }
+
+    @Test
+    @DisplayName("B53: 29 h a 7 h por semana sao 29 dias, nao 30")
+    void diasNecessariosExatosNaoGanhamUmDia() {
+        assertEquals(29, CalculadoraExecucaoPenal.calcularDiasNecessarios(29, 7));
+        assertEquals(LocalDate.of(2026, 1, 30),
+                CalculadoraExecucaoPenal.calcularDataTerminoEstimada(LocalDate.of(2026, 1, 1), 29, 7));
+    }
+
+    @Test
+    @DisplayName("B53: dias necessarios = teto de horas x 7 / horas por semana, em qualquer combinacao")
+    void diasNecessariosIguaisAoTetoInteiro() {
+        for (int horas = 1; horas <= 5000; horas++) {
+            for (int semanais = 1; semanais <= 168; semanais++) {
+                int esperado = Math.toIntExact((horas * 7L + semanais - 1) / semanais);
+                int obtido = CalculadoraExecucaoPenal.calcularDiasNecessarios(horas, semanais);
+                if (esperado != obtido) {
+                    fail(horas + " h a " + semanais + " h/semana: esperado " + esperado + ", obtido " + obtido);
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("B56: faltando 1 minuto o percentual nao chega a 100")
+    void percentualNaoMostra100ComTempoRestante() {
+        assertEquals(99.99, CalculadoraExecucaoPenal.calcularPercentualCumprido(24000.0, 23999.0), 0.0);
+        assertEquals(66.66, CalculadoraExecucaoPenal.calcularPercentualCumprido(150.0, 100.0), 0.0);
     }
 
     @Test

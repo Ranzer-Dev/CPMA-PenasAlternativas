@@ -107,3 +107,11 @@ function paraMinutos(hora: string): number {
   const [h, m] = hora.split(':').map(Number);
   return (h || 0) * 60 + (m || 0);
 }
+
+/**
+ * Percentual com uma casa, sempre para baixo: 99,99 -> "99.9", para nao mostrar 100% faltando minutos (B56).
+ * A folga de 1e-9 evita que o erro do double tire uma casa de um valor exato.
+ */
+export function formatarPercentual(percentual?: number | null): string {
+  return (Math.floor((percentual || 0) * 10 + 1e-9) / 10).toFixed(1);
+}
