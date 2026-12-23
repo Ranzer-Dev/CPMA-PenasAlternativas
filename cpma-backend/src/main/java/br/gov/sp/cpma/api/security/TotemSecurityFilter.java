@@ -17,6 +17,7 @@ import org.springframework.web.util.HtmlUtils;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 50)
@@ -34,7 +35,18 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LogAcessoApenadoRepository logAcessoRepository;
 
+    /** Bloqueios gravados por IP a cada minuto, e quantos IPs no minuto (B71). */
+    private static final int REGISTROS_POR_IP = 5;
+    private static final int IPS_POR_MINUTO = 100;
+
+    private LimiteDeRegistros limiteDeRegistros = new LimiteDeRegistros(Clock.systemUTC(), REGISTROS_POR_IP, IPS_POR_MINUTO);
+
     public TotemSecurityFilter() {
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void usarRelogio(Clock relogio) {
+        limiteDeRegistros = new LimiteDeRegistros(relogio, REGISTROS_POR_IP, IPS_POR_MINUTO);
     }
 
     public TotemSecurityFilter(LogAcessoApenadoRepository logAcessoRepository) {
@@ -107,7 +119,7 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
     }
 
     private void registrarLogTentativa(String ip, MetodoAcesso metodo, String mensagem) {
-        if (logAcessoRepository != null) {
+        if (logAcessoRepository != null && limiteDeRegistros.podeRegistrar(ip)) {
             try {
                 LogAcessoApenado log = new LogAcessoApenado();
                 log.setMetodo(metodo);

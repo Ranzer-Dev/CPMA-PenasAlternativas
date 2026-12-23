@@ -8,13 +8,22 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.WebMvcTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.mock.mockito.MockBean;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+
 import static org.hamcrest.Matchers.containsString;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
 import static org.hamcrest.Matchers.not;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -26,7 +35,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * propriedade antiga cpma.security.trust-forwarded-for ligada (B69).
  */
 @WebMvcTest(TotemController.class)
-@Import(TotemSecurityFilter.class)
+@Import({TotemSecurityFilter.class, TotemSecurityFilterProxyTest.RelogioParado.class})
 @TestPropertySource(properties = {
         "cpma.totem.allowed-ips=127.0.0.0/8",
         "cpma.security.trust-forwarded-for=true"
@@ -56,6 +65,26 @@ public class TotemSecurityFilterProxyTest {
                         .header("X-Forwarded-For", "127.0.0.1"))
                 .andExpect(status().isForbidden())
                 .andExpect(jsonPath("$.code").value("UNAUTHORIZED_NETWORK_IP"));
+    }
+
+    @Test
+    @DisplayName("B71: o mesmo IP bloqueado 8 vezes no minuto grava 5 registros; outro IP grava o seu")
+    void bloqueiosRepetidosGravamAteOLimite() throws Exception {
+        for (int i = 0; i < 8; i++) {
+            mockMvc.perform(get("/totem/etapa1/validar-codigo").with(vindoDe("203.0.113.9"))).andExpect(status().isForbidden());
+        }
+        verify(logAcessoRepository, times(5)).save(any());
+
+        mockMvc.perform(get("/totem/etapa1/validar-codigo").with(vindoDe("203.0.113.10"))).andExpect(status().isForbidden());
+        verify(logAcessoRepository, times(6)).save(any());
+    }
+
+    @TestConfiguration
+    static class RelogioParado {
+        @Bean
+        Clock relogio() {
+            return Clock.fixed(Instant.parse("2026-12-23T10:00:30Z"), ZoneOffset.UTC);
+        }
     }
 
     @Test
