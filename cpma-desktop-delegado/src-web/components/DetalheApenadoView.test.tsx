@@ -172,3 +172,31 @@ describe('pena cumprida (B55)', () => {
     expect(screen.queryByText('Concluída')).toBeNull();
   });
 });
+
+describe('gerar outro PIN do totem cancela o anterior (B90)', () => {
+  const pinsPedidos = () =>
+    (fetch as unknown as ReturnType<typeof vi.fn>).mock.calls.filter(([url]) => String(url).endsWith('/totem/codigo-temporario'));
+
+  it('pergunta antes; sem confirmar, nenhum PIN e gerado', async () => {
+    const confirmar = vi.fn((_texto: string) => false);
+    vi.stubGlobal('confirm', confirmar);
+    abrir();
+    await screen.findByText('Gerar PIN Totem (24h)');
+
+    fireEvent.click(screen.getByText('Gerar PIN Totem (24h)'));
+
+    expect(confirmar).toHaveBeenCalledOnce();
+    expect(confirmar.mock.calls[0][0]).toContain('deixa de valer');
+    expect(pinsPedidos()).toHaveLength(0);
+  });
+
+  it('confirmado, gera o PIN', async () => {
+    vi.stubGlobal('confirm', () => true);
+    abrir();
+    await screen.findByText('Gerar PIN Totem (24h)');
+
+    fireEvent.click(screen.getByText('Gerar PIN Totem (24h)'));
+
+    await vi.waitFor(() => expect(pinsPedidos()).toHaveLength(1));
+  });
+});

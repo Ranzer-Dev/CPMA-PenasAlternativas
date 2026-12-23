@@ -119,7 +119,12 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
     setPenaId(id);
   };
 
+  // O servidor cancela o PIN ativo ao gerar outro: quem ja recebeu um nao entra mais com ele (B90).
   const handleGerarCodigoTotem = async () => {
+    const confirmado = confirm(
+      `Gerar um PIN novo para ${usuario.nome}? Se ele já recebeu um PIN que ainda vale, aquele deixa de valer e só o novo entra no totem.`
+    );
+    if (!confirmado) return;
     setGerandoCodigo(true);
     setErroAcao(null);
     try {
