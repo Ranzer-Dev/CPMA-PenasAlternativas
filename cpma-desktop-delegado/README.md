@@ -34,7 +34,7 @@ O aplicativo adota layout estilo SaaS moderno composto por:
 1. **`Sidebar.tsx` (Menu Lateral Retrátil)**:
    - **Topo**: Brasão do Estado de São Paulo (`/images/logoSP.png`), sigla CPMA e badge "SaaS".
    - **VISÃO GERAL**: `dashboard` (Painel Geral).
-   - **EXECUÇÃO PENAL**: `usuarios` (Apenados), `penas` (Penas Alternativas), `instituicoes` (Instituições Conveniadas), `pontos` (Frequência / Ponto).
+   - **EXECUÇÃO PENAL**: `usuarios` (Apenados), `penas` (Penas Alternativas), `instituicoes` (Instituições), `pontos` (Frequência / Ponto), `facial` (Biometria Facial: identifica o apenado por uma foto, com `POST /totem/reconhecer`).
    - **AUDITORIA & CONFORMIDADE**: `auditoria` (Trilha de Auditoria).
    - **Rodapé**: Cartão do delegado logado com avatar, indicador de status "Sessão Ativa" e botão de encerramento de sessão (`logout`).
 2. **`HeaderSaaS.tsx` (Topbar de Produtividade)**:
@@ -64,40 +64,37 @@ O aplicativo adota layout estilo SaaS moderno composto por:
   - Exibe lista suspensa de resultados com avatar, nome, CPF formatado e código do processo.
   - Ao clicar no resultado, dispara `onSelecionarApenado(u)` abrindo o `DetalheApenadoView`.
 
-### `DetalheApenadoView.tsx` (Prontuário Completo do Apenado)
-- **Cabeçalho**: Foto 3x4 do apenado, dados cadastrais (CPF, RG, Data de Nascimento, Telefone, Endereço).
-- **Resumo da Pena**: Total de horas atribuídas, horas cumpridas, saldo devedor e barra de progresso visual.
-- **Tabela de Histórico**: Registros de presença, comparecimentos manuais e faltas justificadas.
-- **Geração de PIN do Totem**: Emite o código numérico de 6 dígitos temporário para que o apenado possa fazer autoatendimento no totem externo.
+### `DetalheApenadoView.tsx` (Ficha do Apenado)
+- **Cabeçalho**: foto, CPF, data de nascimento, telefone, endereço e observação.
+- **Resumo da pena**: horas da pena, minutos cumpridos, saldo e barra de progresso; pena cumprida aparece como "Concluída" e não recebe mais jornada.
+- **Registros de trabalho**: jornadas lançadas, com exclusão (que pede confirmação).
+- **PIN do Totem**: "Gerar PIN Totem (24h)" pede confirmação e chama `POST /totem/codigo-temporario` com validade de 1440 minutos; o PIN anterior do apenado deixa de valer.
 
 ### `CadastroUsuarioView.tsx` (Formulário do Apenado)
-- Cadastro e edição de apenados.
-- Validação algorítmica de CPF (`limparCPF`, `validarCPF`).
-- Captura de foto via webcam ou upload de imagem.
+- Cadastro e edição de apenados, com conferência do CPF (`limparCPF`, `validarCPF`).
+- Foto pela webcam ou por arquivo; o servidor confere se há um rosto.
+- A edição envia a versão que abriu: se o apenado foi alterado depois, o servidor recusa e a tela mostra o motivo.
 
 ### `CadastroPenaView.tsx`
-- Vinculação de processos criminais, varas de origem, número do processo judicial, total de horas fixadas na sentença e prazos legais de cumprimento.
+- Tipo de pena, instituição principal e outras, início, horas semanais e totais, término estimado pelo servidor (editável) e um campo livre "Descrição / Processo".
 
 ### `CadastroInstituicaoView.tsx`
-- Cadastro de escolas, ONGs, hospitais e entidades públicas parceiras conveniadas para acolher os prestadores de serviço à comunidade.
+- Cadastro de instituições parceiras, com tipo e dias e horários de disponibilidade.
 
 ### `CadastroRegistroDeTrabalhoView.tsx`
-- Lançamento manual de folhas de ponto, abono de horas, controle de atrasos e atestados médicos.
+- Folha de ponto: uma linha por jornada (entrada, almoço, volta e saída). "Adicionar Mês" monta as segundas e quartas do mês. Não há abono, atraso nem atestado.
+
+### `IdentificacaoFacialView.tsx`
+- Identifica o apenado por uma foto tirada na hora.
 
 ### `AuditoriaView.tsx`
-- Visualização de logs de auditoria e conformidade técnica (LGPD, tentativas de acesso, alterações cadastrais e lançamentos de penas).
+- Tentativas de acesso no totem e ações dos administradores (cadastros, edições, exclusões e PINs gerados).
 
 ---
 
-## 5. Armazenamento de Dados e Comunicação com Backend
-- **MockStore (`data/mockStore.ts`)**:
-  - Fornece fallback resiliente em memória caso o backend Spring Boot ou PostgreSQL local esteja indisponível durante testes.
-  - Mantém tabelas de administradores, apenados, penas, instituições e registros de frequência.
-- **APIs REST (`/api/v1/*`)**:
-  - `GET /api/v1/usuarios`: Lista todos os apenados.
-  - `GET /api/v1/instituicoes`: Lista instituições parceiras.
-  - `GET /api/v1/penas`: Lista processos e penas ativas.
-  - `POST /api/v1/totem/etapa1/gerar-codigo`: Gera PIN de 6 dígitos para o Totem.
+## 5. Comunicação com o Backend
+- Toda chamada passa por `src-web/services/api.ts`, com o token do administrador. Não há dados de reserva em memória: sem o servidor, a tela mostra o erro.
+- Rotas e formatos: `docs/ia/api.md` e `docs/ia/delegado.md` na raiz do repositório.
 
 ---
 

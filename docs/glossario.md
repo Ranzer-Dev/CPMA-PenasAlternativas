@@ -6,10 +6,10 @@ Termos usados no código, na API e nas telas, com o nome técnico correspondente
 
 | Termo | No código | Significado |
 |---|---|---|
-| **Apenado** | `Usuario` (tabela `Usuario`) | Pessoa que cumpre pena ou medida alternativa. No código se chama "usuário", mas não faz login no painel: acessa apenas o Totem. |
+| **Apenado** | `Usuario` (tabela `usuario`) | Pessoa que cumpre pena ou medida alternativa. No código se chama "usuário", mas não faz login no painel: acessa apenas o Totem. |
 | **Código do apenado** | `Usuario.codigo` | Código individual de cada apenado, informado no cadastro e trocado pelo da pena a cada pena nova. Pode ser igual ao de outro apenado: quem identifica a pessoa é o CPF. O backend não define um formato. |
 | **Delegado / Administrador** | `Administrador` | Servidor do CPMA que opera o painel administrativo. Cadastra apenados e emite códigos de acesso. |
-| **Nível de permissão** | `Administrador.nivelPermissao` | Inteiro enviado no JWT do administrador. O admin padrão criado pelo `DataInitializer` tem nível `1`. O código não define outros níveis. |
+| **Nível de permissão** | `Administrador.nivelPermissao` | Inteiro enviado no JWT do administrador. A conta criada no primeiro acesso (`AuthService.primeiroAcesso`) tem nível `1`. O código não define outros níveis. |
 
 ## Pena e cumprimento
 
@@ -25,7 +25,7 @@ Termos usados no código, na API e nas telas, com o nome técnico correspondente
 | **Registro de trabalho / frequência** | `RegistroDeTrabalho` | Um dia trabalhado, com os horários e os minutos cumpridos (`minutosCumpridos`). O servidor recusa dia futuro ou anterior à pena e horários que coincidam com outro registro do mesmo dia. |
 | **Turno** | `horarioInicio`, `horarioAlmoco`, `horarioVolta`, `horarioSaida` | O dia tem até dois turnos: início → almoço e volta → saída. Os minutos do dia saem desses horários (`Jornada`), sem arredondamento. Não há turno noturno. |
 | **LEP** | `CalculadoraExecucaoPenal` | Lei de Execução Penal. Referência de no máximo **8 h por dia** e no mínimo **7 h por semana**. Passar de 8 h no dia só gera aviso ao lançar a jornada; o mínimo semanal não é conferido. |
-| **Término estimado** | `CalculadoraExecucaoPenal.calcularDataTerminoEstimada` | Data de início + `ceil(horasTotais / horasSemanais × 7)` dias. Faltas empurram o término na mesma proporção. |
+| **Término estimado** | `CalculadoraExecucaoPenal.calcularDataTerminoEstimada` | Data de início + `ceil(horasTotais / horasSemanais × 7)` dias, calculada pelo servidor quando o delegado não informa o término; o término informado prevalece. Faltas não mudam o término. |
 | **Chave de idempotência** | `Pena.chaveIdempotencia` | Identifica um envio do cadastro de pena. Reenviar a mesma chave devolve a pena já criada, sem duplicar nem avançar o código do apenado. |
 
 ## Instituições
@@ -33,7 +33,7 @@ Termos usados no código, na API e nas telas, com o nome técnico correspondente
 | Termo | No código | Significado |
 |---|---|---|
 | **Instituição parceira** | `Instituicao` | Entidade que recebe apenados para prestação de serviços. |
-| **Tipo de instituição** | `TipoInstituicao` (tabela `tipoDeInstituição`) | Categoria da instituição. |
+| **Tipo de instituição** | `TipoInstituicao` (tabela `"tipo_de_instituição"`; a entidade declara `tipoDeInstituição` e o Hibernate converte) | Categoria da instituição. |
 | **Disponibilidade** | `DisponibilidadeInstituicao` | Horários em que a instituição recebe apenados, por dia da semana, com até dois turnos. |
 
 ## Totem e acesso do apenado
@@ -43,8 +43,8 @@ Termos usados no código, na API e nas telas, com o nome técnico correspondente
 | **Terminal Totem** | `cpma-desktop-totem` | Computador de autoatendimento, em modo kiosk, onde o apenado consulta o próprio prontuário. |
 | **Chave do terminal** | header `X-Totem-Terminal-Key`, `cpma.totem.terminal-key` | Segredo que identifica um Totem autorizado perante a API. |
 | **Whitelist de rede** | `cpma.totem.allowed-ips` | Endereços e faixas CIDR da LAN de onde as rotas `/totem` aceitam chamadas. |
-| **Código de acesso** | `CodigoAcessoApenado` | Código numérico de **6 dígitos** que o Delegado gera para o apenado. Vale 60 minutos por padrão. Gerar um novo cancela o anterior. |
-| **Status do código** | `CodigoAcessoApenado.status` | `ATIVO` (pode ser usado), `USADO` (já consumido) ou `CANCELADO` (substituído por um novo). |
+| **Código de acesso** | `CodigoAcessoApenado` | Código numérico de **6 dígitos** que o Delegado gera para o apenado. Sem validade no pedido, vale 60 minutos; o painel pede 1440 (24 h). Gerar um novo cancela o anterior, e o painel pede confirmação antes. |
+| **Status do código** | `CodigoAcessoApenado.status` | `ATIVO` (pode ser usado), `USADO` (já consumido), `CANCELADO` (substituído por um novo) ou `EXPIRADO` (só do sistema antigo: hoje o vencimento sai de `dataExpiracao`). |
 | **2FA do Totem** | `/totem/etapa1/validar-codigo` e `/totem/etapa2/validar-biometria` | Acesso em duas etapas: primeiro o código, depois a verificação facial contra `Usuario.foto`. Só a etapa 2 emite o token de sessão. |
 | **Token de sessão do apenado** | `TokenService.gerarTokenSessaoApenado` | JWT que dá acesso apenas aos dados do próprio apenado (regra em `AdminAuthFilter`). |
 | **Foto de referência** | `Usuario.foto` | Foto do apenado em Base64, usada como referência na verificação facial. |

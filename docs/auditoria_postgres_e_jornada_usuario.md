@@ -1,5 +1,7 @@
 # Auditoria Técnica da Branch PostgreSQL e Mapeamento Completo da Jornada do Usuário (CPMA)
 
+> **Documento histórico.** Descreve a branch antiga `postgres` (JDBC, JavaFX, SQLite) e um retrato inicial da API. Não descreve o sistema atual: várias afirmações daqui não valem mais (por exemplo, senha com BCrypt, Hibernate criando o esquema, totem autenticado por token JWT do administrador e totem chamando o serviço facial). O sistema atual está em `CLAUDE.md` e `docs/ia/`; segurança, em `docs/ia/seguranca.md`.
+
 > **Data de Emissão:** 27 de Setembro de 2026  
 > **Sistema:** CPMA — Central de Penas e Medidas Alternativas (Tribunal de Justiça / Secretaria da Administração Penitenciária - SP)  
 > **Escopo da Análise:** Auditoria aprofundada da branch `postgres` (arquitetura legada/monolítica JDBC), comparativo com a arquitetura desacoplada (`feat/ApiServerBackend`), mapeamento integral de todas as telas, caminhos e ações para Administradores e Consumidores do Kiosk (Totem).

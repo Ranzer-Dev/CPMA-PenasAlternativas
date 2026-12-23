@@ -25,7 +25,7 @@ CPMA-PenasAlternativas/
 
 ## 🏛️ Arquitetura de Software (Modelo C4)
 
-A arquitetura está descrita nos quatro níveis do **Modelo C4**, do contexto até o esquema de dados. Os diagramas abaixo são renderizados pelo GitHub (Mermaid). Uma versão estendida, com diagramas UML, está em [`arquitetura_c4_model.html`](arquitetura_c4_model.html).
+A arquitetura está descrita nos quatro níveis do **Modelo C4**, do contexto até o esquema de dados. Os diagramas abaixo são renderizados pelo GitHub (Mermaid).
 
 ### Nível 1: Contexto do Sistema
 
@@ -118,7 +118,7 @@ flowchart TB
     end
 
     subgraph Util["domain.util"]
-        Calc["CalculadoraExecucaoPenal<br><i>Horas, turnos, limites da LEP e término</i>"]
+        Calc["CalculadoraExecucaoPenal<br><i>Horas, estimativa do término e pena cumprida</i>"]
         CodPena["CodigoPenaCalculator"]
         Hasher["PasswordHasher<br><i>SHA-256</i>"]
         CpfU["Cpf<br><i>Dígitos verificadores</i>"]
@@ -194,7 +194,7 @@ sequenceDiagram
 
 ### Nível 4: Modelo de Dados
 
-As entidades JPA do pacote `domain.entity` mapeiam uma a uma as tabelas do PostgreSQL. O esquema é criado e atualizado pelo Flyway, com as migrações de `cpma-backend/src/main/resources/db/migration`, aplicadas quando o backend sobe. A foto do apenado, usada como referência biométrica, fica em `Usuario.foto` (Base64). A tabela de tipos se chama `tipoDeInstituição` no banco.
+As entidades JPA do pacote `domain.entity` mapeiam uma a uma as tabelas do PostgreSQL. O esquema é criado e atualizado pelo Flyway, com as migrações de `cpma-backend/src/main/resources/db/migration`, aplicadas quando o backend sobe. A foto do apenado, usada como referência biométrica, fica em `Usuario.foto` (Base64). A tabela de tipos se chama `"tipo_de_instituição"` no banco (com aspas, por causa do acento); a entidade declara `tipoDeInstituição` e o Hibernate converte o nome.
 
 ```mermaid
 erDiagram
@@ -347,7 +347,7 @@ A migração V2 converte os dados antigos. O que não pôde ser convertido, ou c
 
 O painel envia `chaveIdempotencia` (UUID) em `POST /penas`. Se a resposta se perder e o delegado salvar de novo, o servidor reconhece a chave e devolve a pena já criada. A mesma chave com dados diferentes é recusada com `409 PENA_JA_CADASTRADA`. Sem a chave, cada pedido cria uma pena.
 
-A data de término é calculada só pelo servidor: se a estimativa não responder, o painel deixa o campo vazio e a data é calculada ao salvar.
+A data de término é estimada pelo servidor (`POST /penas/estimativa`), e o delegado pode mudá-la: o término informado prevalece. Se a estimativa não responder, o painel deixa o campo vazio e o servidor calcula a data ao salvar.
 
 ## 🛠️ Tecnologias Utilizadas
 
@@ -366,10 +366,20 @@ Inicie o PostgreSQL localmente na porta `5432` (banco `cpma`) ou via Docker:
 docker compose up -d
 ```
 
-Variáveis de ambiente suportadas pelo `cpma-backend` (com valores padrão):
-- `CPMA_DB_URL` (`jdbc:postgresql://127.0.0.1:5432/cpma`)
-- `CPMA_DB_USER` (`postgres`)
-- `CPMA_DB_PASS` (`postgres`)
+Variáveis de ambiente do `cpma-backend` (os padrões ficam em `cpma-backend/src/main/resources/application.properties`; não copie valores de senha ou chave para documentos):
+
+| Variável | Propriedade | Para que serve |
+|---|---|---|
+| `CPMA_DB_URL` | `spring.datasource.url` | Banco do sistema. O padrão é o PostgreSQL local na porta 5432, e subir o backend aplica as migrações nele. |
+| `CPMA_DB_USER`, `CPMA_DB_PASS` | `spring.datasource.username`, `spring.datasource.password` | Usuário e senha do banco. Troque os do `docker-compose.yml` em instalação real. |
+| `CPMA_JWT_SECRET` | `cpma.security.jwt.secret` | Segredo que assina os tokens. Sem ele, o servidor sorteia um a cada início e as sessões abertas caem. |
+| `CPMA_TOTEM_TERMINAL_KEY` | `cpma.totem.terminal-key` | Chave que o totem envia em `X-Totem-Terminal-Key`. Defina uma própria; o totem usa a mesma em `CPMA_TERMINAL_KEY`. |
+| `CPMA_TOTEM_ALLOWED_IPS` | `cpma.totem.allowed-ips` | IPs de onde o totem pode chamar as etapas. |
+| `CPMA_PAINEL_ALLOWED_IPS` | `cpma.painel.allowed-ips` | IPs de onde o painel pode entrar como administrador. |
+| `CPMA_SERVER_ADDRESS` | `server.address` | Endereço em que a API escuta. O padrão `127.0.0.1` vale para o PC único. |
+| `CPMA_LOG_FILE` | `logging.file.name` | Arquivo de log do backend. |
+
+Do totem (`cpma-desktop-totem/electron/main.cjs`): `CPMA_SERVER_IP`, `CPMA_SERVER_PORT`, `CPMA_API_URL`, `CPMA_TERMINAL_ID`, `CPMA_TERMINAL_KEY`, `CPMA_KIOSK`. Do painel: `CPMA_API_URL`. Servidor e totem em máquinas diferentes: veja `docs/ia/seguranca.md` (sem criptografia na rede, use só rede exclusiva).
 
 ### 2. Iniciar o PC do Delegado (Servidor + Painel Administrativo)
 
