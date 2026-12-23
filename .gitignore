@@ -60,6 +60,10 @@ dist-electron/
 ### Arquivos de Configuração e Senhas (NÃO ENVIAR) ###
 # Arquivo de propriedades do banco de dados com senhas
 db.properties
+# Variaveis de ambiente locais (CPMA_*): segredos nunca vao para o git
+.env
+.env.*
+!.env.example
 
 
 ### Sistema Operacional e Diversos ###
