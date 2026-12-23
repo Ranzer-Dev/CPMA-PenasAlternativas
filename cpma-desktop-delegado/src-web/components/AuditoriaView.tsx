@@ -10,6 +10,13 @@ interface AuditoriaViewProps {
 
 const LIMITE_LOGS = 150;
 
+/** Os niveis que AuditoriaService.nivelRisco grava: CRITICO (falha biometrica), ALERTA (outras falhas), NORMAL (B86). */
+function corDoRisco(nivel?: string): string {
+  if (nivel === 'CRITICO') return 'bg-red-100 text-red-800';
+  if (nivel === 'ALERTA') return 'bg-amber-100 text-amber-800';
+  return 'bg-slate-100 text-slate-600';
+}
+
 export const AuditoriaView: React.FC<AuditoriaViewProps> = ({ onVoltar }) => {
   const [logs, setLogs] = useState<LogAuditoriaDTO[]>([]);
   const [stats, setStats] = useState<EstatisticasAuditoriaDTO>({
@@ -66,8 +73,9 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({ onVoltar }) => {
 
   const carregarAuditoria = () => setVersao((v) => v + 1);
 
+  // Para baixo, como o percentual da pena: 199 de 200 e 99%, nao 100% (B86).
   const taxaSucesso =
-    stats.totalLogs > 0 ? Math.round((stats.totalSucessos / stats.totalLogs) * 100) : 100;
+    stats.totalLogs > 0 ? Math.floor((stats.totalSucessos / stats.totalLogs) * 100) : 100;
 
   const logsFiltrados = logs.filter((l) => {
     if (somenteFalhas && l.sucesso) return false;
@@ -209,13 +217,7 @@ export const AuditoriaView: React.FC<AuditoriaViewProps> = ({ onVoltar }) => {
                     </td>
                     <td className="py-2.5 px-3">
                       <span
-                        className={`px-2 py-0.5 rounded font-bold text-3xs uppercase ${
-                          log.nivelRisco === 'CRITICO'
-                            ? 'bg-red-100 text-red-800'
-                            : log.nivelRisco === 'ALTO'
-                            ? 'bg-amber-100 text-amber-800'
-                            : 'bg-slate-100 text-slate-600'
-                        }`}
+                        className={`px-2 py-0.5 rounded font-bold text-3xs uppercase ${corDoRisco(log.nivelRisco)}`}
                       >
                         {log.nivelRisco || 'NORMAL'}
                       </span>

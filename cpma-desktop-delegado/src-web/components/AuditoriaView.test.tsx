@@ -55,3 +55,30 @@ describe('lista da auditoria', () => {
     await screen.findByText(/150 mais recentes/);
   });
 });
+
+describe('risco e taxa na auditoria (B86)', () => {
+  const comDados = (estatisticas: unknown, logs: unknown[]) =>
+    vi.stubGlobal('fetch', vi.fn(async (url: string) =>
+      url.includes('estatisticas') ? json(200, estatisticas) : json(200, logs)));
+
+  it('cada nivel que o servidor grava tem sua etiqueta: ALERTA nao fica cinza como NORMAL', async () => {
+    comDados({ totalLogs: 3, totalSucessos: 1, totalFalhas: 2, falhasBiometricas: 1, falhasCodigo: 1 }, [
+      { idLog: 3, sucesso: false, metodo: 'FACIAL', mensagem: 'Rosto nao confere', nivelRisco: 'CRITICO' },
+      { idLog: 2, sucesso: false, metodo: 'PIN', mensagem: 'Codigo invalido', nivelRisco: 'ALERTA' },
+      { idLog: 1, sucesso: true, metodo: 'PIN', mensagem: 'ok', nivelRisco: 'NORMAL' },
+    ]);
+    render(<AuditoriaView onVoltar={() => {}} />);
+    await screen.findByText('Codigo invalido');
+    const etiqueta = (nivel: string) => screen.getAllByText(nivel).find((e) => e.tagName === 'SPAN')!.className;
+    expect(etiqueta('ALERTA')).toContain('bg-amber-100');
+    expect(etiqueta('CRITICO')).toContain('bg-red-100');
+    expect(etiqueta('NORMAL')).toContain('bg-slate-100');
+  });
+
+  it('199 sucessos em 200 mostram 99%, nao 100%', async () => {
+    comDados({ totalLogs: 200, totalSucessos: 199, totalFalhas: 1, falhasBiometricas: 0, falhasCodigo: 1 }, []);
+    render(<AuditoriaView onVoltar={() => {}} />);
+    expect(await screen.findByText('99%')).toBeTruthy();
+    expect(screen.queryByText('100%')).toBeNull();
+  });
+});

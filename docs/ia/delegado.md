@@ -61,7 +61,7 @@ Electron (`cpma-desktop-delegado/electron/main.cjs`, `cpma-desktop-delegado/elec
 - Folha de ponto (`CadastroRegistroDeTrabalhoView`): envia uma linha por vez a `POST /registros-trabalho`. Linha gravada sai da grade; linha recusada fica, com a data e o motivo no erro, e as seguintes ainda sao enviadas. "Adicionar Mês" (substitui a grade) e "Limpar Grade" pedem confirmacao quando ha linha com horas ou atividade digitadas (B88).
 - Edicao do apenado (`CadastroUsuarioView`): guarda a `versao` do apenado que abriu e a envia no `PUT` (`payloadDoUsuario`); depois de salvar, troca pela `versao` da resposta. Com 409 `EDICAO_DESATUALIZADA`, so mostra o motivo: abrir de novo traz os dados atuais (B59).
 - Ficha (`DetalheApenadoView`): mostra "Concluída" quando o `status` do resumo e `CONCLUIDA`. Nao recalcule na tela: a mesma regra do servidor recusa novas jornadas (B55).
-- Auditoria (`AuditoriaView`): termo e "apenas falhas" vao ao servidor (`GET /auditoria/logs?limite&termo&apenasFalhas`), que devolve os mais recentes ate o limite. Nao filtre so no painel: a lista que chegou e parcial. Teste: `AuditoriaView.test.tsx`. Abaixo, `AcoesDosAdministradores` lista o que cada administrador fez (`GET /auditoria/eventos?limite=150`).
+- Auditoria (`AuditoriaView`): termo e "apenas falhas" vao ao servidor (`GET /auditoria/logs?limite&termo&apenasFalhas`), que devolve os mais recentes ate o limite. Nao filtre so no painel: a lista que chegou e parcial. A etiqueta de risco segue os niveis que o servidor grava (`AuditoriaService.nivelRisco`: CRITICO vermelho, ALERTA amarelo, NORMAL cinza) e a taxa de sucesso arredonda para baixo (B86). Teste: `AuditoriaView.test.tsx`. Abaixo, `AcoesDosAdministradores` lista o que cada administrador fez (`GET /auditoria/eventos?limite=150`).
 - Os dados sao recarregados por GET depois de cada gravacao (`carregarDados`). Nao ha cache nem store global.
 - Subir o backend aplica as migracoes do Flyway no banco de `CPMA_DB_URL` (padrao: banco local, porta 5432). Os testes do painel nao tocam o banco.
 
@@ -72,7 +72,7 @@ Em `cpma-desktop-delegado`: `npx tsc --noEmit`, `npx vitest run`, `npx vite buil
 - Camada de API (sessao, 401, tempo limite, tentativas, URL): `cpma-desktop-delegado/src-web/services/api.test.ts`.
 - Formularios: `cpma-desktop-delegado/src-web/cadastros/formularios.test.ts`. Mascaras, CPF, minutos: `cpma-desktop-delegado/src-web/utils/formatters.test.ts`. Datas: `cpma-desktop-delegado/src-web/utils/datas.test.ts`.
 - Navegacao pelo menu e busca do topo: `cpma-desktop-delegado/src-web/App.test.tsx`. Regra da busca: `cpma-desktop-delegado/src-web/utils/busca.test.ts`. Folha de ponto: `CadastroRegistroDeTrabalhoView.test.tsx`. Ficha: `DetalheApenadoView.test.tsx`.
-- `Sidebar`, o resto do `DashboardView` (indicadores), apenados, instituicoes, auditoria, biometria e Electron: sem teste.
+- `Sidebar` e Electron: sem teste. Cadastro de apenado e de instituicao, cartoes do inicio e identificacao facial tem teste so dos comportamentos corrigidos (`CadastroUsuarioView*.test.tsx`, `CadastroInstituicaoView.test.tsx`, `DashboardView.test.tsx`, `IdentificacaoFacialView*.test.tsx`).
 
 Como testar uma tela (modelo: `cpma-desktop-delegado/src-web/components/CadastroPenaView.test.tsx`):
 1. Troque o servidor por `vi.stubGlobal('fetch', ...)` que responde pela URL e pelo metodo; guarde os corpos enviados numa lista (`pedidos`) para conferir.
