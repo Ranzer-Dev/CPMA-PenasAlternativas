@@ -229,6 +229,50 @@ describe('Etapa 3: prontuario', () => {
   });
 });
 
+describe('ninguem mexe nas etapas 1 e 2 (B72)', () => {
+  it('em 60 s sem toque, a biometria volta ao inicio e o nome some', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await chegarNaBiometria();
+    expect(screen.getByText(/Jose Pereira/)).toBeTruthy();
+
+    act(() => { vi.advanceTimersByTime(59_000); });
+    fireEvent.pointerDown(document.body);
+    act(() => { vi.advanceTimersByTime(59_000); });
+    expect(screen.getByText(/Jose Pereira/)).toBeTruthy();
+
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(screen.getByText(/Etapa 1 de 3/)).toBeTruthy();
+    expect(screen.queryByText(/Jose Pereira/)).toBeNull();
+  });
+
+  it('digitos deixados na etapa 1 somem em 60 s', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderizar();
+    digitar('123');
+    expect(botao('Limpar').disabled).toBe(false);
+
+    act(() => { vi.advanceTimersByTime(59_999); });
+    expect(botao('Limpar').disabled).toBe(false);
+    act(() => { vi.advanceTimersByTime(1); });
+
+    expect(botao('Limpar').disabled).toBe(true);
+  });
+
+  it('enquanto o servidor confere a foto, nao reinicia', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let responder: (v: any) => void = () => {};
+    api.validarBiometriaEtapa2.mockReturnValue(new Promise((r) => { responder = r; }));
+    await chegarNaBiometria();
+    fireEvent.click(botao('Capturar e Consultar Prontuário'));
+    await waitFor(() => expect(api.validarBiometriaEtapa2).toHaveBeenCalled());
+
+    act(() => { vi.advanceTimersByTime(120_000); });
+    await act(async () => { responder({ sucesso: true, usuarioId: 10, tokenSessao: 'jwt' }); });
+
+    expect(await screen.findByText('Finalizar Consulta')).toBeTruthy();
+  });
+});
+
 describe('rosto aceito e prontuario que nao carregou (B14)', () => {
   it('tentar de novo carrega so o prontuario, sem gastar outra biometria', async () => {
     api.carregarProntuarioApenado.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(PRONTUARIO);

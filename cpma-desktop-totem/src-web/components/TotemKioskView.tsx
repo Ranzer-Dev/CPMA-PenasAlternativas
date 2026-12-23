@@ -13,6 +13,7 @@ import {
   respostaDoCodigo,
   sessaoDaBiometria,
   TAMANHO_CODIGO,
+  TEMPO_OCIOSO_SEGUNDOS,
 } from '../fluxo/fluxoTotem';
 import { EtapaPin } from './EtapaPin';
 import { EtapaBiometria } from './EtapaBiometria';
@@ -82,6 +83,23 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
 
   // O aviso da impressao e de quem tentou imprimir: nao passa para o proximo
   useEffect(() => setErroImpressao(false), [etapa]);
+
+  // Etapas 1 e 2 paradas (B72): toque, tecla ou mudanca do fluxo recomecam a contagem; o redutor decide se reinicia.
+  const [toques, setToques] = useState(0);
+  useEffect(() => {
+    const tocou = () => setToques((n) => n + 1);
+    window.addEventListener('pointerdown', tocou);
+    window.addEventListener('keydown', tocou);
+    return () => {
+      window.removeEventListener('pointerdown', tocou);
+      window.removeEventListener('keydown', tocou);
+    };
+  }, []);
+  useEffect(() => {
+    if (etapa === 'ETAPA_3_PRONTUARIO' || loading) return;
+    const timer = setTimeout(() => despachar({ tipo: 'OCIOSO' }), TEMPO_OCIOSO_SEGUNDOS * 1000);
+    return () => clearTimeout(timer);
+  }, [estado, toques]);
 
   // Encerramento automatico da etapa 3 (privacidade): o relogio so dispara TICK
   useEffect(() => {
