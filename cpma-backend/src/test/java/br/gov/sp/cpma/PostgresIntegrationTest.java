@@ -3,42 +3,23 @@ package br.gov.sp.cpma;
 import br.gov.sp.cpma.domain.entity.*;
 import br.gov.sp.cpma.domain.repository.*;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
-import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
-@Tag("no-mutate")
 @Transactional
-@EnabledIf("isPostgresAvailable")
+@TesteComBanco
 public class PostgresIntegrationTest {
-
-    static boolean isPostgresAvailable() {
-        try {
-            DriverManager.setLoginTimeout(2);
-            String url = System.getenv().getOrDefault("CPMA_DB_URL", "jdbc:postgresql://127.0.0.1:5432/cpma");
-            String user = System.getenv().getOrDefault("CPMA_DB_USER", "postgres");
-            String pass = System.getenv().getOrDefault("CPMA_DB_PASS", "postgres");
-            try (Connection conn = DriverManager.getConnection(url, user, pass)) {
-                return conn != null && !conn.isClosed();
-            }
-        } catch (Exception e) {
-            return false;
-        }
-    }
 
     @Autowired
     private AdministradorRepository administradorRepository;
@@ -69,14 +50,6 @@ public class PostgresIntegrationTest {
 
     @Autowired
     private jakarta.persistence.EntityManager entityManager;
-
-    @org.junit.jupiter.api.BeforeEach
-    void ajustarRestricaoLegadaPostgres() {
-        try {
-            jdbcTemplate.execute("ALTER TABLE instituicao DROP CONSTRAINT IF EXISTS instituicao_tipo_fkey");
-        } catch (Exception ignored) {
-        }
-    }
 
     @Test
     @DisplayName("Deve persistir e consultar administrador no PostgreSQL oficial")
@@ -144,19 +117,29 @@ public class PostgresIntegrationTest {
         Pena penaSalva = penaRepository.save(pena);
         assertNotNull(penaSalva.getIdPena());
 
+        Pena outraNoMesmoDia = new Pena();
+        outraNoMesmoDia.setUsuario(userSalvo);
+        outraNoMesmoDia.setInstituicaoPrincipal(instSalva);
+        outraNoMesmoDia.setTipoPena("PSC");
+        outraNoMesmoDia.setDataInicio(pena.getDataInicio());
+        outraNoMesmoDia.setHorasTotais(60);
+        outraNoMesmoDia.setHorasSemanais(8);
+        outraNoMesmoDia.setTempoPena(2.0);
+        penaRepository.save(outraNoMesmoDia);
+        assertEquals(List.of(outraNoMesmoDia.getIdPena(), penaSalva.getIdPena()),
+                penaRepository.findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(userSalvo.getIdUsuario()).stream().map(Pena::getIdPena).toList());
+
         RegistroDeTrabalho reg = new RegistroDeTrabalho();
         reg.setPena(penaSalva);
         reg.setInstituicao(instSalva);
         reg.setDataTrabalho(LocalDate.of(2026, 1, 15));
-        reg.setHorasCumpridas(4.0);
+        reg.setMinutosCumpridos(240);
         reg.setAtividades("Manutencao e pintura");
 
         RegistroDeTrabalho regSalvo = registroRepository.save(reg);
         assertNotNull(regSalvo.getIdRegistro());
 
-        Double horasTotal = registroRepository.somarHorasCumpridasPorPena(penaSalva.getIdPena());
-        assertNotNull(horasTotal);
-        assertEquals(4.0, horasTotal, 0.001);
+        assertEquals(240, registroRepository.somarMinutosCumpridosPorPena(penaSalva.getIdPena()));
     }
 
     @Test
@@ -180,7 +163,7 @@ public class PostgresIntegrationTest {
         codigo.setUsuario(userSalvo);
         codigo.setAdministrador(adminSalvo);
         codigo.setCodigo("882194");
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(1));
+        codigo.setDataExpiracao(Instant.now().plus(Duration.ofHours(1)));
         codigo.setStatus(StatusCodigoAcesso.ATIVO);
 
         CodigoAcessoApenado codigoSalvo = codigoAcessoRepository.save(codigo);
@@ -224,7 +207,7 @@ public class PostgresIntegrationTest {
         codigo.setUsuario(userSalvo);
         codigo.setAdministrador(adminSalvo);
         codigo.setCodigo("700700");
-        codigo.setDataExpiracao(LocalDateTime.now().minusDays(1));
+        codigo.setDataExpiracao(Instant.now().minus(Duration.ofDays(1)));
         Long idCodigo = codigoAcessoRepository.saveAndFlush(codigo).getIdCodigoAcesso();
 
         jdbcTemplate.update("UPDATE codigo_acesso_apenado SET status = 'EXPIRADO' WHERE id_codigo_acesso = ?", idCodigo);

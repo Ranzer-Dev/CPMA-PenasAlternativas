@@ -48,7 +48,7 @@ describe('configuracao', () => {
 
 describe('etapas do 2FA', () => {
   it('etapa 1 envia o codigo sem espacos e o terminal, com a chave do terminal', async () => {
-    const chamadas = fetchFalso({ '/totem/etapa1/validar-codigo': () => resposta(200, { codigoValido: true }) });
+    const chamadas = fetchFalso({ '/totem/etapa1/validar-codigo': () => resposta(200, { sucesso: true, usuarioId: 1, mensagem: 'Codigo valido' }) });
     await totemApi.validarCodigoEtapa1(' 123456 ');
     expect(chamadas[0].init.method).toBe('POST');
     expect(JSON.parse(chamadas[0].init.body as string)).toEqual({ codigo: '123456', terminalId: 'TOTEM-DELEGACIA-01' });
@@ -56,11 +56,11 @@ describe('etapas do 2FA', () => {
     expect((chamadas[0].init.headers as Record<string, string>).Authorization).toBeUndefined();
   });
 
-  it('etapa 2 envia codigo, foto, limiar 0,6 e terminal', async () => {
+  it('etapa 2 envia codigo, foto e terminal, e nao escolhe o limiar do rosto', async () => {
     const chamadas = fetchFalso({ '/totem/etapa2/validar-biometria': () => resposta(200, { sucesso: true }) });
     await totemApi.validarBiometriaEtapa2('123456', 'Zm90bw==');
     expect(JSON.parse(chamadas[0].init.body as string)).toEqual({
-      codigo: '123456', fotoCapturadaBase64: 'Zm90bw==', threshold: 0.6, terminalId: 'TOTEM-DELEGACIA-01',
+      codigo: '123456', fotoCapturadaBase64: 'Zm90bw==', terminalId: 'TOTEM-DELEGACIA-01',
     });
   });
 });
@@ -85,7 +85,7 @@ describe('erros', () => {
     await expect(totemApi.verificarStatusServidor()).rejects.toMatchObject({ status: 0, errorCode: 'NETWORK_OFFLINE' });
   });
 
-  it('tempo esgotado vira NETWORK_TIMEOUT', async () => {
+  it('AbortError do fetch vira NETWORK_TIMEOUT', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('aborted', 'AbortError'); }));
     const erro = await totemApi.verificarStatusServidor().catch((e) => e);
     expect(erro).toBeInstanceOf(TotemApiError);
@@ -115,16 +115,39 @@ describe('erros', () => {
     await expect(totemApi.verificarStatusServidor()).rejects.toMatchObject({ status: 0, errorCode: 'NETWORK_OFFLINE' });
   });
 
-  it('sem prazo informado a requisicao espera 12 s', async () => {
+  // B98 (L11-14): cada prazo e provado pelo temporizador, nao por um AbortError lancado direto
+  it.each([
+    ['etapa 1 (sem prazo informado)', () => totemApi.validarCodigoEtapa1('123456'), 12000],
+    ['status do servidor', () => totemApi.verificarStatusServidor(), 3500],
+    ['chave do terminal', () => totemApi.verificarTerminal(), 3500],
+    ['etapa 2', () => totemApi.validarBiometriaEtapa2('123456', 'QUJD'), 20000],
+  ] as const)('%s espera %i ms e entao e NETWORK_TIMEOUT', async (_nome, chamar, prazo) => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((_ok, falha) => {
       init.signal!.addEventListener('abort', () => falha(new DOMException('aborted', 'AbortError')));
     })));
-    const pedido = totemApi.validarCodigoEtapa1('123456').catch((e) => e);
-    await vi.advanceTimersByTimeAsync(11999);
+    const pedido = (chamar as () => Promise<unknown>)().catch((e) => e);
+    await vi.advanceTimersByTimeAsync(prazo - 1);
     expect(vi.mocked(fetch).mock.calls[0][1].signal!.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(await pedido).toMatchObject({ status: 0, errorCode: 'NETWORK_TIMEOUT' });
+  });
+
+  it('B76: 200 JSON com corpo vazio ou quebrado e erro INVALID_RESPONSE, nao sucesso nulo', async () => {
+    fetchFalso({ '/totem/etapa1/validar-codigo': () => new Response('', { status: 200, headers: { 'content-type': 'application/json' } }) });
+    await expect(totemApi.validarCodigoEtapa1('123456')).rejects.toMatchObject({ errorCode: 'INVALID_RESPONSE' });
+    fetchFalso({ '/totem/etapa1/validar-codigo': () => new Response('{quebr', { status: 200, headers: { 'content-type': 'application/json' } }) });
+    await expect(totemApi.validarCodigoEtapa1('123456')).rejects.toMatchObject({ errorCode: 'INVALID_RESPONSE' });
+  });
+
+  it('B76: tempo esgotado durante a leitura do corpo e NETWORK_TIMEOUT', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      status: 200, ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => { throw new DOMException('aborted', 'AbortError'); },
+      text: async () => '',
+    })));
+    await expect(totemApi.validarCodigoEtapa1('123456')).rejects.toMatchObject({ errorCode: 'NETWORK_TIMEOUT' });
   });
 
   it('204 devolve undefined', async () => {
@@ -139,21 +162,21 @@ describe('prontuario (contracts/prontuario-apenado.json)', () => {
     '/penas/usuario/10': () => resposta(200, prontuario.penas.corpo),
     '/penas/7/resumo': () => resposta(200, prontuario.resumo.corpo),
     '/registros-trabalho/pena/7': () => resposta(200, [...prontuario.registros.corpo].reverse()),
+    '/penas/2/resumo': () => resposta(200, { ...prontuario.resumo.corpo, penaId: 2, minutosCumpridos: 3000 }),
+    '/registros-trabalho/pena/2': () => resposta(200, []),
   });
 
-  it('usa a pena mais recente e busca resumo e registros dela, sempre com o token da sessao', async () => {
+  it('busca resumo e registros de cada pena, da mais recente para a mais antiga, sempre com o token da sessao', async () => {
     const chamadas = fetchFalso(rotasDoContrato());
     const p = await totemApi.carregarProntuarioApenado(10, 'jwt-sessao');
 
     expect(chamadas.map((c) => c.url.replace(BASE, '')).sort()).toEqual(
-      ['/penas/7/resumo', '/penas/usuario/10', '/registros-trabalho/pena/7', '/usuarios/10']);
+      ['/penas/2/resumo', '/penas/7/resumo', '/penas/usuario/10', '/registros-trabalho/pena/2', '/registros-trabalho/pena/7', '/usuarios/10']);
     for (const c of chamadas) {
       expect((c.init.headers as Record<string, string>).Authorization).toBe('Bearer jwt-sessao');
     }
-    expect(p.penaPrincipal?.idPena).toBe(7);
-    expect(p.penas.map((x) => x.idPena)).toEqual([7, 2]);
-    expect(p.resumo?.horasRestantes).toBe(147.5);
-    expect(p.registros.map((r) => r.idRegistro)).toEqual([31, 30]);
+    expect(p.penas.map((x) => [x.pena.idPena, x.resumo?.minutosCumpridos])).toEqual([[7, 3150], [2, 3000]]);
+    expect(p.penas[0].registros.map((r) => r.idRegistro)).toEqual([31, 30]);
     expect(p.usuario.foto).toBe('data:image/jpeg;base64,aGVsbG8=');
   });
 
@@ -164,14 +187,15 @@ describe('prontuario (contracts/prontuario-apenado.json)', () => {
       '/registros-trabalho/pena/7': () => resposta(500, {}),
     });
     const p = await totemApi.carregarProntuarioApenado(10, 'jwt');
-    expect(p.resumo).toBeNull();
-    expect(p.registros).toEqual([]);
+    expect(p.penas[0]).toMatchObject({ resumo: null, registros: [], registrosFalharam: true });
+    expect(p.penas[1].resumo?.minutosCumpridos).toBe(3000);
+    expect(p.penas[1].registrosFalharam).toBe(false);
   });
 
   it('sem penas nao busca resumo', async () => {
     const chamadas = fetchFalso({ ...rotasDoContrato(), '/penas/usuario/10': () => resposta(200, []) });
     const p = await totemApi.carregarProntuarioApenado(10, 'jwt');
-    expect(p.penaPrincipal).toBeNull();
+    expect(p.penas).toEqual([]);
     expect(chamadas).toHaveLength(2);
   });
 
@@ -225,13 +249,15 @@ describe('origem da configuracao', () => {
     delete window.electronAPI;
   });
 
-  it('salvar grava no navegador e no Electron; erro de IPC nao impede', async () => {
+  it('salvar: o que o Electron aceita vale aqui tambem; o que ele recusa nao muda nada', async () => {
     const modulo = await carregar();
-    const gravado = vi.fn(async () => { throw new Error('ipc'); });
+    const gravado = vi.fn().mockResolvedValueOnce({ ok: true }).mockResolvedValueOnce({ ok: false, motivo: 'Digite o PIN do operador.' });
     window.electronAPI = { saveConfig: gravado } as any;
-    const cfg = await modulo.saveTotemConfig({ serverIp: ' ', serverPort: 0, terminalId: ' T9 ' });
-    expect(cfg).toMatchObject({ serverIp: '127.0.0.1', serverPort: 8080, terminalId: 'T9' });
-    expect(gravado).toHaveBeenCalledWith(cfg);
+    await modulo.saveTotemConfig({ serverIp: ' 10.1.1.1 ', terminalId: ' T9 ' });
+    expect(gravado).toHaveBeenCalledWith(expect.objectContaining({ serverIp: '10.1.1.1', terminalId: 'T9' }));
+    await expect(modulo.saveTotemConfig({ serverIp: '10.9.9.9' })).rejects.toThrow('Digite o PIN do operador.');
+    expect(modulo.getTotemConfig().serverIp).toBe('10.1.1.1');
+    expect(JSON.parse(localStorage.getItem('cpma_totem_config_v1')!).serverIp).toBe('10.1.1.1');
     delete window.electronAPI;
     localStorage.clear();
   });

@@ -102,11 +102,6 @@ def test_similaridade(a, b, esperado):
     assert regras.similaridade(np.array(a), np.array(b)) == esperado
 
 
-@pytest.mark.parametrize("correlacao, esperado", [(-0.4, 0.0), (0.123456, 0.1235), (1.0, 1.0)])
-def test_pontuacao_histograma(correlacao, esperado):
-    assert regras.pontuacao_histograma(correlacao) == esperado
-
-
 def test_bytes_do_base64_aceita_puro_e_data_uri():
     texto = base64.b64encode(b"abc").decode()
     assert regras.bytes_do_base64(texto) == b"abc"
@@ -121,11 +116,6 @@ def test_bytes_do_base64_com_padding_errado_e_value_error():
 def test_bytes_do_base64_e_tolerante_a_caracteres_estranhos():
     # comportamento do b64decode padrao: descarta o que nao e base64 (quem recusa e a decodificacao da imagem)
     assert regras.bytes_do_base64("YW\nJj!") == b"abc"
-
-
-@pytest.mark.parametrize("limiar, esperado", [(0.65, True), (1.0, True), (0.0, False), (-0.1, False), (1.01, False), (None, False)])
-def test_limiar_valido(limiar, esperado):
-    assert regras.limiar_valido(limiar) is esperado
 
 
 def test_bordas_de_um_pixel():

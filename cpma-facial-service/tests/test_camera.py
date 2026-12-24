@@ -143,8 +143,11 @@ def test_mjpeg_espera_a_camera_e_segue(monkeypatch):
     camera = CameraDevice(MotorFalso(Analise([], True, None)))
     leituras = iter([(False, None, 0), (True, b"jpeg", 0)])
     monkeypatch.setattr(camera, "read_live_frame", lambda: next(leituras))
-    monkeypatch.setattr(modulo.time, "sleep", lambda s: None)
+    esperas = []
+    monkeypatch.setattr(modulo.time, "sleep", esperas.append)
     assert next(camera.mjpeg()) == b"--frame\r\nContent-Type: image/jpeg\r\n\r\njpeg\r\n"
+    # B98 (L12-13): o nome diz "espera": sem quadro, dorme antes de ler de novo, em vez de girar a CPU
+    assert esperas == [0.05]
 
 
 def cor(frame, x, y):
@@ -165,3 +168,47 @@ def test_marca_o_rosto_principal_falso_em_vermelho():
     frame = np.zeros((120, 160, 3), dtype=np.uint8)
     modulo._marcar_rostos(frame, Analise([(20, 50, 30, 30)], False, "MOLDURA"))
     assert cor(frame, 50, 80) == modulo.VERMELHO
+
+
+# B22: com a webcam travada ou liberada, a captura nao pode devolver o quadro da pessoa anterior
+def _quadro(valor):
+    return np.full((40, 40, 3), valor, np.uint8)
+
+
+def _media_da_foto(foto):
+    img = cv2.imdecode(np.frombuffer(base64.b64decode(foto["rawBase64"]), np.uint8), cv2.IMREAD_COLOR)
+    return int(img.mean())
+
+
+def test_quadro_da_pessoa_anterior_nao_vaza_depois_de_liberar_a_camera(monkeypatch):
+    caps = {"atual": CapFalsa(quadro=_quadro(200))}  # rosto da pessoa A
+    monkeypatch.setattr(modulo.cv2, "VideoCapture", lambda *a: caps["atual"])
+    camera = CameraDevice(MotorFalso(Analise([], True, None)))
+    assert camera.read_live_frame()[0]
+    camera.release_device()  # fim da sessao de A
+    caps["atual"] = CapFalsa(quadro=_quadro(30))  # pessoa B diante da camera
+    foto = camera.capture_snapshot()
+    assert foto is not None and _media_da_foto(foto) == 30
+
+
+def test_camera_que_para_de_entregar_quadros_nao_devolve_o_ultimo(monkeypatch):
+    cap = CapFalsa(quadro=_quadro(200))
+    com_cap(monkeypatch, cap)
+    camera = CameraDevice(MotorFalso(Analise([], True, None)))
+    assert camera.read_live_frame()[0]
+    cap.quadro = None  # webcam travou
+    assert camera.read_live_frame() == (False, None, 0)
+    assert camera.capture_snapshot() is None
+
+
+def test_quadro_guardado_com_mais_de_1_s_nao_e_reaproveitado(monkeypatch):
+    cap = CapFalsa(quadro=_quadro(200))
+    com_cap(monkeypatch, cap)
+    agora = {"t": 1000.0}
+    monkeypatch.setattr(modulo.time, "monotonic", lambda: agora["t"])
+    camera = CameraDevice(MotorFalso(Analise([], True, None)))
+    assert camera.read_live_frame()[0]
+    cap.quadro = _quadro(30)
+    agora["t"] += 1.5  # o video parou de ser lido, a camera ainda entrega quadro novo
+    foto = camera.capture_snapshot()
+    assert foto is not None and _media_da_foto(foto) == 30

@@ -6,6 +6,7 @@ import br.gov.sp.cpma.api.dto.EstimativaPenaRequest;
 import br.gov.sp.cpma.api.dto.EstimativaPenaResponse;
 import br.gov.sp.cpma.api.dto.PenaResponse;
 import br.gov.sp.cpma.api.exception.GlobalExceptionHandler;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
 import br.gov.sp.cpma.domain.entity.Instituicao;
 import br.gov.sp.cpma.domain.entity.Pena;
 import br.gov.sp.cpma.domain.entity.Usuario;
@@ -21,7 +22,7 @@ import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -69,7 +70,7 @@ public class PenaControllerTest {
         pena.setHorasSemanais(8);
         pena.setHorasTotais(160);
         pena.setTempoPena(5.0);
-        pena.setCriadoEm(LocalDateTime.now());
+        pena.setCriadoEm(Instant.now());
 
         Usuario u = new Usuario();
         u.setIdUsuario(1L);
@@ -117,7 +118,7 @@ public class PenaControllerTest {
         pena.setHorasSemanais(10);
         pena.setHorasTotais(100);
         pena.setTempoPena(2.5);
-        pena.setCriadoEm(LocalDateTime.now());
+        pena.setCriadoEm(Instant.now());
 
         when(penaService.listarPorUsuario(1L)).thenReturn(List.of(new PenaResponse(pena)));
 
@@ -157,7 +158,7 @@ public class PenaControllerTest {
         pena.setHorasTotais(200);
         pena.setTempoPena(5.0);
         pena.setDiasSemanaEHorariosDisponivel("Seg, Qua, Sex - 08h as 12h");
-        pena.setCriadoEm(LocalDateTime.now());
+        pena.setCriadoEm(Instant.now());
 
         PenaResponse response = new PenaResponse(pena);
         when(penaService.atualizar(any(Long.class), any(CadastroPenaRequest.class))).thenReturn(response);
@@ -174,11 +175,26 @@ public class PenaControllerTest {
     @Test
     @DisplayName("Deve excluir pena com sucesso retornando status 204")
     void deveExcluirPenaComSucesso() throws Exception {
-        doNothing().when(penaService).excluir(100L);
+        doNothing().when(penaService).excluir(100L, new AdminAutenticado(1L, "a"));
 
-        mockMvc.perform(delete("/penas/100"))
+        mockMvc.perform(delete("/penas/100").requestAttr(AdminAutenticado.ATRIBUTO, new AdminAutenticado(1L, "a")))
                 .andExpect(status().isNoContent());
 
-        verify(penaService).excluir(100L);
+        verify(penaService).excluir(100L, new AdminAutenticado(1L, "a"));
+    }
+
+    @Test
+    @DisplayName("Deve retornar resumo de cumprimento com percentual e status")
+    void deveRetornarResumoCumprimento() throws Exception {
+        br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse resumo = new br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse(1L, 10L, "Carlos", 100, 2400);
+        when(registroTrabalhoService.obterResumo(1L)).thenReturn(resumo);
+
+        mockMvc.perform(get("/penas/1/resumo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.horasTotais").value(100))
+                .andExpect(jsonPath("$.horasCumpridas").value(40.0))
+                .andExpect(jsonPath("$.horasRestantes").value(60.0))
+                .andExpect(jsonPath("$.percentualConcluido").value(40.0))
+                .andExpect(jsonPath("$.status").value("EM_CUMPRIMENTO"));
     }
 }

@@ -45,69 +45,45 @@ O Electron do Totem atua como gerenciador do microserviço Python local (`cpma-f
      taskkill /pid <PID> /f /t
      ```
      Isso garante que a webcam e a porta `8001` sejam liberadas sem processos órfãos.
-3. **Atalhos de Emergência do Operador**:
-   - `Ctrl+Shift+Q`: Encerra o Totem e o processo Python imediatamente.
-   - `F11`: Alterna entre tela cheia Kiosk e janela normal.
-   - `F12`: Abre o Console do Desenvolvedor (DevTools) para diagnóstico.
+3. **Área do Operador**: o botão de status (ou `Ctrl+Shift+C`) pede o PIN de 6 números, criado na primeira abertura. Dali se troca o servidor, sai do quiosque e fecha o totem. PIN esquecido e atalhos de desenvolvimento: veja `docs/ia/totem-e-acesso.md` na raiz do repositório.`docs/ia/totem-e-acesso.md`.
 
 ---
 
 ## 4. O Fluxo de 3 Etapas do Apenado (`TotemKioskView.tsx`)
 
-O aplicativo é estruturado em uma máquina de estados com 3 etapas lineares e seguras:
+Os estados e os tempos ficam em `src-web/fluxo/fluxoTotem.ts`. O totem só consulta: não registra presença nem horas.
 
 ```text
-[ Etapa 1: PIN de 6 Dígitos ]
-          │ (Valida no Backend)
+[ Etapa 1: código de 6 dígitos ]
+          │ POST /api/v1/totem/etapa1/validar-codigo
           ▼
-[ Etapa 2: Biometria Facial com Anti-Spoofing ]
-          │ (Stream MJPEG + Comparação com Foto Cadastrada)
+[ Etapa 2: foto ]
+          │ POST /api/v1/totem/etapa2/validar-biometria (o backend compara com a foto cadastrada)
           ▼
-[ Etapa 3: Resumo de Horas & Comprovante de Presença ]
+[ Etapa 3: prontuário ]
           │
-          └── Auto-reset regressivo (15s) ──> [ Retorna à Etapa 1 ]
+          └── 45 s, +30 s por toque até 90 s, ou "Finalizar Consulta" ──> [ volta à Etapa 1 ]
 ```
 
-### Etapa 1: Digitação do PIN (Identificação)
-- **Interface**: Teclado virtual numérico touchscreen (dígitos `0` a `9`, botão `LIMPAR`, botão `CORRIGIR`).
-- **Segurança**: Exibe 6 slots com máscara de segurança (`•`).
-- **Validação**: Envia `POST /api/v1/totem/etapa1/validar-codigo` com `{ codigo: pin }`.
-- **Resultado**: Retorna o ID do apenado, nome, código da pena e a foto de referência cadastrada.
-- **Atalho de Teste**: Botão "Preencher código de teste (123456)" para demonstração rápida sem backend.
+Nas etapas 1 e 2, 60 s sem toque também voltam ao início, para o código e o nome não ficarem na tela.
 
-### Etapa 2: Validação Biométrica Facial
-- **Câmera ao Vivo**:
-  - Se o `cpma-facial-service` estiver ativo, consome o stream MJPEG direto em `http://localhost:8001/camera/stream`.
-  - O vídeo exibe retângulos de foco dinâmicos: verde para rosto real autenticado e vermelho com aviso se detectar tentativa de foto/celular (Anti-Spoofing).
-  - Possui fallback automático para WebRTC local (`navigator.mediaDevices.getUserMedia`) caso o microserviço esteja iniciando.
-- **Ação "Autenticar e Consultar"**:
-  - Captura o snapshot (`/camera/capture`).
-  - Executa a comparação facial no microserviço (`POST /compare`).
-  - Registra a presença no backend (`POST /api/v1/totem/etapa2/validar-biometria`).
+### Etapa 1: código de acesso
+- Teclado numérico na tela (e o teclado físico): dígitos, "Limpar" e "Apagar". O sexto dígito envia sozinho.
+- O código é o PIN de 6 dígitos que o delegado gerou na ficha do apenado. A resposta traz o nome do apenado, sem foto.
 
-### Etapa 3: Resumo de Cumprimento da Pena
-- **Confirmação Visual**: Ícone de check verde e mensagem de presença autenticada.
-- **Identificação do Apenado**: Nome completo, CPF mascarado e código do processo.
-- **Métricas da Pena**:
-  - Barra de progresso visual de preenchimento percentual.
-  - Horas Cumpridas (verde).
-  - Horas Faltantes (âmbar).
-  - Total de Horas da Pena (azul).
-- **Auto-Reset (LGPD / Privacidade)**:
-  - Temporizador regressivo de **15 segundos** na tela.
-  - Ao zerar (ou ao clicar em "Finalizar Consulta"), limpa todos os dados sensíveis da memória e retorna à Etapa 1 para o próximo apenado.
+### Etapa 2: foto
+- Com o `cpma-facial-service` local ativo, mostra o vídeo MJPEG de `http://127.0.0.1:8001/camera/stream` e captura por `/camera/capture`; sem ele, usa a webcam do navegador (`getUserMedia`).
+- A foto vai ao backend, que chama `POST /compare` no serviço facial (limiar 0,6 nesta etapa) e confere a vivacidade. Rosto aceito gasta o código e devolve um token de sessão do apenado.
+
+### Etapa 3: prontuário
+- Dados do apenado e, para cada pena, as horas cumpridas e as que faltam, e os registros de trabalho.
+- Ao encerrar, apaga os dados da tela e da memória antes da pessoa seguinte.
 
 ---
 
 ## 5. Serviços e APIs Integradas
-- **`services/facialService.ts`**:
-  - `checkHealth()`: Verifica `http://localhost:8001/health`.
-  - `getStreamUrl()`: Retorna URL do feed MJPEG com bounding box (`http://localhost:8001/camera/stream`).
-  - `captureSnapshot()`: Captura frame validado com anti-spoofing (`http://localhost:8001/camera/capture`).
-  - `compareFaces(imgA, imgB, threshold)`: Executa comparação via cosseno/distância euclidiana com threshold padrão de 0.6.
-- **APIs do Backend Central (porta `8080`)**:
-  - `POST /api/v1/totem/etapa1/validar-codigo`: Valida se o PIN está ativo.
-  - `POST /api/v1/totem/etapa2/validar-biometria`: Grava a presença no banco de dados.
+- **`services/facialService.ts`** (serviço facial da própria máquina): `checkLocalSidecarHealth`, `getLocalMjpegStreamUrl`, `captureFromLocalSidecar`. O totem nunca chama `/compare`.
+- **`services/totemApi.ts`** (backend, porta `8080`): etapas 1 e 2 levam o header `X-Totem-Terminal-Key`, configurado na área do operador (`Ctrl+Shift+C`); o prontuário usa o token de sessão do apenado.
 
 ---
 

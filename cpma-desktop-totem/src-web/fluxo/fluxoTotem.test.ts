@@ -9,6 +9,7 @@ import {
   MSG_CODIGO_RECUSADO,
   respostaDoCodigo,
   sessaoDaBiometria,
+  TEMPO_OCIOSO_SEGUNDOS,
 } from './fluxoTotem';
 import { ProntuarioApenado } from '../types';
 
@@ -94,6 +95,21 @@ describe('etapa 3: tempo da sessao', () => {
 
   it('reiniciar apaga tudo, inclusive o prontuario', () => {
     expect(fluxoTotemReducer(noProntuario, { tipo: 'REINICIAR' })).toBe(ESTADO_INICIAL);
+  });
+});
+
+describe('tela parada nas etapas 1 e 2 (B72)', () => {
+  it('apaga os digitos e o nome do apenado', () => {
+    expect(TEMPO_OCIOSO_SEGUNDOS).toBe(60);
+    expect(aplicar(digitos('123'), ESTADO_INICIAL)).not.toBe(ESTADO_INICIAL);
+    expect(aplicar([...digitos('123'), { tipo: 'OCIOSO' }])).toBe(ESTADO_INICIAL);
+    expect(fluxoTotemReducer(naBiometria, { tipo: 'OCIOSO' })).toBe(ESTADO_INICIAL);
+  });
+
+  it('nao interrompe um envio nem o prontuario, que tem o proprio relogio', () => {
+    const enviando = fluxoTotemReducer(naBiometria, { tipo: 'ENVIANDO' });
+    expect(fluxoTotemReducer(enviando, { tipo: 'OCIOSO' })).toBe(enviando);
+    expect(fluxoTotemReducer(noProntuario, { tipo: 'OCIOSO' })).toBe(noProntuario);
   });
 });
 

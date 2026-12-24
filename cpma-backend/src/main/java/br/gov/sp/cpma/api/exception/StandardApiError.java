@@ -1,7 +1,7 @@
 package br.gov.sp.cpma.api.exception;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 @JsonInclude(JsonInclude.Include.NON_NULL)
@@ -10,11 +10,11 @@ public class StandardApiError {
     private int status;
     private String code;
     private String message;
-    private LocalDateTime timestamp;
+    private Instant timestamp;
     private List<FieldErrorDetail> errors;
 
     public StandardApiError() {
-        this.timestamp = LocalDateTime.now();
+        this.timestamp = Instant.now();
     }
 
     public StandardApiError(int status, String code, String message) {
@@ -53,11 +53,11 @@ public class StandardApiError {
         this.message = message;
     }
 
-    public LocalDateTime getTimestamp() {
+    public Instant getTimestamp() {
         return timestamp;
     }
 
-    public void setTimestamp(LocalDateTime timestamp) {
+    public void setTimestamp(Instant timestamp) {
         this.timestamp = timestamp;
     }
 

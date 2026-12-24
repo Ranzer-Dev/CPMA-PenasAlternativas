@@ -4,10 +4,11 @@ import {
   Instituicao,
   Pena,
   CadastroRegistroTrabalhoPayload,
-  RegistroDeTrabalho,
+  RegistroLancado,
 } from '../types';
 import { api } from '../services/api';
-import { calcularHorasTrabalhadas } from '../utils/formatters';
+import { calcularMinutosTrabalhados, formatarData, formatarMinutos } from '../utils/formatters';
+import { diasDaGradeMensal, hoje } from '../utils/datas';
 import {
   Clock,
   Plus,
@@ -17,6 +18,9 @@ import {
   AlertCircle,
 } from 'lucide-react';
 
+// So avisa: o servidor grava e refaz a conta com o que ja foi lancado, em todas as penas do apenado.
+const LIMITE_DIARIO_MINUTOS = 8 * 60;
+
 interface RowTemp {
   id: string;
   data: string;
@@ -24,23 +28,53 @@ interface RowTemp {
   almoco: string;
   volta: string;
   saida: string;
-  horas: number;
+  minutos: number;
   atividades: string;
 }
 
 interface CadastroRegistroDeTrabalhoViewProps {
   idUsuarioPreSelecionado?: number;
+  idPenaPreSelecionada?: number;
   onVoltar: () => void;
   onSalvo?: () => void;
 }
 
+/** Texto da confirmacao, ou null se nenhuma linha tem horas ou atividade digitadas (B88). */
+function perguntaAntesDeDescartar(linhas: RowTemp[], acao: string): string | null {
+  const digitadas = linhas.filter((l) => l.minutos > 0 || l.atividades.trim()).length;
+  if (digitadas === 0) return null;
+  const quantas = digitadas === 1 ? '1 linha preenchida que ainda não foi salva' : `${digitadas} linhas preenchidas que ainda não foram salvas`;
+  return `${acao} apaga ${quantas}. Continuar?`;
+}
+
+/** As linhas recusadas ficam na grade; o erro diz quantas e o motivo de cada uma (B88). */
+function erroDasRecusas(recusas: string[], total: number): string {
+  const ficam = recusas.length === 1 ? 'linha não foi salva e continua' : 'linhas não foram salvas e continuam';
+  return `${recusas.length} de ${total} ${ficam} na grade. ${recusas.join(' | ')}`;
+}
+
+function payloadDaLinha(l: RowTemp, penaId: number, instituicaoId: number): CadastroRegistroTrabalhoPayload {
+  return {
+    penaId,
+    instituicaoId,
+    dataTrabalho: l.data,
+    atividades: l.atividades || undefined,
+    horarioInicio: l.inicio || undefined,
+    horarioAlmoco: l.almoco || undefined,
+    horarioVolta: l.volta || undefined,
+    horarioSaida: l.saida || undefined,
+  };
+}
+
 export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalhoViewProps> = ({
   idUsuarioPreSelecionado,
+  idPenaPreSelecionada,
   onVoltar,
   onSalvo,
 }) => {
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
   const [penas, setPenas] = useState<Pena[]>([]);
+  const [penasCarregadas, setPenasCarregadas] = useState<'carregando' | 'ok' | 'falhou'>('carregando');
   const [instituicoes, setInstituicoes] = useState<Instituicao[]>([]);
 
   // Selection
@@ -49,22 +83,15 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
   const [instituicaoId, setInstituicaoId] = useState<number>(0);
 
   // Table of records being registered
+  // A primeira linha nasce em branco: o que for salvo conta como hora cumprida.
   const [linhas, setLinhas] = useState<RowTemp[]>([
-    {
-      id: '1',
-      data: new Date().toISOString().split('T')[0],
-      inicio: '08:00',
-      almoco: '12:00',
-      volta: '13:00',
-      saida: '17:00',
-      horas: 8,
-      atividades: 'Pintura, limpeza e manutenção da área comum.',
-    },
+    { id: '1', data: hoje(), inicio: '', almoco: '', volta: '', saida: '', minutos: 0, atividades: '' },
   ]);
 
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState<string | null>(null);
   const [sucesso, setSucesso] = useState<string | null>(null);
+  const [avisos, setAvisos] = useState<string[]>([]);
 
   const carregarDados = async () => {
     try {
@@ -75,13 +102,6 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
 
       setUsuarios(uList || []);
       setInstituicoes(iList || []);
-
-      if (!usuarioId && uList && uList.length > 0) {
-        setUsuarioId(idUsuarioPreSelecionado || uList[0].idUsuario);
-      }
-      if (!instituicaoId && iList && iList.length > 0) {
-        setInstituicaoId(iList[0].idInstituicao);
-      }
     } catch (e: any) {
       setErro(e?.message || 'Erro ao carregar dados de apenados e instituições.');
     }
@@ -91,71 +111,93 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
     carregarDados();
   }, []);
 
+  // O servidor recusa jornada em instituicao que nao e da pena.
+  const penaEscolhida = penas.find((p) => p.idPena === penaId);
+  const instituicoesDaPena = instituicoes.filter(
+    (i) =>
+      i.idInstituicao === penaEscolhida?.instituicaoPrincipalId ||
+      penaEscolhida?.instituicoesVinculadasIds?.includes(i.idInstituicao)
+  );
+
+  const escolherPena = (pena?: Pena) => {
+    setPenaId(pena?.idPena ?? 0);
+    setInstituicaoId(pena?.instituicaoPrincipalId ?? 0);
+  };
+
   useEffect(() => {
-    if (usuarioId) {
-      api
-        .get<Pena[]>(`/penas/usuario/${usuarioId}`)
-        .then((pList) => {
-          const lista = pList || [];
-          setPenas(lista);
-          if (lista.length > 0) {
-            setPenaId(lista[0].idPena);
-            setInstituicaoId(lista[0].instituicaoPrincipalId);
-          } else {
-            setPenaId(0);
-          }
-        })
-        .catch(() => {
-          setPenas([]);
-          setPenaId(0);
-        });
-    }
+    setPenas([]);
+    setAvisos([]);
+    setPenasCarregadas('carregando');
+    escolherPena(undefined);
+    if (!usuarioId) return;
+
+    let cancelado = false;
+    api
+      .get<Pena[]>(`/penas/usuario/${usuarioId}`)
+      .then((lista) => {
+        if (cancelado) return;
+        setPenas(lista || []);
+        setPenasCarregadas('ok');
+        // Com mais de uma pena, quem escolhe e o delegado, aqui ou na ficha de onde veio.
+        escolherPena(lista?.length === 1 ? lista[0] : lista?.find((p) => p.idPena === idPenaPreSelecionada));
+      })
+      .catch((e: any) => {
+        if (cancelado) return;
+        // Sem a lista, nao da para dizer que o apenado nao tem pena.
+        setPenasCarregadas('falhou');
+        setErro(`Não foi possível carregar as penas deste apenado. ${e?.message || ''}`.trim());
+      });
+
+    return () => {
+      cancelado = true;
+    };
   }, [usuarioId]);
 
   const handleAdicionarDia = () => {
-    const novaData = new Date().toISOString().split('T')[0];
     const novaLinha: RowTemp = {
       id: String(Date.now()),
-      data: novaData,
+      data: hoje(),
       inicio: '08:00',
       almoco: '',
       volta: '',
       saida: '12:00',
-      horas: 4,
-      atividades: 'Cumprimento de atividades rotineiras.',
+      minutos: 240,
+      atividades: '',
     };
     setLinhas((prev) => [...prev, novaLinha]);
   };
 
+  // Pergunta antes de trocar ou apagar uma grade com algo digitado (B88).
+  const podeDescartarGrade = (acao: string) => {
+    const pergunta = perguntaAntesDeDescartar(linhas, acao);
+    return !pergunta || confirm(pergunta);
+  };
+
+  const handleLimparGrade = () => {
+    if (podeDescartarGrade('Limpar a grade')) setLinhas([]);
+  };
+
   const handleAdicionarMes = () => {
-    const agora = new Date();
-    const ano = agora.getFullYear();
-    const mes = agora.getMonth();
-    const diasNoMes = new Date(ano, mes + 1, 0).getDate();
+    const inicioDaPena = penaEscolhida?.dataInicio;
+    const novas: RowTemp[] = diasDaGradeMensal(new Date(), inicioDaPena).map((data) => ({
+      id: `mes-${data}`,
+      data,
+      inicio: '08:00',
+      almoco: '',
+      volta: '',
+      saida: '12:00',
+      minutos: 240,
+      atividades: '',
+    }));
 
-    const novas: RowTemp[] = [];
-    for (let d = 1; d <= diasNoMes; d++) {
-      const dataObj = new Date(ano, mes, d);
-      const diaSemanaNum = dataObj.getDay(); // 1 = Mon, 3 = Wed
-      if (diaSemanaNum === 1 || diaSemanaNum === 3) {
-        const iso = dataObj.toISOString().split('T')[0];
-        novas.push({
-          id: `mes-${d}`,
-          data: iso,
-          inicio: '08:00',
-          almoco: '',
-          volta: '',
-          saida: '12:00',
-          horas: 4,
-          atividades: 'Prestação de serviços comunitários na instituição parceira.',
-        });
-      }
+    if (novas.length === 0) {
+      setErro('Nenhuma segunda ou quarta-feira deste mês já passou dentro do período da pena.');
+      return;
     }
-
-    if (novas.length > 0) {
-      setLinhas(novas);
-      setSucesso(`Grade mensal gerada com ${novas.length} dias programados!`);
-    }
+    if (!podeDescartarGrade('Gerar a grade do mês')) return;
+    setErro(null);
+    setLinhas(novas);
+    setSucesso(`Grade mensal gerada com ${novas.length} dias, até hoje.`);
   };
 
   const handleRemoverLinha = (id: string) => {
@@ -168,7 +210,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
         if (l.id !== id) return l;
         const atualizada = { ...l, [campo]: valor };
         if (['inicio', 'almoco', 'volta', 'saida'].includes(campo)) {
-          atualizada.horas = calcularHorasTrabalhadas(
+          atualizada.minutos = calcularMinutosTrabalhados(
             atualizada.inicio,
             atualizada.almoco,
             atualizada.volta,
@@ -180,15 +222,23 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
     );
   };
 
-  const totalHorasCalculadas = Math.round(linhas.reduce((acc, l) => acc + (Number(l.horas) || 0), 0) * 100) / 100;
+  const totalMinutos = linhas.reduce((acc, l) => acc + l.minutos, 0);
+  const passaDoLimite = (data: string) =>
+    !!data &&
+    linhas.reduce((acc, l) => (l.data === data ? acc + l.minutos : acc), 0) > LIMITE_DIARIO_MINUTOS;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErro(null);
     setSucesso(null);
+    setAvisos([]);
 
     if (!penaId) {
       setErro('Selecione uma pena ativa para lançar os registros de trabalho.');
+      return;
+    }
+    if (!instituicaoId) {
+      setErro('Selecione a instituição onde o trabalho foi feito.');
       return;
     }
     if (linhas.length === 0) {
@@ -196,39 +246,39 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
       return;
     }
 
-    const linhaInvalida = linhas.find((l) => !l.data || Number(l.horas) <= 0);
+    const linhaInvalida = linhas.find((l) => !l.data || l.minutos <= 0);
     if (linhaInvalida) {
       setErro('Todas as linhas devem conter uma data válida e horas cumpridas maiores que zero.');
       return;
     }
 
     setSalvando(true);
-    try {
-      for (const l of linhas) {
-        const payload: CadastroRegistroTrabalhoPayload = {
-          penaId: Number(penaId),
-          instituicaoId: instituicaoId ? Number(instituicaoId) : undefined,
-          dataTrabalho: l.data,
-          horasCumpridas: Number(l.horas),
-          atividades: l.atividades || undefined,
-          horarioInicio: l.inicio || undefined,
-          horarioAlmoco: l.almoco || undefined,
-          horarioVolta: l.volta || undefined,
-          horarioSaida: l.saida || undefined,
-        };
-        await api.post<RegistroDeTrabalho>('/registros-trabalho', payload);
+    let salvos = 0;
+    // Um por dia: o ultimo ja soma os anteriores.
+    const avisosPorDia = new Map<string, string>();
+    // Uma linha recusada nao impede as outras: ela fica na grade com o motivo, as gravadas saem (B88).
+    const recusas: string[] = [];
+    for (const l of linhas) {
+      try {
+        const gravado = await api.post<RegistroLancado>('/registros-trabalho', payloadDaLinha(l, penaId, instituicaoId));
+        salvos++;
+        if (gravado?.aviso) avisosPorDia.set(l.data, gravado.aviso);
+        setLinhas((prev) => prev.filter((p) => p.id !== l.id));
+      } catch (err: any) {
+        recusas.push(`${formatarData(l.data)}: ${err?.message || 'Falha ao salvar registros de trabalho.'}`);
       }
-
-      setSucesso(
-        `Sucesso! ${linhas.length} registros de trabalho lançados (${totalHorasCalculadas}h).`
-      );
-      setLinhas([]);
-      if (onSalvo) onSalvo();
-    } catch (err: any) {
-      setErro(err?.message || 'Falha ao salvar registros de trabalho.');
-    } finally {
-      setSalvando(false);
     }
+
+    setAvisos([...avisosPorDia.values()]);
+    setSalvando(false);
+    if (recusas.length > 0) {
+      setErro(erroDasRecusas(recusas, linhas.length));
+      if (salvos > 0) setSucesso(`${salvos} registro(s) lançado(s) e retirado(s) da grade.`);
+      return;
+    }
+    setSucesso(`Sucesso! ${linhas.length} registros de trabalho lançados (${formatarMinutos(totalMinutos)}).`);
+    // Com aviso a tela fica aberta, para o delegado ler antes de sair.
+    if (onSalvo && avisosPorDia.size === 0) onSalvo();
   };
 
   return (
@@ -266,6 +316,17 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
         </div>
       )}
 
+      {avisos.length > 0 && (
+        <div className="p-3 bg-amber-50 border border-amber-200 text-amber-900 text-xs rounded-lg flex items-start space-x-2">
+          <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+          <ul className="space-y-1">
+            {avisos.map((aviso) => (
+              <li key={aviso}>{aviso}</li>
+            ))}
+          </ul>
+        </div>
+      )}
+
       {/* Selectors Card */}
       <div className="bg-white rounded-2xl p-6 border border-slate-200 shadow-sm grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div>
@@ -292,15 +353,23 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
           </label>
           <select
             value={penaId}
-            onChange={(e) => setPenaId(Number(e.target.value))}
+            onChange={(e) => escolherPena(penas.find((p) => p.idPena === Number(e.target.value)))}
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
           >
             <option value={0}>
-              {penas.length === 0 ? 'Nenhuma pena ativa para este apenado' : 'Selecione a pena...'}
+              {penas.length > 0
+                ? 'Selecione a pena...'
+                : !usuarioId
+                  ? 'Selecione o apenado primeiro'
+                  : penasCarregadas === 'carregando'
+                    ? 'Carregando penas...'
+                    : penasCarregadas === 'falhou'
+                      ? 'Não foi possível carregar as penas'
+                      : 'Nenhuma pena ativa para este apenado'}
             </option>
             {penas.map((p) => (
               <option key={p.idPena} value={p.idPena}>
-                {p.tipoPena} ({p.horasTotais}h totais)
+                {p.tipoPena} ({p.horasTotais}h totais, início {formatarData(p.dataInicio)})
               </option>
             ))}
           </select>
@@ -315,7 +384,8 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
             onChange={(e) => setInstituicaoId(Number(e.target.value))}
             className="w-full px-3 py-2 border border-slate-300 rounded-lg text-xs bg-white focus:ring-2 focus:ring-purple-500 focus:outline-hidden"
           >
-            {instituicoes.map((i) => (
+            <option value={0}>Selecione a instituição...</option>
+            {instituicoesDaPena.map((i) => (
               <option key={i.idInstituicao} value={i.idInstituicao}>
                 {i.nome}
               </option>
@@ -353,7 +423,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
             </button>
             <button
               type="button"
-              onClick={() => setLinhas([])}
+              onClick={handleLimparGrade}
               className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold border border-slate-300 transition-colors cursor-pointer"
             >
               Limpar Grade
@@ -420,7 +490,10 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
                       />
                     </td>
                     <td className="py-2 px-3 font-bold text-emerald-600 whitespace-nowrap">
-                      {linha.horas}h
+                      {formatarMinutos(linha.minutos)}
+                      {passaDoLimite(linha.data) && (
+                        <span className="block text-[10px] text-amber-700">Mais de 8h no dia</span>
+                      )}
                     </td>
                     <td className="py-2 px-3">
                       <input
@@ -458,7 +531,7 @@ export const CadastroRegistroDeTrabalhoView: React.FC<CadastroRegistroDeTrabalho
           <div className="flex items-center space-x-3">
             <span className="text-xs font-bold text-slate-600 uppercase">Total a Registrar:</span>
             <span className="text-xl font-black text-purple-700 font-mono">
-              {totalHorasCalculadas} horas
+              {formatarMinutos(totalMinutos)}
             </span>
             <span className="text-xs text-slate-500">({linhas.length} dias)</span>
           </div>

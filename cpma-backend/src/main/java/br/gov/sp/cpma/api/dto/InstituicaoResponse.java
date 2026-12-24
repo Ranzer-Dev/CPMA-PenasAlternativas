@@ -1,7 +1,7 @@
 package br.gov.sp.cpma.api.dto;
 
 import br.gov.sp.cpma.domain.entity.Instituicao;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,7 +18,7 @@ public class InstituicaoResponse {
     private String telefone;
     private Long tipoId;
     private String tipoNome;
-    private LocalDateTime criadoEm;
+    private Instant criadoEm;
     private List<DisponibilidadeDTO> disponibilidades = new ArrayList<>();
 
     public InstituicaoResponse() {}
@@ -62,8 +62,8 @@ public class InstituicaoResponse {
     public void setTipoId(Long tipoId) { this.tipoId = tipoId; }
     public String getTipoNome() { return tipoNome; }
     public void setTipoNome(String tipoNome) { this.tipoNome = tipoNome; }
-    public LocalDateTime getCriadoEm() { return criadoEm; }
-    public void setCriadoEm(LocalDateTime criadoEm) { this.criadoEm = criadoEm; }
+    public Instant getCriadoEm() { return criadoEm; }
+    public void setCriadoEm(Instant criadoEm) { this.criadoEm = criadoEm; }
     public List<DisponibilidadeDTO> getDisponibilidades() { return disponibilidades; }
     public void setDisponibilidades(List<DisponibilidadeDTO> disponibilidades) { this.disponibilidades = disponibilidades; }
 }

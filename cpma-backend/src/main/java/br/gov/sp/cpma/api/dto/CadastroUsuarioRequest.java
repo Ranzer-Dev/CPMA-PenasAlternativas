@@ -1,9 +1,12 @@
 package br.gov.sp.cpma.api.dto;
 
+import br.gov.sp.cpma.api.dto.validation.Edicao;
+import br.gov.sp.cpma.api.dto.validation.Tamanho;
 import br.gov.sp.cpma.api.dto.validation.CpfValido;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
 
 public class CadastroUsuarioRequest {
 
@@ -17,21 +20,33 @@ public class CadastroUsuarioRequest {
     private String cpf;
 
     @NotBlank(message = "O codigo do apenado e obrigatorio.")
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String codigo;
 
-    private String dataNascimento;
+    private LocalDate dataNascimento;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String endereco;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String bairro;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String cidade;
+    @Size(max = Tamanho.CEP, message = Tamanho.MENSAGEM)
     private String cep;
+    @Size(max = Tamanho.UF, message = Tamanho.MENSAGEM)
     private String uf;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String nacionalidade;
     private String observacao;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String telefone;
     private String foto;
 
     @NotNull(message = "O ID do administrador responsavel e obrigatorio.")
     private Long adminId;
+
+    /** So na edicao: a versao que o formulario abriu (B59). */
+    @NotNull(message = "Informe a versao do cadastro que o formulario abriu.", groups = Edicao.class)
+    private Integer versao;
 
     public String getNome() {
         return nome;
@@ -57,11 +72,11 @@ public class CadastroUsuarioRequest {
         this.codigo = codigo;
     }
 
-    public String getDataNascimento() {
+    public LocalDate getDataNascimento() {
         return dataNascimento;
     }
 
-    public void setDataNascimento(String dataNascimento) {
+    public void setDataNascimento(LocalDate dataNascimento) {
         this.dataNascimento = dataNascimento;
     }
 
@@ -143,5 +158,13 @@ public class CadastroUsuarioRequest {
 
     public void setAdminId(Long adminId) {
         this.adminId = adminId;
+    }
+
+    public Integer getVersao() {
+        return versao;
+    }
+
+    public void setVersao(Integer versao) {
+        this.versao = versao;
     }
 }

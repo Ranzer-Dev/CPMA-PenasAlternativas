@@ -3,10 +3,7 @@
   "usuario": {
     "rota": "GET /usuarios/10",
     "corpo": {
-      "idUsuario": 10, "codigo": "PENA-010", "nome": "Jose Pereira", "cpf": "52998224725",
-      "dataNascimento": "1990-05-20", "endereco": "Rua A, 100", "bairro": "Centro", "cidade": "Votorantim",
-      "cep": "18110000", "uf": "SP", "nacionalidade": "Brasileira", "foto": "aGVsbG8=",
-      "observacao": null, "telefone": "15991234567", "criadoEm": "2024-01-10T09:00:00"
+      "idUsuario": 10, "codigo": "PENA-010", "nome": "Jose Pereira", "cpf": "***.982.247-**", "foto": "aGVsbG8="
     }
   },
   "penas": {
@@ -17,14 +14,14 @@
         "instituicaoPrincipalNome": "Escola Estadual Votorantim", "tipoPena": "Prestacao de Servicos a Comunidade (PSC)",
         "dataInicio": "2024-03-01", "dataTermino": "2024-09-01", "descricao": "PSC", "diasSemanaEHorariosDisponivel": "Seg a Sex",
         "atividadesAcordadas": "Jardinagem", "horasSemanais": 8, "tempoPena": 6.0, "horasTotais": 200,
-        "codigoAtualUsuario": "PENA-010", "criadoEm": "2024-03-01T10:00:00", "instituicoesVinculadasIds": [3]
+        "codigoAtualUsuario": "PENA-010", "criadoEm": "2024-03-01T10:00:00Z", "instituicoesVinculadasIds": [3]
       },
       {
         "idPena": 2, "usuarioId": 10, "usuarioNome": "Jose Pereira", "instituicaoPrincipalId": 1,
         "instituicaoPrincipalNome": "CRAS Centro", "tipoPena": "Prestacao de Servicos a Comunidade (PSC)",
         "dataInicio": "2022-01-10", "dataTermino": "2022-06-10", "descricao": "PSC anterior", "diasSemanaEHorariosDisponivel": null,
         "atividadesAcordadas": null, "horasSemanais": 8, "tempoPena": 4.0, "horasTotais": 120,
-        "codigoAtualUsuario": "PENA-010", "criadoEm": "2022-01-10T10:00:00", "instituicoesVinculadasIds": []
+        "codigoAtualUsuario": "PENA-010", "criadoEm": "2022-01-10T10:00:00Z", "instituicoesVinculadasIds": []
       }
     ]
   },
@@ -32,7 +29,7 @@
     "rota": "GET /penas/7/resumo",
     "corpo": {
       "penaId": 7, "usuarioId": 10, "usuarioNome": "Jose Pereira", "horasTotais": 200,
-      "horasCumpridas": 52.5, "horasRestantes": 147.5, "percentualConcluido": 26.25, "status": "EM_CUMPRIMENTO"
+      "horasCumpridas": 52.5, "horasRestantes": 147.5, "minutosCumpridos": 3150, "minutosRestantes": 8850, "percentualConcluido": 26.25, "status": "EM_CUMPRIMENTO"
     }
   },
   "registros": {
@@ -40,15 +37,15 @@
     "corpo": [
       {
         "idRegistro": 31, "penaId": 7, "instituicaoId": 3, "instituicaoNome": "Escola Estadual Votorantim",
-        "dataTrabalho": "2024-03-09", "horasCumpridas": 4.0, "atividades": "Jardinagem",
+        "dataTrabalho": "2024-03-09", "minutosCumpridos": 240, "horasCumpridas": 4.0, "atividades": "Jardinagem",
         "horarioInicio": "08:00", "horarioAlmoco": "12:00", "horarioVolta": null, "horarioSaida": null,
-        "criadoEm": "2024-03-09T13:00:00"
+        "criadoEm": "2024-03-09T13:00:00Z"
       },
       {
         "idRegistro": 30, "penaId": 7, "instituicaoId": 3, "instituicaoNome": "Escola Estadual Votorantim",
-        "dataTrabalho": "2024-03-02", "horasCumpridas": 8.0, "atividades": "Pintura",
+        "dataTrabalho": "2024-03-02", "minutosCumpridos": 480, "horasCumpridas": 8.0, "atividades": "Pintura",
         "horarioInicio": "08:00", "horarioAlmoco": "12:00", "horarioVolta": "13:00", "horarioSaida": "17:00",
-        "criadoEm": "2024-03-02T17:30:00"
+        "criadoEm": "2024-03-02T17:30:00Z"
       }
     ]
   }

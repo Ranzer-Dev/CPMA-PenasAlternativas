@@ -25,7 +25,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.http.HttpStatus;
 
-import java.time.LocalDateTime;
+import java.time.Duration;
+import java.time.Instant;
 import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
@@ -56,6 +57,9 @@ public class TotemServiceTest {
     @Mock
     private LogAcessoApenadoRepository logAcessoRepository;
 
+    @Mock
+    private br.gov.sp.cpma.domain.service.RegistroDeEventos eventos;
+
     @InjectMocks
     private TotemService totemService;
 
@@ -81,13 +85,8 @@ public class TotemServiceTest {
     void deveGerarCodigoAcessoComSucesso() {
         GerarCodigoAcessoRequest request = new GerarCodigoAcessoRequest(10L, 1L, 60);
 
-        CodigoAcessoApenado codigoAnterior = new CodigoAcessoApenado();
-        codigoAnterior.setStatus(StatusCodigoAcesso.ATIVO);
-
-        when(usuarioRepository.findById(10L)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.findByIdWithLock(10L)).thenReturn(Optional.of(usuario));
         when(administradorRepository.findById(1L)).thenReturn(Optional.of(admin));
-        when(codigoAcessoRepository.findFirstByUsuarioIdUsuarioAndStatusOrderByDataGeracaoDesc(10L, StatusCodigoAcesso.ATIVO))
-                .thenReturn(Optional.of(codigoAnterior));
 
         when(codigoAcessoRepository.save(any(CodigoAcessoApenado.class)))
                 .thenAnswer(invocation -> invocation.getArgument(0));
@@ -98,16 +97,16 @@ public class TotemServiceTest {
         assertEquals(6, response.codigo().length());
         assertEquals("Apenado Silva", response.usuarioNome());
         assertEquals("ATIVO", response.status());
-        assertEquals(StatusCodigoAcesso.CANCELADO, codigoAnterior.getStatus());
+        verify(codigoAcessoRepository).cancelarAtivos(10L, StatusCodigoAcesso.CANCELADO, StatusCodigoAcesso.ATIVO);
     }
 
     @Test
     @DisplayName("Deve processar reconhecimento facial com sucesso quando houver match")
     void deveProcessarReconhecimentoFacialComSucesso() {
-        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest("base64_capturada", 0.65);
+        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest("base64_capturada");
 
         when(usuarioRepository.findAll()).thenReturn(List.of(usuario));
-        when(biometriaClientService.compararFaces("base64_capturada", "base64_foto_cadastrada", 0.65))
+        when(biometriaClientService.compararFaces("base64_capturada", "base64_foto_cadastrada", 0.7))
                 .thenReturn(new BiometriaClientService.BiometriaCompareResult(true, 0.92));
 
         ReconhecimentoFacialResponse response = totemService.processarReconhecimentoFacial(request);
@@ -115,16 +114,79 @@ public class TotemServiceTest {
         assertTrue(response.isSucesso());
         assertEquals("Apenado Silva", response.getUsuarioNome());
         assertEquals(0.92, response.getConfidence());
-        verify(logAcessoRepository, times(1)).save(any());
+        LogAcessoApenado log = logGravado();
+        assertTrue(log.isSucesso());
+        assertEquals(usuario, log.getUsuario());
+    }
+
+    @Test
+    @DisplayName("Identificacao: quem nao tem foto e pulado, e base sem nenhuma foto e so \"nao reconhecido\"")
+    void identificacaoSemFotosCadastradas() {
+        Usuario semFoto = new Usuario();
+        Usuario fotoEmBranco = new Usuario();
+        fotoEmBranco.setFoto(" ");
+        when(usuarioRepository.findAll()).thenReturn(List.of(semFoto, fotoEmBranco));
+
+        assertFalse(totemService.processarReconhecimentoFacial(new ReconhecimentoFacialRequest("f")).isSucesso());
+
+        verifyNoInteractions(biometriaClientService);
+    }
+
+    @Test
+    @DisplayName("Identificacao: se chega outra mais nova, a antiga para, sem comparar o resto nem gravar log")
+    void identificacaoSubstituida() {
+        java.util.concurrent.atomic.AtomicLong ultima = (java.util.concurrent.atomic.AtomicLong)
+                org.springframework.test.util.ReflectionTestUtils.getField(totemService, "ultimaIdentificacao");
+        when(usuarioRepository.findAll()).thenReturn(List.of(usuario, usuario));
+        when(biometriaClientService.compararFaces(any(), any(), anyDouble())).thenAnswer(inv -> {
+            ultima.incrementAndGet(); // outro pedido chegou durante a primeira comparacao
+            return new BiometriaClientService.BiometriaCompareResult(true, 0.95);
+        });
+
+        ReconhecimentoFacialResponse resposta = totemService.processarReconhecimentoFacial(new ReconhecimentoFacialRequest("f"));
+
+        assertFalse(resposta.isSucesso());
+        assertNull(resposta.getUsuarioNome());
+        verify(biometriaClientService, times(1)).compararFaces(any(), any(), anyDouble());
+        verifyNoInteractions(logAcessoRepository);
+    }
+
+    @Test
+    @DisplayName("Identificacao: se a unica comparacao e ilegivel, pede outra foto (422)")
+    void identificacaoUnicaIlegivel() {
+        when(usuarioRepository.findAll()).thenReturn(List.of(usuario));
+        when(biometriaClientService.compararFaces(any(), any(), anyDouble())).thenThrow(
+                new DomainException(BiometriaClientService.FOTO_ILEGIVEL, "ilegivel", HttpStatus.UNPROCESSABLE_ENTITY));
+
+        DomainException ex = assertThrows(DomainException.class,
+                () -> totemService.processarReconhecimentoFacial(new ReconhecimentoFacialRequest("f")));
+
+        assertEquals(BiometriaClientService.FOTO_ILEGIVEL, ex.getCode());
+    }
+
+    @Test
+    @DisplayName("Sem numero livre em 50 sorteios, responde CODIGO_INDISPONIVEL (503) e nao grava")
+    void semNumeroLivre() {
+        when(usuarioRepository.findByIdWithLock(10L)).thenReturn(Optional.of(usuario));
+        when(administradorRepository.findById(1L)).thenReturn(Optional.of(admin));
+        when(codigoAcessoRepository.existsByCodigoAndStatus(any(), eq(StatusCodigoAcesso.ATIVO))).thenReturn(true);
+
+        DomainException ex = assertThrows(DomainException.class,
+                () -> totemService.gerarCodigoAcesso(new GerarCodigoAcessoRequest(10L, 1L, 60)));
+
+        assertEquals("CODIGO_INDISPONIVEL", ex.getCode());
+        assertEquals(HttpStatus.SERVICE_UNAVAILABLE, ex.getStatus());
+        verify(codigoAcessoRepository, times(50)).existsByCodigoAndStatus(any(), eq(StatusCodigoAcesso.ATIVO));
+        verify(codigoAcessoRepository, never()).save(any());
     }
 
     @Test
     @DisplayName("Deve retornar falha quando nenhum apenado corresponder a foto")
     void deveRetornarFalhaQuandoNenhumRostoCorresponder() {
-        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest("base64_desconhecido", 0.65);
+        ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest("base64_desconhecido");
 
         when(usuarioRepository.findAll()).thenReturn(List.of(usuario));
-        when(biometriaClientService.compararFaces(eq("base64_desconhecido"), any(), eq(0.65)))
+        when(biometriaClientService.compararFaces(eq("base64_desconhecido"), any(), eq(0.7)))
                 .thenReturn(new BiometriaClientService.BiometriaCompareResult(false, 0.30));
 
         ReconhecimentoFacialResponse response = totemService.processarReconhecimentoFacial(request);
@@ -145,7 +207,7 @@ public class TotemServiceTest {
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
         codigo.setStatus(StatusCodigoAcesso.ATIVO);
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
+        codigo.setDataExpiracao(Instant.now().plus(Duration.ofHours(2)));
         codigo.setUsuario(usuario);
 
         when(codigoAcessoRepository.findByCodigoAndStatus("123456", StatusCodigoAcesso.ATIVO))
@@ -172,7 +234,7 @@ public class TotemServiceTest {
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
         codigo.setStatus(StatusCodigoAcesso.ATIVO);
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
+        codigo.setDataExpiracao(Instant.now().plus(Duration.ofHours(2)));
         codigo.setUsuario(usuarioSemFoto);
 
         when(codigoAcessoRepository.findByCodigoAndStatus("123456", StatusCodigoAcesso.ATIVO))
@@ -185,53 +247,52 @@ public class TotemServiceTest {
     @Test
     @DisplayName("Deve validar etapa 2 de biometria com sucesso e marcar codigo como USADO")
     void deveValidarBiometriaEtapa2ComSucesso() {
-        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request("123456", "base64_camera_totem", null, 0.65);
+        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request("123456", "base64_camera_totem", null);
 
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
         codigo.setStatus(StatusCodigoAcesso.ATIVO);
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
+        codigo.setDataExpiracao(Instant.now().plus(Duration.ofHours(2)));
         codigo.setUsuario(usuario);
 
-        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
+        when(codigoAcessoRepository.findComApenado("123456", StatusCodigoAcesso.ATIVO))
                 .thenReturn(Optional.of(codigo));
-        when(biometriaClientService.compararFaces("base64_camera_totem", "base64_foto_cadastrada", 0.65))
+        codigo.setIdCodigoAcesso(5L);
+        when(biometriaClientService.compararFaces("base64_camera_totem", "base64_foto_cadastrada", 0.6))
                 .thenReturn(new BiometriaClientService.BiometriaCompareResult(true, 0.95));
+        when(codigoAcessoRepository.consumir(eq(5L), any(), eq(StatusCodigoAcesso.USADO), eq(StatusCodigoAcesso.ATIVO))).thenReturn(1);
 
         ValidarAcessoResponse response = totemService.validarBiometriaEtapa2(request);
 
         assertTrue(response.isSucesso());
-        assertEquals(StatusCodigoAcesso.USADO, codigo.getStatus());
-        assertNotNull(codigo.getDataUso());
-        verify(codigoAcessoRepository, times(1)).save(codigo);
+        verify(codigoAcessoRepository, times(1)).consumir(eq(5L), any(), eq(StatusCodigoAcesso.USADO), eq(StatusCodigoAcesso.ATIVO));
         verify(logAcessoRepository, times(1)).save(any());
     }
 
     @Test
     @DisplayName("Deve rejeitar etapa 2 se o reconhecimento biometrico falhar")
     void deveRejeitarBiometriaEtapa2QuandoNaoCorresponder() {
-        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request("123456", "base64_impostor", null, 0.65);
+        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request("123456", "base64_impostor", null);
 
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setCodigo("123456");
         codigo.setStatus(StatusCodigoAcesso.ATIVO);
-        codigo.setDataExpiracao(LocalDateTime.now().plusHours(2));
+        codigo.setDataExpiracao(Instant.now().plus(Duration.ofHours(2)));
         codigo.setUsuario(usuario);
 
-        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
+        when(codigoAcessoRepository.findComApenado("123456", StatusCodigoAcesso.ATIVO))
                 .thenReturn(Optional.of(codigo));
-        when(biometriaClientService.compararFaces("base64_impostor", "base64_foto_cadastrada", 0.65))
+        when(biometriaClientService.compararFaces("base64_impostor", "base64_foto_cadastrada", 0.6))
                 .thenReturn(new BiometriaClientService.BiometriaCompareResult(false, 0.25));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(request));
         assertEquals("BIOMETRIA_MISMATCH", ex.getCode());
-        assertEquals(StatusCodigoAcesso.ATIVO, codigo.getStatus());
-        verify(codigoAcessoRepository, never()).save(codigo);
+        verify(codigoAcessoRepository, never()).consumir(any(), any(), any(), any());
     }
 
     // ---- 2FA do Totem: etapa 1 (codigo) e etapa 2 (biometria) ----
 
-    private CodigoAcessoApenado codigoAtivo(LocalDateTime expiracao) {
+    private CodigoAcessoApenado codigoAtivo(Instant expiracao) {
         CodigoAcessoApenado codigo = new CodigoAcessoApenado();
         codigo.setUsuario(usuario);
         codigo.setAdministrador(admin);
@@ -247,7 +308,7 @@ public class TotemServiceTest {
     }
 
     private ValidarBiometriaEtapa2Request pedidoEtapa2() {
-        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request("123456", "base64_capturada", null, null);
+        ValidarBiometriaEtapa2Request request = new ValidarBiometriaEtapa2Request("123456", "base64_capturada", null);
         return request;
     }
 
@@ -276,7 +337,7 @@ public class TotemServiceTest {
     @DisplayName("Etapa 1: codigo expirado e recusado e auditado")
     void etapa1RecusaCodigoExpirado() {
         when(codigoAcessoRepository.findByCodigoAndStatus("123456", StatusCodigoAcesso.ATIVO))
-                .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().minusMinutes(1))));
+                .thenReturn(Optional.of(codigoAtivo(Instant.now().minus(Duration.ofMinutes(1)))));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarCodigoEtapa1(pedidoEtapa1()));
 
@@ -287,8 +348,8 @@ public class TotemServiceTest {
     @Test
     @DisplayName("Etapa 2: codigo expirado e recusado antes de consultar a biometria")
     void etapa2RecusaCodigoExpirado() {
-        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
-                .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().minusMinutes(1))));
+        when(codigoAcessoRepository.findComApenado("123456", StatusCodigoAcesso.ATIVO))
+                .thenReturn(Optional.of(codigoAtivo(Instant.now().minus(Duration.ofMinutes(1)))));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(pedidoEtapa2()));
 
@@ -301,12 +362,29 @@ public class TotemServiceTest {
     @DisplayName("Etapa 2: apenado sem foto cadastrada e recusado sem consultar a biometria")
     void etapa2RecusaApenadoSemFoto() {
         usuario.setFoto(null);
-        when(codigoAcessoRepository.findByCodigoAndStatusWithLock("123456", StatusCodigoAcesso.ATIVO))
-                .thenReturn(Optional.of(codigoAtivo(LocalDateTime.now().plusMinutes(10))));
+        when(codigoAcessoRepository.findComApenado("123456", StatusCodigoAcesso.ATIVO))
+                .thenReturn(Optional.of(codigoAtivo(Instant.now().plus(Duration.ofMinutes(10)))));
 
         DomainException ex = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(pedidoEtapa2()));
 
         assertEquals("USER_PHOTO_NOT_REGISTERED", ex.getCode());
-        verifyNoInteractions(biometriaClientService, logAcessoRepository);
+        assertEquals("Apenado sem foto cadastrada", logGravado().getMensagem());
+        verifyNoInteractions(biometriaClientService);
+    }
+
+    @Test
+    @DisplayName("Dez codigos errados bloqueiam as duas etapas por um tempo, sem consultar mais o banco")
+    void limiteDeCodigosErrados() {
+        for (int i = 0; i < 10; i++) {
+            assertThrows(DomainException.class, () -> totemService.validarCodigoEtapa1(new ValidarCodigoEtapa1Request("000000", null)));
+        }
+        org.mockito.Mockito.clearInvocations(codigoAcessoRepository);
+
+        DomainException etapa1 = assertThrows(DomainException.class, () -> totemService.validarCodigoEtapa1(new ValidarCodigoEtapa1Request("123456", null)));
+        DomainException etapa2 = assertThrows(DomainException.class, () -> totemService.validarBiometriaEtapa2(new ValidarBiometriaEtapa2Request("123456", "x", null)));
+
+        assertEquals("TOO_MANY_ATTEMPTS", etapa1.getCode());
+        assertEquals("TOO_MANY_ATTEMPTS", etapa2.getCode());
+        org.mockito.Mockito.verifyNoInteractions(codigoAcessoRepository);
     }
 }

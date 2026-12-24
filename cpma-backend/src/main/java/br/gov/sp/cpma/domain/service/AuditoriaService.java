@@ -1,8 +1,12 @@
 package br.gov.sp.cpma.domain.service;
 
+import org.springframework.data.domain.PageRequest;
+import br.gov.sp.cpma.domain.repository.EventoAdministrativoRepository;
+import br.gov.sp.cpma.api.dto.EventoAdministrativoDTO;
 import br.gov.sp.cpma.api.dto.EstatisticasAuditoriaDTO;
 import br.gov.sp.cpma.api.dto.LogAuditoriaDTO;
 import br.gov.sp.cpma.domain.entity.LogAcessoApenado;
+import br.gov.sp.cpma.domain.entity.MetodoAcesso;
 import br.gov.sp.cpma.domain.entity.Usuario;
 import br.gov.sp.cpma.domain.repository.LogAcessoApenadoRepository;
 import org.springframework.stereotype.Service;
@@ -10,15 +14,26 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
-import java.util.stream.Stream;
+import java.util.Arrays;
 
 @Service
 public class AuditoriaService {
 
     private final LogAcessoApenadoRepository logAcessoRepository;
 
-    public AuditoriaService(LogAcessoApenadoRepository logAcessoRepository) {
+    private final EventoAdministrativoRepository eventoRepository;
+
+    /** Ate 500 eventos por vez; sem limite informado, os 150 mais recentes. */
+    @Transactional(readOnly = true)
+    public List<EventoAdministrativoDTO> listarEventos(Integer limite) {
+        int quantos = limite != null && limite > 0 ? Math.min(limite, 500) : LIMITE_PADRAO;
+        return eventoRepository.findAllByOrderByDataHoraDescIdEventoDesc(PageRequest.of(0, quantos)).stream()
+                .map(EventoAdministrativoDTO::de)
+                .toList();
+    }
+
+    public AuditoriaService(LogAcessoApenadoRepository logAcessoRepository, EventoAdministrativoRepository eventoRepository) {
+        this.eventoRepository = eventoRepository;
         this.logAcessoRepository = logAcessoRepository;
     }
 
@@ -26,47 +41,41 @@ public class AuditoriaService {
 
     @Transactional(readOnly = true)
     public List<LogAuditoriaDTO> listarLogs(Integer limite, String termo, Boolean apenasFalhas) {
-        List<LogAcessoApenado> logs = Boolean.TRUE.equals(apenasFalhas)
-                ? logAcessoRepository.findBySucessoOrderByDataHoraDesc(false)
-                : logAcessoRepository.findAllByOrderByDataHoraDesc();
         String termoNormalizado = termo != null ? termo.trim().toLowerCase(Locale.ROOT) : "";
-
-        return logs.stream()
-                .filter(log -> contemTermo(log, termoNormalizado))
-                .limit(limite != null && limite > 0 ? limite : LIMITE_PADRAO)
+        return logAcessoRepository.buscar(
+                        Boolean.TRUE.equals(apenasFalhas) ? Boolean.FALSE : null,
+                        termoNormalizado.isEmpty() ? "" : "%" + escaparLike(termoNormalizado) + "%",
+                        metodosComCodigoQueContem(termoNormalizado),
+                        PageRequest.of(0, limite != null && limite > 0 ? limite : LIMITE_PADRAO))
+                .stream()
                 .map(this::converterParaDto)
                 .toList();
     }
 
-    /** O termo (ja em minusculas) aparece no nome ou CPF do apenado, no codigo tentado, na mensagem ou no metodo. */
-    private static boolean contemTermo(LogAcessoApenado log, String termo) {
-        if (termo.isEmpty()) {
-            return true;
-        }
-        Usuario u = log.getUsuario();
-        return Stream.of(
-                        u != null ? u.getNome() : null,
-                        u != null ? u.getCpf() : null,
-                        log.getCodigoTentado(),
-                        log.getMensagem(),
-                        log.getMetodo() != null ? log.getMetodo().getCodigo() : null)
-                .filter(Objects::nonNull)
-                .anyMatch(campo -> campo.toLowerCase(Locale.ROOT).contains(termo));
+    /** O termo vale como texto: {@code !}, {@code %} e {@code _} sao escapados com {@code !} (ESCAPE da consulta). */
+    static String escaparLike(String termo) {
+        return termo.replace("!", "!!").replace("%", "!%").replace("_", "!_");
     }
 
+    /** Metodos cujo codigo contem o termo (ja em minusculas); a busca pelo metodo compara o codigo que a tela mostra. */
+    private static List<MetodoAcesso> metodosComCodigoQueContem(String termo) {
+        return Arrays.stream(MetodoAcesso.values())
+                .filter(m -> m.getCodigo().toLowerCase(Locale.ROOT).contains(termo))
+                .toList();
+    }
+
+    /** Conta no banco; falha biometrica segue a mesma regra do nivel de risco CRITICO. */
     @Transactional(readOnly = true)
     public EstatisticasAuditoriaDTO obterEstatisticas() {
-        List<LogAcessoApenado> todos = logAcessoRepository.findAll();
-        long total = todos.size();
-        long sucessos = todos.stream().filter(LogAcessoApenado::isSucesso).count();
+        long total = logAcessoRepository.count();
+        long sucessos = logAcessoRepository.countBySucesso(true);
         long falhas = total - sucessos;
-
-        long falhasBiometricas = todos.stream().filter(AuditoriaService::ehFalhaBiometrica).count();
-
-        long falhasCodigo = Math.max(0, falhas - falhasBiometricas);
-
-        return new EstatisticasAuditoriaDTO(total, sucessos, falhas, falhasBiometricas, falhasCodigo);
+        long falhasBiometricas = logAcessoRepository.contarFalhasBiometricas(false, METODOS_BIOMETRICOS);
+        return new EstatisticasAuditoriaDTO(total, sucessos, falhas, falhasBiometricas, falhas - falhasBiometricas);
     }
+
+    private static final List<MetodoAcesso> METODOS_BIOMETRICOS =
+            Arrays.stream(MetodoAcesso.values()).filter(MetodoAcesso::isBiometrico).toList();
 
     private LogAuditoriaDTO converterParaDto(LogAcessoApenado log) {
         LogAuditoriaDTO dto = new LogAuditoriaDTO();

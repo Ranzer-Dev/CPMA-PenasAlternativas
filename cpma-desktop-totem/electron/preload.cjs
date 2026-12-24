@@ -9,5 +9,11 @@ contextBridge.exposeInMainWorld('electronAPI', {
   exitKiosk: () => ipcRenderer.send('totem-exit-kiosk'),
   enterKiosk: () => ipcRenderer.send('totem-enter-kiosk'),
   quitApp: () => ipcRenderer.send('app-quit'),
-  print: () => ipcRenderer.send('window-print'),
+  print: () => ipcRenderer.invoke('window-print'),
+  operador: {
+    situacao: () => ipcRenderer.invoke('operador-situacao'),
+    definirPin: (pin) => ipcRenderer.invoke('operador-definir-pin', pin),
+    entrar: (pin) => ipcRenderer.invoke('operador-entrar', pin),
+    sair: () => ipcRenderer.send('operador-sair'),
+  },
 });

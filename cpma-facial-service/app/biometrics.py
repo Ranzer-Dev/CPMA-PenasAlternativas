@@ -1,4 +1,5 @@
 import os
+import threading
 from dataclasses import dataclass
 from typing import List, Optional, Tuple
 
@@ -23,6 +24,10 @@ def _carregar(caminho: Optional[str], fabrica):
         return fabrica(caminho)
     except Exception:
         return None
+
+
+class ModeloIndisponivel(Exception):
+    """O FaceNet faltou ou falhou: sem ele nao ha como decidir identidade."""
 
 
 @dataclass(frozen=True)
@@ -58,25 +63,40 @@ class BiometricEngine:
         self.face_cascade = _carregar(self.cascade_path, lambda p: cv2.CascadeClassifier(p))
         self.facenet_session = _carregar(self.facenet_path, lambda p: ort.InferenceSession(
             p, providers=["CPUExecutionProvider"]))
+        self._trava_deteccao = threading.Lock()
 
     def decode_image_from_base64(self, base64_str: str) -> np.ndarray:
-        img = cv2.imdecode(np.frombuffer(regras.bytes_do_base64(base64_str), np.uint8), cv2.IMREAD_COLOR)
-        if img is None:
-            raise ValueError("Unable to decode image from provided base64 string")
-        return img
+        return self.decode_image_from_bytes(regras.bytes_do_base64(base64_str.strip()))
 
     def decode_image_from_bytes(self, img_bytes: bytes) -> np.ndarray:
-        img = cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
+        """Imagem vazia, grande demais ou ilegivel e ValueError (400); a aceita sai com no maximo 1280 px de lado (B80)."""
+        if not img_bytes:
+            raise ValueError("Imagem vazia")
+        if len(img_bytes) > regras.LIMITE_BYTES_DA_IMAGEM:
+            raise ValueError("Imagem grande demais")
+        dimensoes = regras.dimensoes_da_imagem(img_bytes)
+        if dimensoes is None:
+            raise ValueError("Formato de imagem nao aceito: use JPEG, PNG, WebP ou BMP")
+        if not regras.pixels_aceitos(*dimensoes):
+            raise ValueError("Imagem grande demais")
+        try:
+            img = cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
+        except cv2.error as e:
+            raise ValueError("Imagem ilegivel") from e
         if img is None:
-            raise ValueError("Unable to decode image from provided raw bytes")
-        return img
+            raise ValueError("Imagem ilegivel ou com pixels demais")
+        return _reduzir(img)
 
     def detect_faces(self, img: np.ndarray) -> List[regras.Caixa]:
-        """Rostos (x, y, w, h), maior primeiro: YuNet; sem YuNet ou sem rosto valido, Haar cascade."""
-        rostos = self._detectar_yunet(img)
-        if rostos:
-            return rostos
-        return self._detectar_cascade(img)
+        """Rostos (x, y, w, h), maior primeiro: YuNet; sem YuNet ou sem rosto valido, Haar cascade.
+
+        Uma deteccao por vez: duas no mesmo detector do OpenCV derrubam o processo inteiro.
+        """
+        with self._trava_deteccao:
+            rostos = self._detectar_yunet(img)
+            if rostos:
+                return rostos
+            return self._detectar_cascade(img)
 
     def _detectar_yunet(self, img: np.ndarray) -> List[regras.Caixa]:
         if self.detector_yunet is None:
@@ -143,7 +163,7 @@ class BiometricEngine:
         """Rostos da imagem e vivacidade do maior; sem rosto, vivo e sem motivo."""
         rostos = self.detect_faces(img)
         if not rostos:
-            return Analise(rostos, True, None)
+            return Analise(rostos, False, regras.SEM_ROSTO)
         vivo, motivo, _ = self.check_anti_spoofing(img, rostos[0])
         return Analise(rostos, vivo, motivo)
 
@@ -154,7 +174,7 @@ class BiometricEngine:
         """
         rostos_a = self.detect_faces(img_a)
         if not rostos_a:
-            return ResultadoComparacao(False, 0.0, True, None)
+            return ResultadoComparacao(False, 0.0, False, regras.SEM_ROSTO)
         vivo, motivo, _ = self.check_anti_spoofing(img_a, rostos_a[0])
         rostos_b = self.detect_faces(img_b)
         if not rostos_b or not vivo:
@@ -162,13 +182,26 @@ class BiometricEngine:
         pontuacao = self._pontuar(self.extract_face_crop(img_a, rostos_a[0]), self.extract_face_crop(img_b, rostos_b[0]))
         return ResultadoComparacao(pontuacao >= threshold, pontuacao, vivo, motivo)
 
+    @property
+    def deteccao_disponivel(self) -> bool:
+        """Ha ao menos um detector (YuNet ou Haar). Sem nenhum, "nenhum rosto" nao quer dizer nada."""
+        return self.detector_yunet is not None or self.face_cascade is not None
+
+    @property
+    def reconhecimento_disponivel(self) -> bool:
+        return self.facenet_session is not None
+
     def _pontuar(self, rosto_a: np.ndarray, rosto_b: np.ndarray) -> float:
-        """Cosseno dos embeddings do FaceNet; sem o modelo, correlacao de histogramas (heuristica grosseira)."""
+        """Cosseno dos embeddings do FaceNet.
+
+        Sem o modelo, ou com a inferencia falhando, recusa (ModeloIndisponivel). Antes caia na
+        correlacao de histogramas, que deu confianca 1,0 para imagens totalmente diferentes (B21).
+        """
         emb_a = self.get_facenet_embedding(rosto_a)
         emb_b = self.get_facenet_embedding(rosto_b)
-        if emb_a is not None and emb_b is not None:
-            return regras.similaridade(emb_a, emb_b)
-        return regras.pontuacao_histograma(cv2.compareHist(_histograma(rosto_a), _histograma(rosto_b), cv2.HISTCMP_CORREL))
+        if emb_a is None or emb_b is None:
+            raise ModeloIndisponivel("Modelo de reconhecimento facial indisponivel neste servico.")
+        return regras.similaridade(emb_a, emb_b)
 
 
 def _fracao_reflexo(rosto: np.ndarray) -> float:
@@ -180,7 +213,11 @@ def _fracao_pele(rosto: np.ndarray) -> float:
     return regras.fracao_pele(ycrcb[:, :, 1], ycrcb[:, :, 2])
 
 
-def _histograma(rosto: np.ndarray) -> np.ndarray:
-    hist = cv2.calcHist([cv2.equalizeHist(cv2.cvtColor(rosto, cv2.COLOR_BGR2GRAY))], [0], None, [256], [0, 256])
-    cv2.normalize(hist, hist, alpha=0, beta=1, norm_type=cv2.NORM_MINMAX)
-    return hist
+def _reduzir(img: np.ndarray) -> np.ndarray:
+    """Lado maior ate LADO_DE_TRABALHO, mantendo a proporcao: deteccao e recorte nao precisam de mais."""
+    altura, largura = img.shape[:2]
+    maior = max(altura, largura)
+    if maior <= regras.LADO_DE_TRABALHO:
+        return img
+    escala = regras.LADO_DE_TRABALHO / maior
+    return cv2.resize(img, (round(largura * escala), round(altura * escala)), interpolation=cv2.INTER_AREA)

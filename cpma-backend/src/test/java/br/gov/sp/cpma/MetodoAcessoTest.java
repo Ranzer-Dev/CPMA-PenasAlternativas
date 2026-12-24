@@ -11,7 +11,6 @@ import org.junit.jupiter.params.provider.CsvSource;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 public class MetodoAcessoTest {
@@ -22,7 +21,9 @@ public class MetodoAcessoTest {
     @ParameterizedTest(name = "\"{0}\" grava e le de volta, biometrico={1}")
     @CsvSource({
             "2FA_ETAPA1_CODIGO,       false",
+            "2FA_ETAPA2_CODIGO,       false",
             "2FA_ETAPA2_BIOMETRIA,    true",
+            "2FA_ETAPA2_FALHA_TECNICA, false",
             "RECONHECIMENTO_FACIAL,   true",
             "REDE_NAO_AUTORIZADA,     false",
             "TERMINAL_NAO_AUTORIZADO, false",
@@ -38,9 +39,10 @@ public class MetodoAcessoTest {
     }
 
     @Test
-    @DisplayName("Codigo desconhecido no banco falha de forma explicita")
-    void codigoDesconhecidoFalha() {
-        assertThrows(IllegalArgumentException.class, () -> metodoConverter.convertToEntityAttribute("PIN"));
+    @DisplayName("Codigo desconhecido no banco vira DESCONHECIDO, que nao e biometrico (B63)")
+    void codigoDesconhecidoViraDesconhecido() {
+        assertEquals(MetodoAcesso.DESCONHECIDO, metodoConverter.convertToEntityAttribute("PIN"));
+        assertFalse(MetodoAcesso.DESCONHECIDO.isBiometrico());
     }
 
     @Test

@@ -1,5 +1,6 @@
 package br.gov.sp.cpma;
 
+import br.gov.sp.cpma.domain.service.SaudeDoBanco;
 import br.gov.sp.cpma.api.controller.RegistroTrabalhoController;
 import br.gov.sp.cpma.api.controller.TotemController;
 import br.gov.sp.cpma.api.controller.UsuarioController;
@@ -24,10 +25,12 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * /totem/validar-codigo era o caso grave: emitia o token de sessao do apenado
  * so com o codigo, sem a verificacao facial do 2FA.
  */
-@WebMvcTest({TotemController.class, RegistroTrabalhoController.class, UsuarioController.class})
+@WebMvcTest({TotemController.class, RegistroTrabalhoController.class, UsuarioController.class,
+        br.gov.sp.cpma.api.controller.PenaController.class, br.gov.sp.cpma.api.controller.InstituicaoController.class})
+@TotemDeTeste
 public class RotasRemovidasTest {
 
-    private static final String CHAVE_TERMINAL = "CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026";
+    private static final String CHAVE_TERMINAL = TotemDeTeste.CHAVE;
 
     @Autowired
     private MockMvc mockMvc;
@@ -36,10 +39,22 @@ public class RotasRemovidasTest {
     private TotemService totemService;
 
     @MockBean
+    private SaudeDoBanco saudeDoBanco;
+
+    @MockBean
     private RegistroTrabalhoService registroTrabalhoService;
 
     @MockBean
     private UsuarioService usuarioService;
+
+    @MockBean
+    private br.gov.sp.cpma.domain.service.PenaService penaService;
+
+    @MockBean
+    private br.gov.sp.cpma.domain.service.InstituicaoService instituicaoService;
+
+    @MockBean
+    private br.gov.sp.cpma.domain.service.FotoDoApenado fotoDoApenado;
 
     @MockBean
     private LogAcessoApenadoRepository logAcessoRepository;
@@ -62,5 +77,17 @@ public class RotasRemovidasTest {
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}"))
                 .andExpect(status().isNotFound());
+    }
+
+    /** B97: GET sem chamador sai; onde a mesma rota tem PUT ou DELETE, o GET e 405. */
+    @ParameterizedTest(name = "GET {0} nao existe mais ({1})")
+    @CsvSource({
+            "/penas/1,                              405",
+            "/instituicoes/1,                       405",
+            "/registros-trabalho/pena/1/resumo,     404",
+            "/registros-trabalho/pena/1/mes/2026/3, 404"
+    })
+    void getSemChamadorSaiu(String caminho, int status) throws Exception {
+        mockMvc.perform(request(HttpMethod.GET, caminho)).andExpect(status().is(status));
     }
 }

@@ -162,13 +162,33 @@ public class InstituicaoServiceTest {
     }
 
     @Test
-    @DisplayName("atualizar: sem disponibilidades no pedido, apaga as atuais e devolve lista vazia")
-    void atualizarSemDisponibilidadesApagaAsAtuais() {
+    @DisplayName("B64: atualizar sem a lista de disponibilidades (nula) mantem as gravadas e as devolve")
+    void atualizarSemDisponibilidadesMantemAsAtuais() {
         when(instituicaoRepository.findById(20L)).thenReturn(Optional.of(existente));
         when(tipoInstituicaoRepository.findById(1L)).thenReturn(Optional.of(tipo));
         when(instituicaoRepository.save(existente)).thenReturn(existente);
+        DisponibilidadeInstituicao gravada = new DisponibilidadeInstituicao();
+        gravada.setDiaSemana("QUARTA");
+        gravada.setHoraInicio1("09:00");
+        when(disponibilidadeRepository.findByInstituicao_IdInstituicao(20L)).thenReturn(List.of(gravada));
 
         InstituicaoResponse res = instituicaoService.atualizar(20L, pedido(false));
+
+        assertEquals(List.of("QUARTA"), res.getDisponibilidades().stream().map(DisponibilidadeDTO::getDiaSemana).toList());
+        verify(disponibilidadeRepository, never()).deleteByInstituicao_IdInstituicao(any());
+        verify(disponibilidadeRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("B64: atualizar com lista vazia apaga as disponibilidades e devolve lista vazia")
+    void atualizarComListaVaziaApagaAsAtuais() {
+        when(instituicaoRepository.findById(20L)).thenReturn(Optional.of(existente));
+        when(tipoInstituicaoRepository.findById(1L)).thenReturn(Optional.of(tipo));
+        when(instituicaoRepository.save(existente)).thenReturn(existente);
+        CadastroInstituicaoRequest req = pedido(false);
+        req.setDisponibilidades(List.of());
+
+        InstituicaoResponse res = instituicaoService.atualizar(20L, req);
 
         assertTrue(res.getDisponibilidades().isEmpty());
         verify(disponibilidadeRepository).deleteByInstituicao_IdInstituicao(20L);

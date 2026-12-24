@@ -1,12 +1,14 @@
 package br.gov.sp.cpma.api.dto;
 
+import br.gov.sp.cpma.api.dto.validation.Tamanho;
+import jakarta.validation.constraints.Size;
 import br.gov.sp.cpma.api.dto.validation.FormatoHorario;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import java.time.LocalDate;
 
+/** So os horarios: as horas cumpridas sao sempre calculadas pelo servidor. */
 public class CadastroRegistroTrabalhoRequest {
-
 
     @NotNull(message = "ID da pena e obrigatorio")
     private Long penaId;
@@ -16,15 +18,15 @@ public class CadastroRegistroTrabalhoRequest {
     @NotNull(message = "Data de trabalho e obrigatoria")
     private LocalDate dataTrabalho;
 
-    private Double horasCumpridas;
+    @Size(max = Tamanho.TEXTO, message = Tamanho.MENSAGEM)
     private String atividades;
-    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
+    @Pattern(regexp = FormatoHorario.REGEX_JORNADA, message = FormatoHorario.MENSAGEM)
     private String horarioInicio;
-    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
+    @Pattern(regexp = FormatoHorario.REGEX_JORNADA, message = FormatoHorario.MENSAGEM)
     private String horarioAlmoco;
-    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
+    @Pattern(regexp = FormatoHorario.REGEX_JORNADA, message = FormatoHorario.MENSAGEM)
     private String horarioVolta;
-    @Pattern(regexp = FormatoHorario.REGEX, message = FormatoHorario.MENSAGEM)
+    @Pattern(regexp = FormatoHorario.REGEX_JORNADA, message = FormatoHorario.MENSAGEM)
     private String horarioSaida;
 
     public Long getPenaId() { return penaId; }
@@ -33,8 +35,6 @@ public class CadastroRegistroTrabalhoRequest {
     public void setInstituicaoId(Long instituicaoId) { this.instituicaoId = instituicaoId; }
     public LocalDate getDataTrabalho() { return dataTrabalho; }
     public void setDataTrabalho(LocalDate dataTrabalho) { this.dataTrabalho = dataTrabalho; }
-    public Double getHorasCumpridas() { return horasCumpridas; }
-    public void setHorasCumpridas(Double horasCumpridas) { this.horasCumpridas = horasCumpridas; }
     public String getAtividades() { return atividades; }
     public void setAtividades(String atividades) { this.atividades = atividades; }
     public String getHorarioInicio() { return horarioInicio; }

@@ -25,7 +25,9 @@ export function useCamera(ativa: boolean) {
 
   useEffect(() => {
     if (!ativa) {
+      // O aviso era da pessoa que estava na camera: nao fica para a seguinte (B73).
       parar();
+      setErro(null);
       return;
     }
     let cancelado = false;
@@ -37,27 +39,21 @@ export function useCamera(ativa: boolean) {
       if (cancelado) return;
       setUsarSidecarLocal(sidecarAtivo);
       if (sidecarAtivo) {
-        setStreamMjpegUrl(facialService.getLocalMjpegStreamUrl(0));
+        setStreamMjpegUrl(facialService.getLocalMjpegStreamUrl());
         setPronta(true);
         return;
       }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia(restricoesDeVideo(selectedDeviceId));
-        if (cancelado) {
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
+        const stream = await abrirWebcam(selectedDeviceId, videoRef.current, () => cancelado);
+        if (!stream) return;
         streamRef.current = stream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = stream;
-          await videoRef.current.play().catch(() => {});
-        }
         setPronta(true);
-        const dispositivos = await navigator.mediaDevices.enumerateDevices();
-        setCameras(dispositivos.filter((d) => d.kind === 'videoinput'));
       } catch {
         setErro(MSG_SEM_CAMERA);
+        return;
       }
+      const lista = await camerasDeVideo();
+      if (!cancelado) setCameras(lista);
     };
 
     iniciar();
@@ -87,6 +83,30 @@ export function useCamera(ativa: boolean) {
     capturar,
     parar,
   };
+}
+
+/** Abre a webcam no video. Se a tela saiu da camera enquanto ela abria, fecha o stream e devolve null. */
+async function abrirWebcam(deviceId: string, video: HTMLVideoElement | null, cancelado: () => boolean): Promise<MediaStream | null> {
+  const stream = await navigator.mediaDevices.getUserMedia(restricoesDeVideo(deviceId));
+  if (cancelado()) {
+    stream.getTracks().forEach((t) => t.stop());
+    return null;
+  }
+  if (video) {
+    video.srcObject = stream;
+    await video.play().catch(() => {});
+  }
+  return stream;
+}
+
+/** Cameras para escolher. A camera ja abriu: sem a lista, so nao da para trocar de camera (B73). */
+async function camerasDeVideo(): Promise<MediaDeviceInfo[]> {
+  try {
+    const dispositivos = await navigator.mediaDevices.enumerateDevices();
+    return dispositivos.filter((d) => d.kind === 'videoinput');
+  } catch {
+    return [];
+  }
 }
 
 export function restricoesDeVideo(deviceId: string): MediaStreamConstraints {

@@ -11,6 +11,8 @@ export const TAMANHO_CODIGO = 6;
 export const TEMPO_SESSAO_SEGUNDOS = 45;
 export const TEMPO_EXTRA_SEGUNDOS = 30;
 export const TEMPO_MAXIMO_SEGUNDOS = 90;
+/** Etapas 1 e 2 sem toque por esse tempo voltam ao inicio: o nome e os digitos nao ficam para o proximo (B72). */
+export const TEMPO_OCIOSO_SEGUNDOS = 60;
 
 export const MSG_CODIGO_RECUSADO = 'Código inválido, expirado ou já utilizado.';
 export const MSG_FALHA_CODIGO = 'Falha ao validar código no servidor da Delegacia.';
@@ -40,6 +42,7 @@ export type AcaoFluxo =
   | { tipo: 'PRONTUARIO_CARREGADO'; prontuario: ProntuarioApenado }
   | { tipo: 'TICK' }
   | { tipo: 'MAIS_TEMPO' }
+  | { tipo: 'OCIOSO' }
   | { tipo: 'REINICIAR' };
 
 export const ESTADO_INICIAL: EstadoFluxo = {
@@ -83,6 +86,8 @@ const TRATADORES: { [T in AcaoFluxo['tipo']]: Tratador<T> } = {
   }),
   TICK: (e) => naSessao(e, e.segundosRestantes - 1),
   MAIS_TEMPO: (e) => naSessao(e, Math.min(e.segundosRestantes + TEMPO_EXTRA_SEGUNDOS, TEMPO_MAXIMO_SEGUNDOS)),
+  // O envio em curso termina antes; o prontuario tem o proprio relogio.
+  OCIOSO: (e) => (e.carregando || e.etapa === 'ETAPA_3_PRONTUARIO' ? e : ESTADO_INICIAL),
   REINICIAR: () => ESTADO_INICIAL,
 };
 

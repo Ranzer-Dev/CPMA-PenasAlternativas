@@ -1,7 +1,9 @@
 package br.gov.sp.cpma.api.dto;
 
 import br.gov.sp.cpma.domain.entity.Usuario;
-import java.time.LocalDateTime;
+import com.fasterxml.jackson.annotation.JsonInclude;
+import java.time.Instant;
+import java.time.LocalDate;
 
 public class UsuarioResponse {
 
@@ -9,7 +11,7 @@ public class UsuarioResponse {
     private String codigo;
     private String nome;
     private String cpf;
-    private String dataNascimento;
+    private LocalDate dataNascimento;
     private String endereco;
     private String bairro;
     private String cidade;
@@ -19,7 +21,11 @@ public class UsuarioResponse {
     private String foto;
     private String observacao;
     private String telefone;
-    private LocalDateTime criadoEm;
+    private Instant criadoEm;
+    private Integer versao;
+    /** So no cadastro e na edicao, quando a foto foi gravada sem o servico facial conferir (B46). */
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    private String avisoFoto;
 
     public UsuarioResponse() {}
 
@@ -39,6 +45,7 @@ public class UsuarioResponse {
         this.observacao = usuario.getObservacao();
         this.telefone = usuario.getTelefone();
         this.criadoEm = usuario.getCriadoEm();
+        this.versao = usuario.getVersao();
     }
 
     public Long getIdUsuario() {
@@ -57,7 +64,7 @@ public class UsuarioResponse {
         return cpf;
     }
 
-    public String getDataNascimento() {
+    public LocalDate getDataNascimento() {
         return dataNascimento;
     }
 
@@ -97,7 +104,19 @@ public class UsuarioResponse {
         return telefone;
     }
 
-    public LocalDateTime getCriadoEm() {
+    public Instant getCriadoEm() {
         return criadoEm;
+    }
+
+    public String getAvisoFoto() {
+        return avisoFoto;
+    }
+
+    public void setAvisoFoto(String avisoFoto) {
+        this.avisoFoto = avisoFoto;
+    }
+
+    public Integer getVersao() {
+        return versao;
     }
 }

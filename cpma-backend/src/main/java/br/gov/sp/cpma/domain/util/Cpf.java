@@ -12,12 +12,17 @@ public final class Cpf {
     private Cpf() {
     }
 
+    /** Forma em que o CPF e gravado e comparado: so os numeros, sem a pontuacao. */
+    public static String soDigitos(String cpf) {
+        return cpf.replaceAll("\\D", "");
+    }
+
     /** Valido quando, ignorada a pontuacao, tem 11 digitos que nao sao todos iguais e os 2 verificadores conferem. */
     public static boolean isValido(String cpf) {
         if (cpf == null) {
             return false;
         }
-        String digitos = cpf.replaceAll("\\D", "");
+        String digitos = soDigitos(cpf);
         if (digitos.length() != TAMANHO || digitos.chars().distinct().count() == 1) {
             return false;
         }

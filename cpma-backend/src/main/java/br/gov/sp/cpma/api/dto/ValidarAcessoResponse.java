@@ -1,6 +1,6 @@
 package br.gov.sp.cpma.api.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public class ValidarAcessoResponse {
 
@@ -10,10 +10,10 @@ public class ValidarAcessoResponse {
     private String usuarioNome;
     private String usuarioCodigo;
     private String tokenSessao;
-    private LocalDateTime dataHora;
+    private Instant dataHora;
 
     public ValidarAcessoResponse() {
-        this.dataHora = LocalDateTime.now();
+        this.dataHora = Instant.now();
     }
 
     public ValidarAcessoResponse(boolean sucesso, String mensagem, Long usuarioId, String usuarioNome, String usuarioCodigo) {
@@ -78,11 +78,11 @@ public class ValidarAcessoResponse {
         this.tokenSessao = tokenSessao;
     }
 
-    public LocalDateTime getDataHora() {
+    public Instant getDataHora() {
         return dataHora;
     }
 
-    public void setDataHora(LocalDateTime dataHora) {
+    public void setDataHora(Instant dataHora) {
         this.dataHora = dataHora;
     }
 }

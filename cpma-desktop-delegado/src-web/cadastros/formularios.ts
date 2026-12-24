@@ -16,14 +16,14 @@ export interface Recusa {
   campos: Record<string, string>;
 }
 
+/** So sugestoes de um cadastro novo. Campo vazio vai vazio: o pedido nao inventa cidade nem nacionalidade (B87). */
 export const CIDADE_PADRAO = 'Votorantim';
 export const UF_PADRAO = 'SP';
 export const NACIONALIDADE_PADRAO = 'Brasileira';
 
 export const textoOuNada = (s: string): string | undefined => s.trim() || undefined;
 export const digitosOuNada = (s: string): string | undefined => s.replace(/\D/g, '') || undefined;
-const uf = (s: string): string => (s.trim() || UF_PADRAO).toUpperCase();
-const cidade = (s: string): string => s.trim() || CIDADE_PADRAO;
+const uf = (s: string): string | undefined => textoOuNada(s)?.toUpperCase();
 
 /** Codigo sugerido para o proximo apenado: PENA-001, PENA-002... */
 export function proximoCodigoApenado(quantidadeCadastrada: number): string {
@@ -46,6 +46,10 @@ export interface FormUsuario {
   nacionalidade: string;
   observacao: string;
   foto: string;
+  /** O delegado clicou em "Remover". So isso manda a remocao: campo vazio por outro motivo mantem a foto (B20). */
+  fotoRemovida?: boolean;
+  /** Na edicao, a versao que o formulario abriu (B59). */
+  versao?: number;
 }
 
 export function recusaDoUsuario(f: Pick<FormUsuario, 'nome' | 'cpf'>): Recusa | null {
@@ -71,13 +75,14 @@ export function payloadDoUsuario(f: FormUsuario, quantidadeCadastrada: number, a
     telefone: digitosOuNada(f.telefone),
     endereco: textoOuNada(f.endereco),
     bairro: textoOuNada(f.bairro),
-    cidade: cidade(f.cidade),
+    cidade: textoOuNada(f.cidade),
     uf: uf(f.uf),
     cep: digitosOuNada(f.cep),
-    nacionalidade: f.nacionalidade.trim() || NACIONALIDADE_PADRAO,
+    nacionalidade: textoOuNada(f.nacionalidade),
     observacao: textoOuNada(f.observacao),
-    foto: f.foto || undefined,
+    foto: f.foto || (f.fotoRemovida ? '' : undefined),
     adminId: adminId || 1,
+    versao: f.versao,
   };
 }
 
@@ -110,7 +115,7 @@ export function payloadDaInstituicao(f: FormInstituicao, disponibilidades: Dispo
     nome: f.nome.trim(),
     endereco: textoOuNada(f.endereco),
     bairro: textoOuNada(f.bairro),
-    cidade: cidade(f.cidade),
+    cidade: textoOuNada(f.cidade),
     uf: uf(f.uf),
     cep: digitosOuNada(f.cep),
     responsavel: textoOuNada(f.responsavel),
@@ -151,28 +156,32 @@ export interface FormPena {
   horasTotais: number;
 }
 
-export function recusaDaPena(f: Pick<FormPena, 'usuarioId' | 'instituicaoId'>): Recusa | null {
+export function recusaDaPena(f: Pick<FormPena, 'usuarioId' | 'instituicaoId' | 'dataInicio' | 'dataTermino'>): Recusa | null {
   if (!f.usuarioId) return { erro: 'Selecione um apenado.', campos: {} };
   if (!f.instituicaoId) return { erro: 'Selecione uma instituição parceira.', campos: {} };
+  if (f.dataTermino.trim() && f.dataTermino < f.dataInicio) return { erro: 'O término não pode ser antes do início.', campos: {} };
   return null;
 }
 
-export function payloadDaPena(f: FormPena): CadastroPenaPayload {
+// Na edicao, texto apagado vai como "" (o servidor so mantem o valor antigo quando o campo falta).
+// No cadastro novo continua omitido: o reenvio com a mesma chave compara os campos assim.
+export function payloadDaPena(f: FormPena, { edicao = false }: { edicao?: boolean } = {}): CadastroPenaPayload {
+  const texto = (s: string) => (edicao ? s.trim() : textoOuNada(s));
   return {
     usuarioId: Number(f.usuarioId),
     instituicaoId: Number(f.instituicaoId),
     tipoPena: f.tipoPena.trim(),
     dataInicio: f.dataInicio,
     dataTermino: f.dataTermino && f.dataTermino.trim() ? f.dataTermino : null,
-    descricao: textoOuNada(f.descricao),
-    diasSemanaEHorariosDisponivel: textoOuNada(f.diasSemanaEHorariosDisponivel),
-    atividadesAcordadas: textoOuNada(f.atividadesAcordadas),
+    descricao: texto(f.descricao),
+    diasSemanaEHorariosDisponivel: texto(f.diasSemanaEHorariosDisponivel),
+    atividadesAcordadas: texto(f.atividadesAcordadas),
     horasSemanais: Number(f.horasSemanais),
     horasTotais: Number(f.horasTotais),
   };
 }
 
-/** Estimativa local (sem o backend): mesma formula de meses do backend, horas / (horas por semana x 4). */
+/** Semanas e meses para exibir; a data de termino e sempre calculada pelo backend. Mesma formula de meses do backend, horas / (horas por semana x 4). */
 export function estimativaLocal(horasTotais: number, horasSemanais: number): { semanas: number; meses: number } {
   return {
     semanas: Math.ceil(horasTotais / horasSemanais),
@@ -181,9 +190,3 @@ export function estimativaLocal(horasTotais: number, horasSemanais: number): { s
 }
 
 export const umaCasa = (n: number): number => Math.round(n * 10) / 10;
-
-/** Termino estimado sem o backend: inicio + semanas x 7 dias (ISO yyyy-mm-dd). */
-export function terminoLocal(dataInicio: string, semanas: number): string {
-  const inicio = new Date(dataInicio);
-  return new Date(inicio.getTime() + semanas * 7 * 24 * 60 * 60 * 1000).toISOString().split('T')[0];
-}

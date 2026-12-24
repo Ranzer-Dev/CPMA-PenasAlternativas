@@ -6,6 +6,7 @@ import br.gov.sp.cpma.api.security.SecurityConfig;
 import br.gov.sp.cpma.api.security.TotemSecurityFilter;
 import br.gov.sp.cpma.domain.repository.LogAcessoApenadoRepository;
 import br.gov.sp.cpma.domain.service.TokenService;
+import br.gov.sp.cpma.domain.service.SaudeDoBanco;
 import br.gov.sp.cpma.domain.service.TotemService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -29,9 +30,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(TotemController.class)
 @Import({TotemSecurityFilter.class, SecurityConfig.class, TokenService.class})
+@TotemDeTeste
 public class ReconhecimentoFacialSecurityTest {
 
-    private static final String CHAVE_TERMINAL = "CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026";
+    private static final String CHAVE_TERMINAL = TotemDeTeste.CHAVE;
     private static final String CORPO = "{\"fotoCapturadaBase64\":\"aW1hZ2Vt\"}";
 
     @Autowired
@@ -44,11 +46,18 @@ public class ReconhecimentoFacialSecurityTest {
     private TotemService totemService;
 
     @MockBean
+    private SaudeDoBanco saudeDoBanco;
+
+    @MockBean
     private LogAcessoApenadoRepository logAcessoRepository;
 
     private MockHttpServletRequestBuilder reconhecer() {
+        return semChaveDoTerminal().header("X-Totem-Terminal-Key", CHAVE_TERMINAL);
+    }
+
+    /** O painel nao conhece a chave do totem: quem o protege e o login do Delegado (B47). */
+    private MockHttpServletRequestBuilder semChaveDoTerminal() {
         return post("/totem/reconhecer")
-                .header("X-Totem-Terminal-Key", CHAVE_TERMINAL)
                 .with(request -> {
                     request.setRemoteAddr("127.0.0.1");
                     return request;
@@ -83,5 +92,23 @@ public class ReconhecimentoFacialSecurityTest {
 
         mockMvc.perform(reconhecer().header("Authorization", "Bearer " + tokenApenado))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    @DisplayName("B47: com a chave do totem trocada, o Delegado logado ainda identifica pelo painel")
+    void delegadoIdentificaSemAChaveDoTotem() throws Exception {
+        when(totemService.processarReconhecimentoFacial(any()))
+                .thenReturn(new ReconhecimentoFacialResponse(true, "Apenado identificado", 7L, "Carlos Silva", "APN-001", 0.93));
+        String tokenAdmin = tokenService.gerarTokenAdmin(1L, "12345678909", "Delegado", 1);
+
+        mockMvc.perform(semChaveDoTerminal().header("Authorization", "Bearer " + tokenAdmin))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("B47: sem a chave e sem login, a identificacao continua recusada")
+    void semChaveESemLoginRecusa() throws Exception {
+        mockMvc.perform(semChaveDoTerminal())
+                .andExpect(status().isUnauthorized());
     }
 }

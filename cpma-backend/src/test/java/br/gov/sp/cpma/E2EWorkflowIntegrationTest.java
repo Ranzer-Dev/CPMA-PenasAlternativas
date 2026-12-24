@@ -17,39 +17,20 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import br.gov.sp.cpma.domain.service.TotemService;
 import io.jsonwebtoken.Claims;
 import org.junit.jupiter.api.DisplayName;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.condition.EnabledIf;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.sql.Connection;
-import java.sql.DriverManager;
 import java.time.LocalDate;
 
 import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest
-@Tag("no-mutate")
 @Transactional
-@EnabledIf("isPostgresAvailable")
+@TesteComBanco
 public class E2EWorkflowIntegrationTest {
-
-    static boolean isPostgresAvailable() {
-        try {
-            DriverManager.setLoginTimeout(2);
-            String url = System.getenv().getOrDefault("CPMA_DB_URL", "jdbc:postgresql://127.0.0.1:5432/cpma");
-            String user = System.getenv().getOrDefault("CPMA_DB_USER", "postgres");
-            String pass = System.getenv().getOrDefault("CPMA_DB_PASS", "postgres");
-            try (Connection conn = DriverManager.getConnection(url, user, pass)) {
-                return conn != null && !conn.isClosed();
-            }
-        } catch (Exception e) {
-            return false;
-        }
-    }
 
     @Autowired
     private AdministradorRepository administradorRepository;
@@ -62,6 +43,9 @@ public class E2EWorkflowIntegrationTest {
 
     @Autowired
     private InstituicaoRepository instituicaoRepository;
+
+    @Autowired
+    private java.time.Clock relogio;
 
     @Autowired
     private PenaService penaService;
@@ -112,7 +96,7 @@ public class E2EWorkflowIntegrationTest {
         penaReq.setUsuarioId(userSalvo.getIdUsuario());
         penaReq.setInstituicaoId(instSalva.getIdInstituicao());
         penaReq.setTipoPena("Prestação de Serviços à Comunidade");
-        penaReq.setDataInicio(LocalDate.now());
+        penaReq.setDataInicio(LocalDate.now(relogio));
         penaReq.setHorasTotais(80);
         penaReq.setHorasSemanais(8);
         PenaResponse penaResp = penaService.cadastrar(penaReq);
@@ -121,8 +105,9 @@ public class E2EWorkflowIntegrationTest {
         CadastroRegistroTrabalhoRequest regReq = new CadastroRegistroTrabalhoRequest();
         regReq.setPenaId(penaResp.getIdPena());
         regReq.setInstituicaoId(instSalva.getIdInstituicao());
-        regReq.setDataTrabalho(LocalDate.now());
-        regReq.setHorasCumpridas(4.0);
+        regReq.setDataTrabalho(LocalDate.now(relogio));
+        regReq.setHorarioInicio("08:00");
+        regReq.setHorarioSaida("12:00");
         regReq.setAtividades("Revitalização da praça central");
         RegistroTrabalhoResponse regResp = registroTrabalhoService.registrar(regReq);
         assertNotNull(regResp.getIdRegistro());
@@ -143,9 +128,9 @@ public class E2EWorkflowIntegrationTest {
         assertTrue(etapa1Resp.isEtapaBiometriaObrigatoria());
         assertEquals(userSalvo.getNome(), etapa1Resp.getUsuarioNome());
 
-        when(biometriaClientService.compararFaces("foto_capturada_base64", "foto_cadastrada_base64", 0.65))
+        when(biometriaClientService.compararFaces("foto_capturada_base64", "foto_cadastrada_base64", 0.6))
                 .thenReturn(new BiometriaClientService.BiometriaCompareResult(true, 0.93));
-        ValidarBiometriaEtapa2Request etapa2 = new ValidarBiometriaEtapa2Request(codResp.codigo(), "foto_capturada_base64", null, null);
+        ValidarBiometriaEtapa2Request etapa2 = new ValidarBiometriaEtapa2Request(codResp.codigo(), "foto_capturada_base64", null);
         ValidarAcessoResponse valResp = totemService.validarBiometriaEtapa2(etapa2);
         assertTrue(valResp.isSucesso());
         assertEquals(userSalvo.getNome(), valResp.getUsuarioNome());

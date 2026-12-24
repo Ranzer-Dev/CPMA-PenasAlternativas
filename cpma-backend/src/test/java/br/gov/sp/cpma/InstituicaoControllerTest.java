@@ -18,7 +18,7 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 
 import static org.mockito.ArgumentMatchers.any;
@@ -62,7 +62,7 @@ public class InstituicaoControllerTest {
         tipo.setIdTipo(1L);
         tipo.setTipo("Filantropica");
         entity.setTipo(tipo);
-        entity.setCriadoEm(LocalDateTime.now());
+        entity.setCriadoEm(Instant.now());
 
         InstituicaoResponse response = new InstituicaoResponse(entity);
         when(instituicaoService.cadastrar(any(CadastroInstituicaoRequest.class))).thenReturn(response);

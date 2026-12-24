@@ -1,3 +1,5 @@
+import { dataLocalIso } from './datas';
+
 /**
  * Utility functions for formatting, validation, and calculations
  * Matching Java classes ValidadorCPF, FormatacaoUtils, CodigoPenaUtil, and HashUtil.
@@ -56,10 +58,11 @@ export function formatarCEP(cep: string): string {
   return aplicarMascara(cep, '00000-000');
 }
 
-// Format Date YYYY-MM-DD -> DD/MM/YYYY
+// Format Date YYYY-MM-DD -> DD/MM/YYYY (um instante em UTC, com Z, vira o dia local)
 export function formatarData(dataStr?: string): string {
   if (!dataStr) return '-';
-  const parts = dataStr.split('T')[0].split('-');
+  const dia = /T.*Z$/.test(dataStr) ? dataLocalIso(new Date(dataStr)) : dataStr.split('T')[0];
+  const parts = dia.split('-');
   if (parts.length === 3) {
     return `${parts[2]}/${parts[1]}/${parts[0]}`;
   }
@@ -72,21 +75,27 @@ export function formatarHora(hora?: string): string {
   return hora.slice(0, 5);
 }
 
-// Compute hours worked between times (handles lunch break)
 /**
- * Horas de um dia de trabalho: mesma regra do backend (CalculadoraExecucaoPenal) e do
- * contrato contracts/horas-turnos.json. Cada turno (entrada->almoco, volta->saida) so conta
- * com inicio e fim em ordem; sem turno completo, vale entrada->saida. 2 casas decimais.
+ * Minutos de um dia de trabalho, so para a previa na tela: quem grava o valor e o backend.
+ * Mesma regra do backend (Jornada) e do contrato contracts/horas-turnos.json. Cada turno
+ * (entrada->almoco, volta->saida) so conta com inicio e fim em ordem; sem turno completo,
+ * vale entrada->saida.
  */
-export function calcularHorasTrabalhadas(
+export function calcularMinutosTrabalhados(
   inicio?: string,
   almoco?: string,
   volta?: string,
   saida?: string
 ): number {
   const turnos = minutosEntre(inicio, almoco) + minutosEntre(volta, saida);
-  const minutos = turnos > 0 ? turnos : minutosEntre(inicio, saida);
-  return Math.round((minutos * 100) / 60) / 100;
+  return turnos > 0 ? turnos : minutosEntre(inicio, saida);
+}
+
+/** Duracao exata para a tela: 500 -> 8h20, 240 -> 4h. */
+export function formatarMinutos(minutos?: number): string {
+  const total = minutos || 0;
+  const resto = total % 60;
+  return `${Math.floor(total / 60)}h${resto ? String(resto).padStart(2, '0') : ''}`;
 }
 
 function minutosEntre(inicio?: string, fim?: string): number {
@@ -97,4 +106,11 @@ function minutosEntre(inicio?: string, fim?: string): number {
 function paraMinutos(hora: string): number {
   const [h, m] = hora.split(':').map(Number);
   return (h || 0) * 60 + (m || 0);
+}
+
+/**
+ * Percentual com uma casa, sempre para baixo: 99,99 -> "99.9", para nao mostrar 100% faltando minutos (B56).
+ */
+export function formatarPercentual(percentual?: number | null): string {
+  return (Math.floor((percentual || 0) * 10) / 10).toFixed(1);
 }

@@ -2,9 +2,7 @@ package br.gov.sp.cpma.domain.util;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
-import java.time.Duration;
 import java.time.LocalDate;
-import java.time.LocalTime;
 
 public final class CalculadoraExecucaoPenal {
 
@@ -30,20 +28,6 @@ public final class CalculadoraExecucaoPenal {
         return Math.round(horas * 60.0);
     }
 
-    public static double calcularHorasPorTurnos(LocalTime inicio, LocalTime almoco, LocalTime volta, LocalTime saida) {
-        long minutosDosTurnos = minutosEntre(inicio, almoco) + minutosEntre(volta, saida);
-        long minutos = minutosDosTurnos > 0 ? minutosDosTurnos : minutosEntre(inicio, saida);
-        return converterMinutosParaHoras(minutos);
-    }
-
-    /** Minutos de um intervalo; 0 se faltar um dos horarios ou se o fim nao for depois do inicio. */
-    private static long minutosEntre(LocalTime de, LocalTime ate) {
-        if (de == null || ate == null || !ate.isAfter(de)) {
-            return 0;
-        }
-        return Duration.between(de, ate).toMinutes();
-    }
-
     public static double calcularSaldoRestante(double horasTotais, double horasCumpridas) {
         if (horasTotais <= 0.0) {
             return 0.0;
@@ -53,14 +37,20 @@ public final class CalculadoraExecucaoPenal {
     }
 
     public static double calcularPercentualCumprido(double horasTotais, double horasCumpridas) {
-        if (horasTotais <= 0.0 || horasCumpridas <= 0.0) {
+        if (horasTotais <= 0.0) {
             return 0.0;
         }
-        if (horasCumpridas >= horasTotais) {
-            return 100.0;
-        }
-        double percentual = (horasCumpridas / horasTotais) * 100.0;
-        return arredondarDuasCasas(percentual);
+        double cumpridas = Math.min(Math.max(0.0, horasCumpridas), horasTotais);
+        // Para baixo: 100% so quando nao falta nenhum minuto.
+        return BigDecimal.valueOf(cumpridas)
+                .multiply(BigDecimal.valueOf(100))
+                .divide(BigDecimal.valueOf(horasTotais), 2, RoundingMode.DOWN)
+                .doubleValue();
+    }
+
+    /** Cumprida quando os minutos trabalhados alcancam o total de horas da pena. */
+    public static boolean penaCumprida(int horasTotais, long minutosCumpridos) {
+        return minutosCumpridos >= horasTotais * 60L;
     }
 
     public static boolean excedeLimiteDiarioLep(double horasNoDia) {
@@ -77,11 +67,12 @@ public final class CalculadoraExecucaoPenal {
     }
 
     public static int calcularDiasNecessarios(int horasTotais, int horasSemanais) {
-        if (horasTotais <= 0 || horasSemanais <= 0) {
+        if (horasSemanais <= 0) {
             return 0;
         }
-        double semanas = (double) horasTotais / (double) horasSemanais;
-        return (int) Math.ceil(semanas * 7.0);
+        long horas = Math.max(0, horasTotais);
+        // Teto em inteiros: a conta em double dava 1 dia a mais em divisoes exatas (29 h a 7 h/semana).
+        return Math.toIntExact((horas * 7L + horasSemanais - 1) / horasSemanais);
     }
 
     public static LocalDate calcularDataTerminoEstimada(LocalDate dataInicio, int horasTotais, int horasSemanais) {
@@ -90,17 +81,6 @@ public final class CalculadoraExecucaoPenal {
         }
         int diasNecessarios = calcularDiasNecessarios(horasTotais, horasSemanais);
         return dataInicio.plusDays(diasNecessarios);
-    }
-
-    public static LocalDate recalcularTerminoComFaltas(LocalDate terminoOriginal, int horasFaltas, int horasSemanais) {
-        if (terminoOriginal == null) {
-            throw new IllegalArgumentException("Data de termino original nao pode ser nula");
-        }
-        if (horasFaltas <= 0 || horasSemanais <= 0) {
-            return terminoOriginal;
-        }
-        int diasCompensatorios = (int) Math.ceil(((double) horasFaltas / (double) horasSemanais) * 7.0);
-        return terminoOriginal.plusDays(diasCompensatorios);
     }
 
     private static double arredondarDuasCasas(double valor) {

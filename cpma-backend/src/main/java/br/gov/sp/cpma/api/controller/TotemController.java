@@ -1,6 +1,8 @@
 package br.gov.sp.cpma.api.controller;
 
 import br.gov.sp.cpma.api.dto.*;
+import br.gov.sp.cpma.api.exception.DomainException;
+import br.gov.sp.cpma.domain.service.SaudeDoBanco;
 import br.gov.sp.cpma.domain.service.TotemService;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -12,18 +14,33 @@ import org.springframework.web.bind.annotation.*;
 public class TotemController {
 
     private final TotemService totemService;
+    private final SaudeDoBanco saudeDoBanco;
 
-    public TotemController(TotemService totemService) {
+    public TotemController(TotemService totemService, SaudeDoBanco saudeDoBanco) {
         this.totemService = totemService;
+        this.saudeDoBanco = saudeDoBanco;
     }
 
     @GetMapping("/status")
     public ResponseEntity<java.util.Map<String, String>> status() {
+        // "UP" so com o banco respondendo; antes era fixo (B61)
+        if (!saudeDoBanco.responde()) {
+            throw new DomainException("DATABASE_UNAVAILABLE", "O banco de dados nao esta respondendo.", HttpStatus.SERVICE_UNAVAILABLE);
+        }
         return ResponseEntity.ok(java.util.Map.of(
                 "status", "UP",
                 "service", "cpma-backend",
                 "database", "PostgreSQL"
         ));
+    }
+
+    /**
+     * Chegar aqui ja prova IP liberado e chave do terminal certa: o TotemSecurityFilter recusa antes (B61).
+     * O "Testar conexao" do totem usa esta rota para dizer se a chave digitada vale.
+     */
+    @GetMapping("/terminal")
+    public java.util.Map<String, Boolean> terminal() {
+        return java.util.Map.of("terminalAutorizado", true);
     }
 
     @PostMapping("/codigo-temporario")

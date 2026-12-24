@@ -1,34 +1,39 @@
-import { PenaResponse, ProntuarioApenado, RegistroTrabalhoResponse } from '../types';
+import { PenaDoProntuario, PenaResponse, RegistroTrabalhoResponse } from '../types';
 
 export interface HorasDaPena {
+  /** Horas inteiras da pena. */
   total: number;
-  cumpridas: number;
-  restantes: number;
+  minutosCumpridos: number;
+  minutosRestantes: number;
   percentual: number;
   concluida: boolean;
 }
 
-/** Numeros do cartao de acompanhamento: vem do resumo do backend; sem resumo, so o total da pena. */
-export function horasDaPena(p: Pick<ProntuarioApenado, 'resumo'>, pena: PenaResponse): HorasDaPena {
-  return p.resumo ? horasDoResumo(p.resumo, pena) : horasSemResumo(pena);
+/**
+ * Numeros do cartao de acompanhamento, vindos do resumo do backend. Sem o resumo
+ * (a consulta falhou) devolve null: a tela diz que nao carregou, em vez de 0h e 0,0% (B15).
+ */
+export function horasDaPena(p: Pick<PenaDoProntuario, 'resumo'>, pena: PenaResponse): HorasDaPena | null {
+  return p.resumo ? horasDoResumo(p.resumo, pena) : null;
 }
 
-/** Sem o resumo do backend so se sabe o total da pena. */
-function horasSemResumo(pena: PenaResponse): HorasDaPena {
-  const total = pena.horasTotais || 0;
-  return { total, cumpridas: 0, restantes: total, percentual: 0, concluida: false };
-}
-
-function horasDoResumo(r: NonNullable<ProntuarioApenado['resumo']>, pena: PenaResponse): HorasDaPena {
+function horasDoResumo(r: NonNullable<PenaDoProntuario['resumo']>, pena: PenaResponse): HorasDaPena {
   const total = r.horasTotais ?? pena.horasTotais ?? 0;
-  const cumpridas = r.horasCumpridas || 0;
+  const minutosCumpridos = r.minutosCumpridos || 0;
   return {
     total,
-    cumpridas,
-    restantes: r.horasRestantes ?? Math.max(0, total - cumpridas),
+    minutosCumpridos,
+    minutosRestantes: r.minutosRestantes ?? Math.max(0, total * 60 - minutosCumpridos),
     percentual: r.percentualConcluido || 0,
     concluida: r.status === 'CONCLUIDA',
   };
+}
+
+/** Duracao exata para a tela: 500 -> 8h20, 240 -> 4h. */
+export function formatarMinutos(minutos?: number): string {
+  const total = minutos || 0;
+  const resto = total % 60;
+  return `${Math.floor(total / 60)}h${resto ? String(resto).padStart(2, '0') : ''}`;
 }
 
 export function nomeDaInstituicao(pena: PenaResponse | null | undefined, semNome: string): string {
@@ -61,4 +66,11 @@ export function formatarDataBr(iso?: string): string {
     return `${partes[2]}/${partes[1]}/${partes[0]}`;
   }
   return iso;
+}
+
+/**
+ * Percentual com uma casa, sempre para baixo: 99,99 -> "99.9", para nao mostrar 100% faltando minutos (B56).
+ */
+export function formatarPercentual(percentual?: number | null): string {
+  return (Math.floor((percentual || 0) * 10) / 10).toFixed(1);
 }

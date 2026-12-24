@@ -26,7 +26,9 @@ public class TokenService {
             @Value("${cpma.security.jwt.secret}") String secret,
             @Value("${cpma.security.jwt.expiration-hours:24}") long expirationHours) {
         byte[] secretBytes = secret.getBytes(StandardCharsets.UTF_8);
-        if (secretBytes.length < 32) {
+        if (secret.isBlank()) {
+            this.key = Jwts.SIG.HS256.key().build();
+        } else if (secretBytes.length < 32) {
             byte[] padded = new byte[32];
             System.arraycopy(secretBytes, 0, padded, 0, Math.min(secretBytes.length, 32));
             this.key = Keys.hmacShaKeyFor(padded);
@@ -36,7 +38,13 @@ public class TokenService {
         this.expirationHours = expirationHours;
     }
 
+    /** Token de versao 0: o de quem nunca trocou a senha depois da V8. */
     public String gerarTokenAdmin(Long adminId, String cpf, String nome, int nivelPermissao) {
+        return gerarTokenAdmin(adminId, cpf, nome, nivelPermissao, 0);
+    }
+
+    /** A versao da sessao vai no token; o AdminAuthFilter a confere com a do banco a cada pedido (B16). */
+    public String gerarTokenAdmin(Long adminId, String cpf, String nome, int nivelPermissao, int versaoSessao) {
         Instant now = Instant.now();
         Instant expiry = now.plus(expirationHours, ChronoUnit.HOURS);
 
@@ -46,6 +54,7 @@ public class TokenService {
                 .claim("cpf", cpf)
                 .claim("nome", nome)
                 .claim("nivelPermissao", nivelPermissao)
+                .claim("versao", versaoSessao)
                 .issuedAt(Date.from(now))
                 .expiration(Date.from(expiry))
                 .signWith(key)
@@ -54,7 +63,8 @@ public class TokenService {
 
     public String gerarTokenSessaoApenado(Long usuarioId, String usuarioNome, String codigo) {
         Instant now = Instant.now();
-        Instant expiry = now.plus(30, ChronoUnit.MINUTES);
+        // 5 minutos: o prontuario fecha sozinho em ate 90 s, e o token nao deve sobreviver muito a ele (B17)
+        Instant expiry = now.plus(5, ChronoUnit.MINUTES);
 
         return Jwts.builder()
                 .subject(String.valueOf(usuarioId))

@@ -5,16 +5,8 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
-import org.junit.jupiter.params.provider.MethodSource;
-import com.fasterxml.jackson.databind.JsonNode;
-import com.fasterxml.jackson.databind.ObjectMapper;
 
 import java.time.LocalDate;
-import java.time.LocalTime;
-import java.io.IOException;
-import java.nio.file.Path;
-import java.util.stream.Stream;
-import java.util.stream.StreamSupport;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -104,6 +96,7 @@ public class CalculadoraExecucaoPenalTest {
         assertEquals(100.0, CalculadoraExecucaoPenal.calcularPercentualCumprido(100.0, 100.0), 0.001);
         assertEquals(100.0, CalculadoraExecucaoPenal.calcularPercentualCumprido(100.0, 110.0), 0.001);
         assertEquals(0.0, CalculadoraExecucaoPenal.calcularPercentualCumprido(0.0, 50.0), 0.001);
+        assertEquals(0.0, CalculadoraExecucaoPenal.calcularPercentualCumprido(100.0, -5.0), 0.001);
     }
 
     @Test
@@ -141,57 +134,41 @@ public class CalculadoraExecucaoPenalTest {
     }
 
     @Test
-    @DisplayName("Deve recalcular termino compensando horas de faltas justificadas ou nao")
-    void deveRecalcularTerminoComFaltas() {
-        LocalDate terminoOriginal = LocalDate.of(2026, 6, 1);
-        int horasFaltas = 14;
-        int horasSemanais = 7;
-
-        LocalDate novoTermino = CalculadoraExecucaoPenal.recalcularTerminoComFaltas(terminoOriginal, horasFaltas, horasSemanais);
-        assertEquals(LocalDate.of(2026, 6, 15), novoTermino);
-
-        LocalDate mesmoTermino = CalculadoraExecucaoPenal.recalcularTerminoComFaltas(terminoOriginal, 0, 7);
-        assertEquals(terminoOriginal, mesmoTermino);
-    }
-
-    @Test
-    @DisplayName("Deve lancar excecao ao recalcular termino com data original nula")
-    void deveLancarExcecaoAoRecalcularTerminoComDataNula() {
-        assertThrows(IllegalArgumentException.class, () ->
-                CalculadoraExecucaoPenal.recalcularTerminoComFaltas(null, 10, 7));
-    }
-
-    // ---- Contrato compartilhado com o painel do Delegado: contracts/horas-turnos.json ----
-
-    private static final Path CONTRATO_HORAS = Path.of("..", "contracts", "horas-turnos.json");
-
-    static Stream<JsonNode> casosDoContratoDeHoras() throws IOException {
-        JsonNode casos = new ObjectMapper().readTree(CONTRATO_HORAS.toFile()).get("casos");
-        return StreamSupport.stream(casos.spliterator(), false);
-    }
-
-    private static LocalTime horario(JsonNode caso, String campo) {
-        JsonNode valor = caso.get(campo);
-        return valor == null || valor.isNull() ? null : LocalTime.parse(valor.asText());
-    }
-
-    @ParameterizedTest(name = "{index}: {0}")
-    @MethodSource("casosDoContratoDeHoras")
-    @DisplayName("Horas do dia seguem o contrato da soma dos turnos")
-    void horasDoDiaSeguemOContrato(JsonNode caso) {
-        double horas = CalculadoraExecucaoPenal.calcularHorasPorTurnos(
-                horario(caso, "inicio"), horario(caso, "almoco"), horario(caso, "volta"), horario(caso, "saida"));
-
-        assertEquals(caso.get("horas").asDouble(), horas, 0.0001, caso.get("nome").asText());
-    }
-
-    @Test
     @DisplayName("Dias necessarios: qualquer hora positiva conta; zero ou negativo da zero dias")
     void diasNecessariosNosLimites() {
         assertEquals(1, CalculadoraExecucaoPenal.calcularDiasNecessarios(1, 7));
         assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(0, 7));
         assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(10, 0));
         assertEquals(0, CalculadoraExecucaoPenal.calcularDiasNecessarios(-5, 7));
+    }
+
+    @Test
+    @DisplayName("B53: 29 h a 7 h por semana sao 29 dias, nao 30")
+    void diasNecessariosExatosNaoGanhamUmDia() {
+        assertEquals(29, CalculadoraExecucaoPenal.calcularDiasNecessarios(29, 7));
+        assertEquals(LocalDate.of(2026, 1, 30),
+                CalculadoraExecucaoPenal.calcularDataTerminoEstimada(LocalDate.of(2026, 1, 1), 29, 7));
+    }
+
+    @Test
+    @DisplayName("B53: dias necessarios = teto de horas x 7 / horas por semana, em qualquer combinacao")
+    void diasNecessariosIguaisAoTetoInteiro() {
+        for (int horas = 1; horas <= 5000; horas++) {
+            for (int semanais = 1; semanais <= 168; semanais++) {
+                int esperado = Math.toIntExact((horas * 7L + semanais - 1) / semanais);
+                int obtido = CalculadoraExecucaoPenal.calcularDiasNecessarios(horas, semanais);
+                if (esperado != obtido) {
+                    fail(horas + " h a " + semanais + " h/semana: esperado " + esperado + ", obtido " + obtido);
+                }
+            }
+        }
+    }
+
+    @Test
+    @DisplayName("B56: faltando 1 minuto o percentual nao chega a 100")
+    void percentualNaoMostra100ComTempoRestante() {
+        assertEquals(99.99, CalculadoraExecucaoPenal.calcularPercentualCumprido(24000.0, 23999.0), 0.0);
+        assertEquals(66.66, CalculadoraExecucaoPenal.calcularPercentualCumprido(150.0, 100.0), 0.0);
     }
 
     @Test

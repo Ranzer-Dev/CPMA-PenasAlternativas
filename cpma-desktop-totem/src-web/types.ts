@@ -7,7 +7,6 @@ export interface TotemConfig {
 
 export interface TotemStatusResponse {
   status: string;
-  facialService?: 'ONLINE' | 'OFFLINE';
   database?: string;
   service: string;
 }
@@ -32,22 +31,13 @@ export interface ValidarAcessoResponse {
 }
 
 // Campos iguais aos DTOs do backend: ver contracts/prontuario-apenado.json (conferido nos dois lados).
+// Com a sessao do apenado o backend so manda isto (UsuarioDoTotemResponse): o CPF ja vem mascarado (B17).
 export interface UsuarioResponse {
   idUsuario: number;
   codigo?: string;
   nome: string;
   cpf: string;
-  dataNascimento?: string;
-  endereco?: string;
-  bairro?: string;
-  cidade?: string;
-  cep?: string;
-  uf?: string;
-  nacionalidade?: string;
   foto?: string;
-  observacao?: string;
-  telefone?: string;
-  criadoEm?: string;
 }
 
 export interface PenaResponse {
@@ -76,6 +66,7 @@ export interface RegistroTrabalhoResponse {
   instituicaoId?: number;
   instituicaoNome?: string;
   dataTrabalho: string;
+  minutosCumpridos: number;
   horasCumpridas: number;
   atividades?: string;
   horarioInicio?: string;
@@ -92,16 +83,30 @@ export interface ResumoCumprimentoResponse {
   horasTotais: number;
   horasCumpridas: number;
   horasRestantes: number;
+  minutosCumpridos: number;
+  minutosRestantes: number;
   percentualConcluido: number;
   status: 'CONCLUIDA' | 'EM_CUMPRIMENTO';
 }
 
-export interface ProntuarioApenado {
-  usuario: UsuarioResponse;
-  penas: PenaResponse[];
-  penaPrincipal: PenaResponse | null;
+export interface PenaDoProntuario {
+  pena: PenaResponse;
+  /** null quando a consulta do resumo falhou. */
   resumo: ResumoCumprimentoResponse | null;
   registros: RegistroTrabalhoResponse[];
+  /** A consulta dos dias trabalhados falhou: lista vazia nao quer dizer "sem registros". */
+  registrosFalharam: boolean;
+}
+
+export interface ProntuarioApenado {
+  usuario: UsuarioResponse;
+  /** Todas as penas, da mais recente para a mais antiga. */
+  penas: PenaDoProntuario[];
+}
+
+export interface RespostaElectron {
+  ok: boolean;
+  motivo?: string;
 }
 
 declare global {
@@ -111,11 +116,17 @@ declare global {
       platform: string;
       getVersion: () => Promise<string>;
       getConfig: () => Promise<TotemConfig>;
-      saveConfig: (config: Partial<TotemConfig>) => Promise<TotemConfig>;
+      saveConfig: (config: Partial<TotemConfig>) => Promise<RespostaElectron & { config?: TotemConfig }>;
       exitKiosk: () => void;
       enterKiosk: () => void;
       quitApp: () => void;
-      print: () => void;
+      print: () => Promise<RespostaElectron>;
+      operador: {
+        situacao: () => Promise<{ definido: boolean }>;
+        definirPin: (pin: string) => Promise<RespostaElectron>;
+        entrar: (pin: string) => Promise<RespostaElectron>;
+        sair: () => void;
+      };
     };
   }
 }

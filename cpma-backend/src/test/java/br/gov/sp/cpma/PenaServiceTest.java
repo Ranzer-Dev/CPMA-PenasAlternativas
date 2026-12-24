@@ -3,6 +3,9 @@ package br.gov.sp.cpma;
 import br.gov.sp.cpma.api.dto.CadastroPenaRequest;
 import br.gov.sp.cpma.api.dto.PenaResponse;
 import br.gov.sp.cpma.api.exception.DomainException;
+import br.gov.sp.cpma.api.security.AdminAutenticado;
+import br.gov.sp.cpma.domain.entity.AcaoAdministrativa;
+import br.gov.sp.cpma.domain.repository.EventoAdministrativoRepository;
 import br.gov.sp.cpma.domain.entity.Instituicao;
 import br.gov.sp.cpma.domain.entity.Pena;
 import br.gov.sp.cpma.domain.entity.Usuario;
@@ -16,6 +19,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.InOrder;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
@@ -26,6 +31,9 @@ import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -33,6 +41,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -50,6 +59,14 @@ public class PenaServiceTest {
     private InstituicaoRepository instituicaoRepository;
     @Mock
     private RegistroDeTrabalhoRepository registroRepository;
+
+    @Mock
+    private EventoAdministrativoRepository eventoRepository;
+
+    private static final AdminAutenticado ADMIN = new AdminAutenticado(1L, "Delegada");
+
+    @Mock
+    private br.gov.sp.cpma.domain.service.RegistroDeEventos eventos;
 
     @InjectMocks
     private PenaService penaService;
@@ -122,7 +139,7 @@ public class PenaServiceTest {
         assertEquals(CalculadoraExecucaoPenal.calcularDataTerminoEstimada(INICIO, 200, 10), pena.getDataTermino());
         verify(instituicaoRepository, never()).findById(any());
         verify(instituicaoRepository, never()).findAllById(anyList());
-        verifyNoInteractions(usuarioRepository);
+        verify(usuarioRepository, never()).save(any());
     }
 
     @Test
@@ -202,7 +219,7 @@ public class PenaServiceTest {
     @Test
     @DisplayName("cadastrar: apenado inexistente responde USUARIO_NOT_FOUND antes de olhar a instituicao")
     void cadastrarApenadoInexistente() {
-        when(usuarioRepository.findById(7L)).thenReturn(Optional.empty());
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.empty());
 
         DomainException ex = assertThrows(DomainException.class, () -> penaService.cadastrar(pedidoCadastro()));
 
@@ -213,7 +230,7 @@ public class PenaServiceTest {
     @Test
     @DisplayName("cadastrar: instituicao inexistente responde INSTITUICAO_NOT_FOUND")
     void cadastrarInstituicaoInexistente() {
-        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario()));
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.of(usuario()));
         when(instituicaoRepository.findById(1L)).thenReturn(Optional.empty());
 
         DomainException ex = assertThrows(DomainException.class, () -> penaService.cadastrar(pedidoCadastro()));
@@ -223,10 +240,40 @@ public class PenaServiceTest {
     }
 
     @Test
+    @DisplayName("B58: outra instituicao inexistente responde INSTITUICAO_NOT_FOUND com o id, e a pena nao e gravada")
+    void cadastrarOutraInstituicaoInexistente() {
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.of(usuario()));
+        when(instituicaoRepository.findById(1L)).thenReturn(Optional.of(instituicao(1L)));
+        when(instituicaoRepository.findAllById(List.of(4L, 99L))).thenReturn(List.of(instituicao(4L)));
+        CadastroPenaRequest req = pedidoCadastro();
+        req.setOutrasInstituicoesIds(List.of(4L, 99L));
+
+        DomainException ex = assertThrows(DomainException.class, () -> penaService.cadastrar(req));
+
+        assertEquals("INSTITUICAO_NOT_FOUND", ex.getCode());
+        assertEquals(HttpStatus.NOT_FOUND, ex.getStatus());
+        assertTrue(ex.getMessage().contains("99"), ex.getMessage());
+        verify(penaRepository, never()).save(any());
+    }
+
+    @Test
+    @DisplayName("B58: a mesma instituicao repetida na lista nao conta como inexistente")
+    void cadastrarOutraInstituicaoRepetida() {
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.of(usuario()));
+        when(instituicaoRepository.findById(1L)).thenReturn(Optional.of(instituicao(1L)));
+        when(instituicaoRepository.findAllById(List.of(4L, 4L))).thenReturn(List.of(instituicao(4L)));
+        when(penaRepository.save(any(Pena.class))).thenAnswer(inv -> inv.getArgument(0));
+        CadastroPenaRequest req = pedidoCadastro();
+        req.setOutrasInstituicoesIds(List.of(4L, 4L));
+
+        assertEquals(1, penaService.cadastrar(req).getInstituicoesVinculadasIds().size());
+    }
+
+    @Test
     @DisplayName("cadastrar: grava a pena, calcula tempo e termino e da ao apenado o proximo codigo")
     void cadastrarGravaPenaECodigo() {
         Usuario usuario = usuario();
-        when(usuarioRepository.findById(7L)).thenReturn(Optional.of(usuario));
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.of(usuario));
         when(instituicaoRepository.findById(1L)).thenReturn(Optional.of(principal));
         when(penaRepository.countByUsuario_IdUsuario(7L)).thenReturn(1);
         when(penaRepository.save(any(Pena.class))).thenAnswer(inv -> inv.getArgument(0));
@@ -242,19 +289,81 @@ public class PenaServiceTest {
         ordem.verify(usuarioRepository).save(usuario);
     }
 
+    private static final UUID CHAVE = UUID.fromString("6f1c2a52-0f7e-4a51-9a55-3f0f4a6b7c10");
+
+    /** A pena que o primeiro envio de pedidoCadastro() gravou. */
+    private void stubJaCadastrada() {
+        pena.setUsuario(usuario());
+        pena.setDescricao(null);
+        pena.setDiasSemanaEHorariosDisponivel(null);
+        pena.setAtividadesAcordadas(null);
+        pena.setInstituicoesVinculadas(new ArrayList<>());
+        when(usuarioRepository.findByIdWithLock(7L)).thenReturn(Optional.of(usuario()));
+        when(penaRepository.findByChaveIdempotencia(CHAVE)).thenReturn(Optional.of(pena));
+    }
+
+    @Test
+    @DisplayName("cadastrar: reenvio com a mesma chave devolve a pena ja criada, sem gravar nem avancar o codigo")
+    void cadastrarReenvioDevolveAMesmaPena() {
+        stubJaCadastrada();
+        CadastroPenaRequest req = pedidoCadastro();
+        req.setChaveIdempotencia(CHAVE);
+
+        assertEquals(50L, penaService.cadastrar(req).getIdPena());
+        req.setDataTermino(pena.getDataTermino()); // a estimativa pode ter chegado entre um envio e outro
+        assertEquals(50L, penaService.cadastrar(req).getIdPena());
+
+        verify(penaRepository, never()).save(any());
+        verify(usuarioRepository, never()).save(any());
+    }
+
+    static Stream<Consumer<CadastroPenaRequest>> alteracoes() {
+        return Stream.of(
+                r -> r.setInstituicaoId(2L), r -> r.setTipoPena("PRD"), r -> r.setDataInicio(INICIO.plusDays(1)),
+                r -> r.setDataTermino(INICIO), r -> r.setDescricao("x"), r -> r.setDiasSemanaEHorariosDisponivel("x"),
+                r -> r.setAtividadesAcordadas("x"), r -> r.setHorasSemanais(9), r -> r.setHorasTotais(201),
+                r -> r.setOutrasInstituicoesIds(List.of(2L)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("alteracoes")
+    @DisplayName("cadastrar: mesma chave com qualquer dado diferente e recusada")
+    void cadastrarMesmaChaveComOutrosDados(Consumer<CadastroPenaRequest> alteracao) {
+        stubJaCadastrada();
+        CadastroPenaRequest req = pedidoCadastro();
+        req.setChaveIdempotencia(CHAVE);
+        alteracao.accept(req);
+
+        assertEquals("PENA_JA_CADASTRADA", assertThrows(DomainException.class, () -> penaService.cadastrar(req)).getCode());
+        verify(penaRepository, never()).save(any());
+    }
+
     // ---------- excluir ----------
 
     @Test
-    @DisplayName("excluir: apaga registros, desfaz vinculos e apaga a pena, nessa ordem")
-    void excluirApagaEmOrdem() {
+    @DisplayName("excluir sem jornada: registra quem excluiu, desfaz vinculos e apaga a pena")
+    void excluirSemJornada() {
         when(penaRepository.findById(50L)).thenReturn(Optional.of(pena));
 
-        penaService.excluir(50L);
+        penaService.excluir(50L, ADMIN);
 
         assertTrue(pena.getInstituicoesVinculadas().isEmpty());
-        InOrder ordem = inOrder(registroRepository, penaRepository);
-        ordem.verify(registroRepository).deleteByPena_IdPena(50L);
+        InOrder ordem = inOrder(eventoRepository, penaRepository);
+        ordem.verify(eventoRepository).save(argThat(e -> e.getAcao() == AcaoAdministrativa.PENA_EXCLUIDA && e.getIdPena() == 50L && e.getIdAdmin() == 1L));
         ordem.verify(penaRepository).delete(pena);
+    }
+
+    @Test
+    @DisplayName("excluir: com jornada responde PENA_COM_JORNADA (409) e nao apaga")
+    void excluirComJornada() {
+        when(penaRepository.findById(50L)).thenReturn(Optional.of(pena));
+        when(registroRepository.existsByPena_IdPena(50L)).thenReturn(true);
+
+        DomainException ex = assertThrows(DomainException.class, () -> penaService.excluir(50L, ADMIN));
+
+        assertEquals("PENA_COM_JORNADA", ex.getCode());
+        verify(penaRepository, never()).delete(any());
+        verifyNoInteractions(eventoRepository);
     }
 
     @Test
@@ -262,7 +371,7 @@ public class PenaServiceTest {
     void excluirPenaInexistente() {
         when(penaRepository.findById(50L)).thenReturn(Optional.empty());
 
-        DomainException ex = assertThrows(DomainException.class, () -> penaService.excluir(50L));
+        DomainException ex = assertThrows(DomainException.class, () -> penaService.excluir(50L, ADMIN));
 
         assertEquals("PENA_NOT_FOUND", ex.getCode());
         verifyNoInteractions(registroRepository);
@@ -307,6 +416,64 @@ public class PenaServiceTest {
         DomainException erro = assertThrows(DomainException.class, () -> penaService.listarPorUsuario(99L));
 
         assertEquals("USUARIO_NOT_FOUND", erro.getCode());
-        verify(penaRepository, never()).findByUsuario_IdUsuarioOrderByDataInicioDesc(any());
+        verify(penaRepository, never()).findByUsuario_IdUsuarioOrderByDataInicioDescIdPenaDesc(any());
+    }
+
+    // ---------- evento do que o administrador fez (B19) ----------
+
+    static Stream<Consumer<CadastroPenaRequest>> camposDeTexto() {
+        return Stream.of(
+                req -> req.setDescricao("mudou"),
+                req -> req.setDiasSemanaEHorariosDisponivel("mudou"),
+                req -> req.setAtividadesAcordadas("mudou"));
+    }
+
+    @ParameterizedTest
+    @MethodSource("camposDeTexto")
+    @DisplayName("evento: mudar so a descricao, os dias ou as atividades tambem fica registrado")
+    void eventoCamposDeTexto(Consumer<CadastroPenaRequest> alteracao) {
+        String depois = depoisDaEdicao(alteracao);
+
+        assertTrue(depois.contains("mudou"), depois);
+    }
+
+    @Test
+    @DisplayName("evento: mudar so as outras instituicoes fica registrado")
+    void eventoOutrasInstituicoes() {
+        Instituicao horta = instituicao(4L);
+        horta.setNome("Horta");
+        when(instituicaoRepository.findAllById(List.of(4L))).thenReturn(List.of(horta));
+
+        String depois = depoisDaEdicao(req -> req.setOutrasInstituicoesIds(List.of(4L)));
+
+        assertTrue(depois.contains("Horta"), depois);
+    }
+
+    @Test
+    @DisplayName("evento: salvar sem mudar nada nao grava edicao")
+    void eventoSemMudanca() {
+        stubPenaExistenteESave();
+        penaService.atualizar(50L, new CadastroPenaRequest());
+        org.mockito.Mockito.clearInvocations(eventos);
+
+        penaService.atualizar(50L, new CadastroPenaRequest());
+
+        verifyNoInteractions(eventos);
+    }
+
+    /** Edita so o que {@code alteracao} muda (o termino ja estava calculado) e devolve o "Depois" do evento. */
+    private String depoisDaEdicao(Consumer<CadastroPenaRequest> alteracao) {
+        stubPenaExistenteESave();
+        penaService.atualizar(50L, new CadastroPenaRequest());
+        org.mockito.Mockito.clearInvocations(eventos);
+        CadastroPenaRequest req = new CadastroPenaRequest();
+        alteracao.accept(req);
+
+        penaService.atualizar(50L, req);
+
+        org.mockito.ArgumentCaptor<String> detalhes = org.mockito.ArgumentCaptor.forClass(String.class);
+        verify(eventos).registrar(org.mockito.ArgumentMatchers.eq(AcaoAdministrativa.PENA_EDITADA), any(),
+                org.mockito.ArgumentMatchers.eq(50L), detalhes.capture());
+        return detalhes.getValue().split("Depois: ")[1];
     }
 }

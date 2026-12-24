@@ -4,13 +4,16 @@ import base64
 import pytest
 from fastapi.testclient import TestClient
 
-from app.biometrics import Analise, ResultadoComparacao
+from app.biometrics import Analise, ModeloIndisponivel, ResultadoComparacao
+from app import segredo
 from app.main import app, obter_camera, obter_motor
 
 IMG = base64.b64encode(b"imagem").decode()
 
 
 class MotorFalso:
+    reconhecimento_disponivel = True
+
     def __init__(self, resultado=None, analise=None, erro=None):
         self.resultado = resultado or ResultadoComparacao(True, 0.91, True, "VIVACIDADE_CONFIRMADA")
         self.analise = analise or Analise([(1, 2, 3, 4), (5, 6, 7, 8)], False, "REFLEXO_ESPECULAR_DE_TELA_DETECTADO")
@@ -32,6 +35,8 @@ class MotorFalso:
 
     def comparar(self, a, b, limiar):
         self.limiar = limiar
+        if isinstance(self.resultado, Exception):
+            raise self.resultado
         return self.resultado
 
     def analisar(self, img):
@@ -52,7 +57,7 @@ class CameraFalsa:
 
 @pytest.fixture
 def cliente():
-    yield TestClient(app)
+    yield TestClient(app, headers={segredo.CABECALHO: segredo.obter_segredo()})
     app.dependency_overrides.clear()
 
 
@@ -107,44 +112,6 @@ def test_compare_erro_inesperado_e_500(cliente):
     assert r.json()["detail"] == "Erro ao comparar faces: falhou"
 
 
-# ---------- /detect ----------
-
-def test_detect_sem_imagem_e_422(cliente):
-    usar(MotorFalso())
-    r = cliente.post("/detect", data={})
-    assert r.status_code == 422
-    assert r.json()["detail"] == "Nenhuma imagem fornecida via arquivo ou base64."
-
-
-def test_detect_por_base64_devolve_a_analise(cliente):
-    motor = MotorFalso()
-    usar(motor)
-    r = cliente.post("/detect", data={"base64_image": IMG})
-    assert r.status_code == 200
-    assert r.json() == {"faceDetected": True, "count": 2,
-                        "boundingBoxes": [{"x": 1, "y": 2, "width": 3, "height": 4}, {"x": 5, "y": 6, "width": 7, "height": 8}],
-                        "isLive": False, "spoofReason": "REFLEXO_ESPECULAR_DE_TELA_DETECTADO"}
-    assert motor.decodificados == [("base64", IMG)]
-
-
-def test_detect_arquivo_tem_prioridade_sobre_base64(cliente):
-    motor = MotorFalso(analise=Analise([], True, None))
-    usar(motor)
-    r = cliente.post("/detect", data={"base64_image": IMG}, files={"file": ("f.jpg", b"conteudo", "image/jpeg")})
-    assert r.json() == {"faceDetected": False, "count": 0, "boundingBoxes": [], "isLive": True, "spoofReason": None}
-    assert motor.decodificados == [("bytes", b"conteudo")]
-
-
-@pytest.mark.parametrize("erro, status, detalhe", [
-    (ValueError("Unable to decode image from provided raw bytes"), 400, "Unable to decode image from provided raw bytes"),
-    (RuntimeError("x"), 500, "Erro interno de processamento facial: x"),
-])
-def test_detect_erros(cliente, erro, status, detalhe):
-    usar(MotorFalso(erro=erro))
-    r = cliente.post("/detect", data={"base64_image": IMG})
-    assert (r.status_code, r.json()["detail"]) == (status, detalhe)
-
-
 # ---------- camera ----------
 
 def test_capture_devolve_a_foto(cliente):
@@ -158,21 +125,27 @@ def test_capture_sem_webcam_e_500(cliente):
     assert (r.status_code, r.json()["detail"]) == (500, "Nao foi possivel acessar a webcam local.")
 
 
-def test_release_libera_a_camera(cliente):
-    camera = CameraFalsa()
-    usar(camera=camera)
-    assert cliente.post("/camera/release").json() == {"status": "released"}
-    assert camera.liberada
-
-
 def test_health(cliente):
-    assert cliente.get("/health").json() == {"status": "ok", "service": "cpma-facial-service", "version": "1.0.0"}
+    usar(motor=MotorFalso())
+    assert cliente.get("/health").json() == {
+        "status": "ok", "service": "cpma-facial-service", "version": "1.0.0", "reconhecimento": True}
 
 
-def test_detect_com_um_rosto_so(cliente):
-    usar(MotorFalso(analise=Analise([(1, 2, 3, 4)], True, "VIVACIDADE_CONFIRMADA")))
-    corpo = cliente.post("/detect", data={"base64_image": IMG}).json()
-    assert (corpo["faceDetected"], corpo["count"]) == (True, 1)
+def test_health_sem_o_modelo_de_reconhecimento_avisa_degradado(cliente):
+    # B21: o /health dizia "ok" mesmo decidindo identidade por tons de cinza
+    motor = MotorFalso()
+    motor.reconhecimento_disponivel = False
+    usar(motor=motor)
+    r = cliente.get("/health")
+    assert r.status_code == 200  # a camera continua servindo
+    assert r.json()["status"] == "degradado" and r.json()["reconhecimento"] is False
+
+
+def test_compare_sem_o_modelo_de_reconhecimento_e_503(cliente):
+    usar(motor=MotorFalso(resultado=ModeloIndisponivel("sem modelo")))
+    r = cliente.post("/compare", json={"imageA": IMG, "imageB": IMG})
+    assert r.status_code == 503
+    assert "reconhecimento" in r.json()["detail"]
 
 
 def test_segue_o_contrato_com_o_backend(cliente):
@@ -182,3 +155,33 @@ def test_segue_o_contrato_com_o_backend(cliente):
     r = contrato["resposta"]
     usar(MotorFalso(resultado=ResultadoComparacao(r["match"], r["confidence"], r["isLive"], r["spoofReason"])))
     assert cliente.post("/compare", json=contrato["pedido"]).json() == r
+
+
+# ---------- /verificar-rosto (B46: o cadastro confere a foto antes de gravar) ----------
+def test_verificar_rosto_conta_os_rostos(cliente):
+    usar(MotorFalso(analise=Analise([(1, 2, 3, 4)], True, None)))
+    assert cliente.post("/verificar-rosto", json={"image": IMG}).json() == {"rostos": 1}
+
+
+def test_verificar_rosto_sem_rosto_e_zero(cliente):
+    usar(MotorFalso(analise=Analise([], True, None)))
+    assert cliente.post("/verificar-rosto", json={"image": IMG}).json() == {"rostos": 0}
+
+
+def test_verificar_rosto_imagem_ilegivel_e_400(cliente):
+    usar(MotorFalso(erro=ValueError("Unable to decode image")))
+    assert cliente.post("/verificar-rosto", json={"image": "isto nao e imagem"}).status_code == 400
+
+
+def test_verificar_rosto_sem_detector_e_503(cliente):
+    motor = MotorFalso()
+    motor.deteccao_disponivel = False
+    usar(motor)
+    assert cliente.post("/verificar-rosto", json={"image": IMG}).status_code == 503
+
+
+@pytest.mark.parametrize("rota", ["/detect", "/camera/release"])
+def test_rotas_sem_chamador_sairam(cliente, rota):
+    """B97: ninguem chamava /detect nem /camera/release; eram so superficie exposta a pagina local."""
+    from app import segredo
+    assert cliente.post(rota, headers={segredo.CABECALHO: segredo.obter_segredo()}).status_code == 404

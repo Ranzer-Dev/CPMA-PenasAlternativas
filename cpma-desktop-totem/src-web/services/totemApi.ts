@@ -5,6 +5,7 @@ import {
   ValidarAcessoResponse,
   UsuarioResponse,
   PenaResponse,
+  PenaDoProntuario,
   RegistroTrabalhoResponse,
   ResumoCumprimentoResponse,
   ProntuarioApenado,
@@ -67,12 +68,13 @@ export function getTotemConfig(): TotemConfig {
   return { ...currentConfig };
 }
 
+/** No Electron quem decide e o processo principal (PIN e dados validos): so o que ele aceitou passa a valer aqui. */
 export async function saveTotemConfig(partial: Partial<TotemConfig>): Promise<TotemConfig> {
-  currentConfig = normalizarConfig(currentConfig, partial);
+  const nova = normalizarConfig(currentConfig, partial);
+  const resposta = await window.electronAPI?.saveConfig?.(nova);
+  if (resposta && !resposta.ok) throw new Error(resposta.motivo || 'Não foi possível salvar a configuração.');
+  currentConfig = nova;
   localStorage.setItem(STORAGE_KEY, JSON.stringify(currentConfig));
-  await window.electronAPI?.saveConfig?.(currentConfig).catch(() => {
-    // falha de IPC: a config do navegador ja foi salva
-  });
   return { ...currentConfig };
 }
 
@@ -145,9 +147,24 @@ function montarCabecalhos(
   return headers;
 }
 
+/**
+ * Resposta de sucesso com JSON vazio ou quebrado e erro, nao sucesso nulo; tempo esgotado na leitura sobe
+ * como AbortError e vira NETWORK_TIMEOUT (B76). Em resposta de erro, corpo ilegivel so perde a mensagem.
+ */
 async function lerCorpo(response: Response): Promise<unknown> {
   const isJson = (response.headers.get('content-type') || '').includes('application/json');
-  return isJson ? response.json().catch(() => null) : response.text().catch(() => '');
+  if (!isJson) return response.text().catch(() => '');
+  try {
+    return await response.json();
+  } catch (err: any) {
+    if (err.name === 'AbortError') throw err;
+    if (!response.ok) return null;
+    throw new TotemApiError(
+      'O servidor respondeu sem os dados esperados. Tente de novo.',
+      response.status,
+      'INVALID_RESPONSE',
+    );
+  }
 }
 
 function erroDaResposta(status: number, body: unknown): TotemApiError {
@@ -185,6 +202,17 @@ export const totemApi = {
     ),
 
   /**
+   * Confere IP e chave do terminal no servidor: 403 UNAUTHORIZED_TERMINAL_DEVICE (chave) ou
+   * UNAUTHORIZED_NETWORK_IP (rede). O /totem/status nao confere nenhum dos dois (B61).
+   */
+  verificarTerminal: (overrideConfig?: Partial<TotemConfig>) =>
+    totemFetch<{ terminalAutorizado: boolean }>(
+      '/totem/terminal',
+      { method: 'GET' },
+      { timeoutMs: 3500, overrideConfig },
+    ),
+
+  /**
    * Etapa 1: Valida o PIN de 6 dígitos sem consumi-lo
    */
   validarCodigoEtapa1: (codigo: string) =>
@@ -198,9 +226,9 @@ export const totemApi = {
 
   /**
    * Etapa 2: Valida a biometria facial contra a foto oficial no backend e consome o PIN,
-   * retornando o token JWT de escopo APENADO_SESSION (válido por 10 minutos).
+   * retornando o token JWT de escopo APENADO_SESSION (válido por 30 minutos).
    */
-  validarBiometriaEtapa2: (codigo: string, fotoCapturadaBase64: string, threshold = 0.6) =>
+  validarBiometriaEtapa2: (codigo: string, fotoCapturadaBase64: string) =>
     totemFetch<ValidarAcessoResponse>(
       '/totem/etapa2/validar-biometria',
       {
@@ -208,7 +236,6 @@ export const totemApi = {
         body: JSON.stringify({
           codigo: codigo.trim(),
           fotoCapturadaBase64,
-          threshold,
           terminalId: currentConfig.terminalId,
         }),
       },
@@ -235,41 +262,34 @@ export const totemApi = {
       ),
     ]);
 
-    // O backend ja devolve as penas da mais recente para a mais antiga (data de inicio).
-    const penasOrdenadas = penas || [];
-    const penaPrincipal = penasOrdenadas[0] || null;
-
-    let resumo: ResumoCumprimentoResponse | null = null;
-    let registros: RegistroTrabalhoResponse[] = [];
-
-    if (penaPrincipal) {
-      const [resumoResp, registrosResp] = await Promise.all([
+    // Carrega todas de uma vez: trocar de pena na tela nao depende da rede nem guarda o token.
+    const carregarHoras = async (pena: PenaResponse): Promise<PenaDoProntuario> => {
+      const [resumo, registros] = await Promise.all([
         totemFetch<ResumoCumprimentoResponse>(
-          `/penas/${penaPrincipal.idPena}/resumo`,
+          `/penas/${pena.idPena}/resumo`,
           { method: 'GET' },
           { bearerToken: tokenSessao },
         ).catch(() => null),
         totemFetch<RegistroTrabalhoResponse[]>(
-          `/registros-trabalho/pena/${penaPrincipal.idPena}`,
+          `/registros-trabalho/pena/${pena.idPena}`,
           { method: 'GET' },
           { bearerToken: tokenSessao },
-        ).catch(() => []),
+        ).catch(() => null),
       ]);
-      resumo = resumoResp;
-      registros = (registrosResp || []).sort((a, b) =>
-        (b.dataTrabalho || '').localeCompare(a.dataTrabalho || ''),
-      );
-    }
+      return {
+        pena,
+        resumo,
+        registros: (registros || []).sort((a, b) => (b.dataTrabalho || '').localeCompare(a.dataTrabalho || '')),
+        registrosFalharam: registros === null,
+      };
+    };
 
     return {
       usuario: {
         ...usuario,
         foto: normalizarFotoBase64(usuario.foto),
       },
-      penas: penasOrdenadas,
-      penaPrincipal,
-      resumo,
-      registros,
+      penas: await Promise.all((penas || []).map(carregarHoras)),
     };
   },
 };

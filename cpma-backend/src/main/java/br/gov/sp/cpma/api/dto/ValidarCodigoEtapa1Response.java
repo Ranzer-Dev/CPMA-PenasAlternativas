@@ -1,6 +1,6 @@
 package br.gov.sp.cpma.api.dto;
 
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 public class ValidarCodigoEtapa1Response {
 
@@ -11,10 +11,10 @@ public class ValidarCodigoEtapa1Response {
     private String usuarioCodigo;
     private String codigo;
     private boolean etapaBiometriaObrigatoria;
-    private LocalDateTime dataHora;
+    private Instant dataHora;
 
     public ValidarCodigoEtapa1Response() {
-        this.dataHora = LocalDateTime.now();
+        this.dataHora = Instant.now();
         this.etapaBiometriaObrigatoria = true;
     }
 
@@ -85,11 +85,11 @@ public class ValidarCodigoEtapa1Response {
         this.etapaBiometriaObrigatoria = etapaBiometriaObrigatoria;
     }
 
-    public LocalDateTime getDataHora() {
+    public Instant getDataHora() {
         return dataHora;
     }
 
-    public void setDataHora(LocalDateTime dataHora) {
+    public void setDataHora(Instant dataHora) {
         this.dataHora = dataHora;
     }
 }

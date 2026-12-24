@@ -1,7 +1,7 @@
 package br.gov.sp.cpma.domain.entity;
 
 import jakarta.persistence.*;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Entity
 @Table(name = "Administrador")
@@ -31,12 +31,16 @@ public class Administrador {
     private String respostaSecreta;
 
     @Column(name = "criado_em", nullable = false)
-    private LocalDateTime criadoEm;
+    private Instant criadoEm;
+
+    /** Vai no token e e conferida a cada pedido; trocar a senha aumenta e encerra as sessoes abertas (B16). */
+    @Column(name = "versao_sessao", nullable = false)
+    private int versaoSessao;
 
     @PrePersist
     public void prePersist() {
         if (this.criadoEm == null) {
-            this.criadoEm = LocalDateTime.now();
+            this.criadoEm = Instant.now();
         }
     }
 
@@ -96,11 +100,20 @@ public class Administrador {
         this.respostaSecreta = respostaSecreta;
     }
 
-    public LocalDateTime getCriadoEm() {
+    public Instant getCriadoEm() {
         return criadoEm;
     }
 
-    public void setCriadoEm(LocalDateTime criadoEm) {
+    public void setCriadoEm(Instant criadoEm) {
         this.criadoEm = criadoEm;
+    }
+
+    public int getVersaoSessao() {
+        return versaoSessao;
+    }
+
+    /** Encerra as sessoes abertas com a versao anterior. */
+    public void encerrarSessoes() {
+        this.versaoSessao++;
     }
 }

@@ -20,7 +20,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.json.JsonTest;
 
 import java.time.LocalDate;
-import java.time.LocalDateTime;
+import java.time.Instant;
 import java.util.List;
 import java.util.stream.StreamSupport;
 
@@ -42,11 +42,11 @@ public class DtoJsonContratoTest {
                 "adminId", "nome", "cpf", "nivelPermissao", "token");
         assertCampos(new EstatisticasAuditoriaDTO(3, 1, 2, 1, 1),
                 "totalLogs", "totalSucessos", "totalFalhas", "falhasBiometricas", "falhasCodigo");
-        assertCampos(new CodigoAcessoResponse("123456", 7L, "Carlos", LocalDateTime.now(), LocalDateTime.now(), "ATIVO"),
+        assertCampos(new CodigoAcessoResponse("123456", 7L, "Carlos", Instant.now(), Instant.now(), "ATIVO"),
                 "codigo", "usuarioId", "usuarioNome", "dataGeracao", "dataExpiracao", "status");
         assertCampos(new EstimativaPenaResponse(5.0, LocalDate.of(2026, 1, 1)),
                 "tempoEstimadoMeses", "dataTerminoEstimada");
-        assertCampos(new TipoInstituicaoResponse(1L, "Filantropica", LocalDateTime.now()),
+        assertCampos(new TipoInstituicaoResponse(1L, "Filantropica", Instant.now()),
                 "idTipo", "tipo", "criadoEm");
     }
 
@@ -58,12 +58,10 @@ public class DtoJsonContratoTest {
         assertEquals("TOTEM_DEFAULT", etapa1.terminalId());
 
         ValidarBiometriaEtapa2Request etapa2 = mapper.readValue("{\"codigo\":\"1\",\"fotoCapturadaBase64\":\"x\"}", ValidarBiometriaEtapa2Request.class);
-        assertEquals(0.65, etapa2.threshold());
         assertEquals("TOTEM_DEFAULT", etapa2.terminalId());
 
-        ReconhecimentoFacialRequest reconhecer = mapper.readValue("{\"fotoBase64\":\"x\",\"threshold\":0}", ReconhecimentoFacialRequest.class);
+        ReconhecimentoFacialRequest reconhecer = mapper.readValue("{\"fotoBase64\":\"x\"}", ReconhecimentoFacialRequest.class);
         assertEquals("x", reconhecer.fotoCapturadaBase64());
-        assertEquals(0.70, reconhecer.threshold());
 
         GerarCodigoAcessoRequest gerar = mapper.readValue("{\"usuarioId\":7,\"adminId\":1,\"minutosValidade\":-5}", GerarCodigoAcessoRequest.class);
         assertEquals(60, gerar.minutosValidade());

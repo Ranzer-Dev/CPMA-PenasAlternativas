@@ -7,7 +7,7 @@ import {
   CodigoAcessoResponse,
 } from '../types';
 import { api, normalizarFotoBase64 } from '../services/api';
-import { formatarCPF, formatarData, formatarTelefone } from '../utils/formatters';
+import { formatarCPF, formatarData, formatarMinutos, formatarPercentual, formatarTelefone } from '../utils/formatters';
 import {
   ArrowLeft,
   Printer,
@@ -17,70 +17,120 @@ import {
   AlertTriangle,
   User,
   AlertCircle,
+  Trash2,
 } from 'lucide-react';
+
+interface HorasDaPena {
+  registros: RegistroDeTrabalho[];
+  resumo: ResumoCumprimentoResponse;
+}
+
+async function buscarHoras(idPena: number): Promise<HorasDaPena> {
+  const [registros, resumo] = await Promise.all([
+    api.get<RegistroDeTrabalho[]>(`/registros-trabalho/pena/${idPena}`),
+    api.get<ResumoCumprimentoResponse>(`/penas/${idPena}/resumo`),
+  ]);
+  return { registros: registros || [], resumo };
+}
 
 interface DetalheApenadoViewProps {
   usuario: Usuario;
   adminId: number;
   onVoltar: () => void;
   onEditarUsuario: (u: Usuario) => void;
-  onNovoPonto: (idUsuario: number) => void;
+  onNovoPonto: (idUsuario: number, idPena?: number) => void;
   onNovaPena: (idUsuario: number) => void;
 }
 
+/** "Bairro, Cidade - UF" com o que houver; nada informado nao vira Votorantim - SP (B87). */
+function municipioDoApenado(u: Pick<Usuario, 'bairro' | 'cidade' | 'uf'>): string {
+  const cidadeUf = [u.cidade, u.uf].filter(Boolean).join(' - ');
+  return [u.bairro, cidadeUf].filter(Boolean).join(', ') || 'Município não informado';
+}
+
 export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
-  usuario,
+  usuario: usuarioDaLista,
   adminId,
   onVoltar,
   onEditarUsuario,
   onNovoPonto,
   onNovaPena,
 }) => {
-  const [penaAtiva, setPenaAtiva] = useState<Pena | null>(null);
-  const [registros, setRegistros] = useState<RegistroDeTrabalho[]>([]);
-  const [resumo, setResumo] = useState<ResumoCumprimentoResponse>({
-    penaId: 0,
-    horasCumpridas: 0,
-    horasTotais: 0,
-    horasRestantes: 0,
-    percentualConcluido: 0,
-  });
+  // A lista nao traz a foto (B45): a ficha busca o apenado completo e, enquanto isso, mostra o da lista.
+  const [completo, setCompleto] = useState<Usuario | null>(null);
+  const usuario = completo?.idUsuario === usuarioDaLista.idUsuario ? completo : usuarioDaLista;
+
+  useEffect(() => {
+    let cancelado = false;
+    api
+      .get<Usuario>(`/usuarios/${usuarioDaLista.idUsuario}`)
+      .then((u) => {
+        if (!cancelado && u) setCompleto(u);
+      })
+      .catch(() => {});
+    return () => {
+      cancelado = true;
+    };
+  }, [usuarioDaLista.idUsuario]);
+
+  // null: ainda nao carregou, ou falhou. Nunca vira zero na tela.
+  const [penas, setPenas] = useState<Pena[] | null>(null);
+  const [penaId, setPenaId] = useState<number | undefined>();
+  const [horas, setHoras] = useState<HorasDaPena | null>(null);
+  const penaAtiva = penas?.find((p) => p.idPena === penaId) ?? null;
+  const registros = horas?.registros ?? [];
+  const resumo = horas?.resumo;
+  const concluida = resumo?.status === 'CONCLUIDA'; // quem decide e o servidor, que tambem recusa novas jornadas (B55)
 
   const [codigoTotemGerado, setCodigoTotemGerado] = useState<CodigoAcessoResponse | null>(null);
   const [gerandoCodigo, setGerandoCodigo] = useState(false);
+  const [excluindoId, setExcluindoId] = useState<number | null>(null);
   const [erroAcao, setErroAcao] = useState<string | null>(null);
 
-  const carregarDadosPena = async () => {
-    setErroAcao(null);
-    try {
-      const dataPenas = await api.get<Pena[]>(`/penas/usuario/${usuario.idUsuario}`);
-      if (dataPenas && dataPenas.length > 0) {
-        const ultimaPena = dataPenas[0];
-        setPenaAtiva(ultimaPena);
-
-        const [dataReg, dataResumo] = await Promise.all([
-          api.get<RegistroDeTrabalho[]>(`/registros-trabalho/pena/${ultimaPena.idPena}`),
-          api.get<ResumoCumprimentoResponse>(`/registros-trabalho/pena/${ultimaPena.idPena}/resumo`),
-        ]);
-
-        setRegistros(dataReg || []);
-        if (dataResumo) {
-          setResumo(dataResumo);
-        }
-      } else {
-        setPenaAtiva(null);
-        setRegistros([]);
-      }
-    } catch (e: any) {
-      setErroAcao(e?.message || 'Erro ao carregar dados de execução penal do apenado.');
-    }
-  };
-
   useEffect(() => {
-    carregarDadosPena();
+    let cancelado = false;
+    api
+      .get<Pena[]>(`/penas/usuario/${usuario.idUsuario}`)
+      .then((lista) => {
+        if (cancelado) return;
+        setPenas(lista || []);
+        setPenaId(lista?.[0]?.idPena); // a mais recente; as outras ficam no seletor
+      })
+      .catch((e: any) => {
+        if (!cancelado) setErroAcao(e?.message || 'Erro ao carregar as penas do apenado.');
+      });
+    return () => {
+      cancelado = true;
+    };
   }, [usuario.idUsuario]);
 
+  useEffect(() => {
+    setHoras(null);
+    if (!penaId) return;
+    let cancelado = false;
+    buscarHoras(penaId)
+      .then((dados) => {
+        if (!cancelado) setHoras(dados);
+      })
+      .catch((e: any) => {
+        if (!cancelado) setErroAcao(e?.message || 'Erro ao carregar as horas desta pena.');
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [penaId]);
+
+  const handleEscolherPena = (id: number) => {
+    setErroAcao(null);
+    setPenaId(id);
+  };
+
+  // O servidor cancela o PIN ativo ao gerar outro: quem ja recebeu um nao entra mais com ele (B90).
   const handleGerarCodigoTotem = async () => {
+    const confirmado = confirm(
+      `Gerar um PIN novo para ${usuario.nome}? Se ele já recebeu um PIN que ainda vale, aquele deixa de valer e só o novo entra no totem.`
+    );
+    if (!confirmado) return;
     setGerandoCodigo(true);
     setErroAcao(null);
     try {
@@ -94,6 +144,26 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
       setErroAcao(e?.message || 'Erro ao gerar código de acesso temporário para o Totem.');
     } finally {
       setGerandoCodigo(false);
+    }
+  };
+
+  const handleExcluirRegistro = async (r: RegistroDeTrabalho) => {
+    const horario = `${r.horarioInicio || '--:--'} às ${r.horarioSaida || r.horarioAlmoco || '--:--'}`;
+    const confirmado = confirm(
+      `Excluir o registro de ${formatarData(r.dataTrabalho)}, ${horario} (${formatarMinutos(r.minutosCumpridos)})?\n\n` +
+        'Essas horas saem do total da pena. Para corrigir, exclua e lance de novo.'
+    );
+    if (!confirmado) return;
+
+    setExcluindoId(r.idRegistro);
+    setErroAcao(null);
+    try {
+      await api.delete(`/registros-trabalho/${r.idRegistro}`);
+      setHoras(await buscarHoras(r.penaId));
+    } catch (e: any) {
+      setErroAcao(e?.message || 'Erro ao excluir o registro de trabalho.');
+    } finally {
+      setExcluindoId(null);
     }
   };
 
@@ -130,7 +200,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           </button>
 
           <button
-            onClick={() => onNovoPonto(usuario.idUsuario)}
+            onClick={() => onNovoPonto(usuario.idUsuario, penaId)}
             className="flex items-center space-x-1.5 px-3 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-lg shadow-xs transition-colors cursor-pointer"
           >
             <Clock className="w-3.5 h-3.5" />
@@ -241,8 +311,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           <div>
             <label className="text-xs font-bold text-slate-400 uppercase">Bairro / Município</label>
             <p className="text-slate-800 font-medium">
-              {usuario.bairro ? `${usuario.bairro}, ` : ''}
-              {usuario.cidade || 'Votorantim'} - {usuario.uf || 'SP'}
+              {municipioDoApenado(usuario)}
             </p>
           </div>
           <div>
@@ -251,7 +320,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           </div>
           <div>
             <label className="text-xs font-bold text-slate-400 uppercase">Nacionalidade</label>
-            <p className="text-slate-800 font-medium">{usuario.nacionalidade || 'Brasileira'}</p>
+            <p className="text-slate-800 font-medium">{usuario.nacionalidade || 'Não informada'}</p>
           </div>
           <div>
             <label className="text-xs font-bold text-slate-400 uppercase">Data de Cadastro</label>
@@ -268,20 +337,44 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
         </div>
       </div>
 
+      {penas && penas.length > 1 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-2xl p-4 flex flex-col sm:flex-row sm:items-center gap-3 text-xs">
+          <label htmlFor="pena-exibida" className="font-bold text-amber-900">
+            Este apenado tem {penas.length} penas. Exibindo:
+          </label>
+          <select
+            id="pena-exibida"
+            value={penaId}
+            disabled={excluindoId !== null}
+            onChange={(e) => handleEscolherPena(Number(e.target.value))}
+            className="flex-1 px-3 py-2 border border-amber-300 rounded-lg bg-white font-semibold text-slate-800"
+          >
+            {penas.map((p) => (
+              <option key={p.idPena} value={p.idPena}>
+                Início {formatarData(p.dataInicio)} • {p.horasTotais}h • {p.tipoPena}
+              </option>
+            ))}
+          </select>
+        </div>
+      )}
+
       {/* Penalty Execution & Progress Summary */}
       {penaAtiva ? (
         <div className="bg-white rounded-2xl p-6 sm:p-8 border border-slate-200 shadow-sm space-y-6">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
             <div>
               <span className="text-xs font-bold text-blue-600 uppercase tracking-wider">
-                Execução Penal Vigente • {penaAtiva.instituicaoPrincipalNome || 'Instituição Vinculada'}
+                {concluida ? 'Execução Penal' : 'Execução Penal Vigente'} • {penaAtiva.instituicaoPrincipalNome || 'Instituição Vinculada'}
               </span>
               <h3 className="text-xl font-bold text-slate-900">{penaAtiva.tipoPena}</h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                {penaAtiva.descricao || 'Processo em andamento'}
+                {penaAtiva.descricao || (concluida ? 'Pena cumprida' : 'Processo em andamento')}
               </p>
             </div>
             <div className="flex items-center space-x-2">
+              {concluida && (
+                <span className="px-3 py-1 bg-emerald-600 text-white rounded-lg text-xs font-bold">Concluída</span>
+              )}
               <span className="px-3 py-1 bg-slate-100 text-slate-700 rounded-lg text-xs font-semibold">
                 Início: {formatarData(penaAtiva.dataInicio)}
               </span>
@@ -297,16 +390,16 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           <div className="space-y-3">
             <div className="flex justify-between text-xs font-bold text-slate-700">
               <span>
-                Progresso da Pena: {Number(resumo.percentualConcluido || 0).toFixed(1)}%
+                Progresso da Pena: {resumo ? `${formatarPercentual(resumo.percentualConcluido)}%` : '—'}
               </span>
               <span>
-                {resumo.horasCumpridas}h cumpridas de {resumo.horasTotais || penaAtiva.horasTotais}h totais
+                {resumo ? formatarMinutos(resumo.minutosCumpridos) : '—'} cumpridas de {penaAtiva.horasTotais}h totais
               </span>
             </div>
             <div className="w-full h-4 bg-slate-100 rounded-full overflow-hidden border border-slate-200">
               <div
                 className="h-full bg-linear-to-r from-blue-600 to-emerald-500 transition-all duration-500 rounded-full"
-                style={{ width: `${Math.min(100, resumo.percentualConcluido || 0)}%` }}
+                style={{ width: `${Math.min(100, resumo?.percentualConcluido || 0)}%` }}
               ></div>
             </div>
           </div>
@@ -315,16 +408,16 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
             <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-center">
               <label className="text-2xs font-bold text-slate-500 uppercase">Horas Totais</label>
               <p className="text-2xl font-black text-slate-900 mt-1">
-                {resumo.horasTotais || penaAtiva.horasTotais}h
+                {penaAtiva.horasTotais}h
               </p>
             </div>
             <div className="bg-emerald-50 p-4 rounded-xl border border-emerald-200 text-center">
               <label className="text-2xs font-bold text-emerald-700 uppercase">Cumpridas</label>
-              <p className="text-2xl font-black text-emerald-700 mt-1">{resumo.horasCumpridas}h</p>
+              <p className="text-2xl font-black text-emerald-700 mt-1">{resumo ? formatarMinutos(resumo.minutosCumpridos) : '—'}</p>
             </div>
             <div className="bg-amber-50 p-4 rounded-xl border border-amber-200 text-center">
               <label className="text-2xs font-bold text-amber-700 uppercase">Restantes</label>
-              <p className="text-2xl font-black text-amber-700 mt-1">{resumo.horasRestantes}h</p>
+              <p className="text-2xl font-black text-amber-700 mt-1">{resumo ? formatarMinutos(resumo.minutosRestantes) : '—'}</p>
             </div>
             <div className="bg-blue-50 p-4 rounded-xl border border-blue-200 text-center">
               <label className="text-2xs font-bold text-blue-700 uppercase">Carga Semanal</label>
@@ -343,7 +436,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
             </div>
           )}
         </div>
-      ) : (
+      ) : penas && (
         <div className="bg-white rounded-2xl p-8 border border-slate-200 text-center space-y-4">
           <AlertTriangle className="w-10 h-10 text-amber-500 mx-auto" />
           <div>
@@ -371,7 +464,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
             <p className="text-xs text-slate-500">Folha de presença e controle de horas realizadas</p>
           </div>
           <span className="text-xs font-semibold px-2.5 py-1 bg-slate-100 text-slate-700 rounded-lg">
-            {registros.length} registros
+            {horas ? `${registros.length} registros` : '—'}
           </span>
         </div>
 
@@ -385,6 +478,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
                   <th className="py-3 px-4">Horários</th>
                   <th className="py-3 px-4">Horas Cumpridas</th>
                   <th className="py-3 px-4">Atividades Realizadas</th>
+                  <th className="py-3 px-4 text-center print:hidden">Ação</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -398,13 +492,25 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
                     </td>
                     <td className="py-3 px-4 text-xs font-mono text-slate-600 whitespace-nowrap">
                       {r.horarioInicio || '--:--'} às {r.horarioSaida || '--:--'}
-                      {r.horarioAlmoco && ` (Intervalo: ${r.horarioAlmoco}-${r.horarioVolta})`}
+                      {r.horarioAlmoco && ` (Intervalo: ${r.horarioAlmoco}-${r.horarioVolta || 'sem volta'})`}
                     </td>
                     <td className="py-3 px-4 font-bold text-emerald-600 whitespace-nowrap">
-                      +{r.horasCumpridas} horas
+                      +{formatarMinutos(r.minutosCumpridos)}
                     </td>
                     <td className="py-3 px-4 text-xs text-slate-600 max-w-md">
-                      {r.atividades || 'Cumprimento de atividades rotineiras.'}
+                      {r.atividades || 'Não informadas'}
+                    </td>
+                    <td className="py-3 px-4 text-center print:hidden">
+                      <button
+                        type="button"
+                        title="Excluir registro"
+                        aria-label={`Excluir registro de ${formatarData(r.dataTrabalho)}`}
+                        disabled={excluindoId !== null}
+                        onClick={() => handleExcluirRegistro(r)}
+                        className="p-1 text-slate-400 hover:text-red-600 rounded cursor-pointer disabled:opacity-50"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
                     </td>
                   </tr>
                 ))}
@@ -413,7 +519,7 @@ export const DetalheApenadoView: React.FC<DetalheApenadoViewProps> = ({
           </div>
         ) : (
           <p className="text-center py-8 text-xs text-slate-400">
-            Nenhum registro de trabalho lançado ainda.
+            {horas || penas?.length === 0 ? 'Nenhum registro de trabalho lançado ainda.' : 'Registros ainda não carregados.'}
           </p>
         )}
       </div>

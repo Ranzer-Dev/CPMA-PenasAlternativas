@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from app import regras
-from app.biometrics import BiometricEngine
+from app.biometrics import BiometricEngine, ModeloIndisponivel
 
 IMG_A = np.full((120, 120, 3), 100, dtype=np.uint8)
 IMG_B = np.full((120, 120, 3), 101, dtype=np.uint8)
@@ -30,10 +30,10 @@ def test_sem_modelos_nao_ha_rostos(motor):
     assert motor.detect_faces(IMG_A) == []
 
 
-def test_sem_rosto_em_a_nao_confere_e_nao_avalia_vivacidade(motor, monkeypatch):
+def test_sem_rosto_em_a_nao_confere_e_nao_conta_como_vivo(motor, monkeypatch):
     preparar(motor, monkeypatch, [], [ROSTO])
     r = motor.comparar(IMG_A, IMG_B, 0.65)
-    assert (r.match, r.confidence, r.is_live, r.spoof_reason) == (False, 0.0, True, None)
+    assert (r.match, r.confidence, r.is_live, r.spoof_reason) == (False, 0.0, False, regras.SEM_ROSTO)
 
 
 def test_rosto_a_nao_vivo_nao_confere(motor, monkeypatch):
@@ -60,18 +60,24 @@ def test_com_embeddings_usa_o_cosseno(motor, monkeypatch, b, limiar, confere, co
     assert (r.match, r.confidence, r.is_live) == (confere, confianca, True)
 
 
-def test_sem_facenet_usa_histograma(motor, monkeypatch):
+def test_sem_facenet_recusa_em_vez_de_comparar_tons_de_cinza(motor, monkeypatch):
+    # B21: sem o modelo, imagens totalmente diferentes davam confianca 1,0 pelo histograma
     preparar(motor, monkeypatch, [ROSTO], [ROSTO])
     gradiente = np.tile(np.arange(120, dtype=np.uint8)[:, None, None], (1, 120, 3))
     monkeypatch.setattr(motor, "detect_faces", lambda img: [ROSTO])
-    r = motor.comparar(gradiente, gradiente.copy(), 0.65)
-    assert r.match is True and r.confidence == 1.0
+    with pytest.raises(ModeloIndisponivel):
+        motor.comparar(gradiente, gradiente.copy(), 0.65)
+
+
+def test_sem_o_arquivo_do_modelo_o_motor_diz_que_nao_reconhece():
+    m = BiometricEngine(facenet_path="/nao/existe/faceNet.onnx")
+    assert m.reconhecimento_disponivel is False
 
 
 def test_analisar_sem_rosto(motor, monkeypatch):
     monkeypatch.setattr(motor, "detect_faces", lambda img: [])
     a = motor.analisar(IMG_A)
-    assert (a.rostos, a.is_live, a.spoof_reason) == ([], True, None)
+    assert (a.rostos, a.is_live, a.spoof_reason) == ([], False, regras.SEM_ROSTO)
 
 
 def test_analisar_avalia_so_o_maior_rosto(motor, monkeypatch):
@@ -159,19 +165,10 @@ def test_yunet_sem_rostos_ou_com_erro_cai_no_cascade(motor, yunet):
     assert motor.detect_faces(IMG_A) == [(4, 4, 80, 90)]
 
 
-def test_um_embedding_faltando_usa_histograma(motor, monkeypatch):
+def test_inferencia_que_falha_recusa_em_vez_de_comparar_tons_de_cinza(motor, monkeypatch):
     preparar(motor, monkeypatch, [ROSTO], [ROSTO], embeddings=[np.array([1.0, 0.0]), None])
-    r = motor.comparar(IMG_A, IMG_A.copy(), 0.65)
-    assert (r.match, r.confidence) == (True, 1.0)  # imagens iguais: histogramas identicos
-
-
-def test_histograma_normalizado_de_0_a_1_com_o_preto_no_bin_0():
-    from app.biometrics import _histograma
-    gradiente = np.tile(np.arange(120, dtype=np.uint8)[:, None, None], (1, 120, 3))
-    h = _histograma(gradiente)
-    assert h.shape == (256, 1)
-    assert (float(h.min()), float(h.max())) == (0.0, 1.0)
-    assert h[0][0] > 0
+    with pytest.raises(ModeloIndisponivel):
+        motor.comparar(IMG_A, IMG_A.copy(), 0.65)
 
 
 def test_fracao_de_pele_usa_cr_e_cb_nao_o_brilho():
@@ -194,3 +191,8 @@ def test_retangulo_de_celular_em_volta_do_rosto_e_moldura(motor):
 def test_elipse_em_volta_do_rosto_nao_e_moldura(motor):
     img = com_moldura(lambda i: cv2.ellipse(i, (200, 200), (70, 125), 0, 0, 360, (255, 255, 255), 3))
     assert motor._tem_moldura_de_celular(img, (150, 150, 100, 100)) is False
+
+
+def test_sem_nenhum_detector_a_deteccao_fica_indisponivel():
+    motor = BiometricEngine(yunet_path="/nao/existe.onnx", cascade_path="/nao/existe.xml")
+    assert motor.deteccao_disponivel is False

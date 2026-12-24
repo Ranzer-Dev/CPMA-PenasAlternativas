@@ -27,10 +27,15 @@ const facial = vi.mocked(facialService);
 
 const PRONTUARIO: ProntuarioApenado = {
   usuario: { ...(contrato.usuario.corpo as any), foto: undefined },
-  penas: contrato.penas.corpo as any,
-  penaPrincipal: contrato.penas.corpo[0] as any,
-  resumo: contrato.resumo.corpo as any,
-  registros: contrato.registros.corpo as any,
+  penas: [
+    { pena: contrato.penas.corpo[0] as any, resumo: contrato.resumo.corpo as any, registros: contrato.registros.corpo as any, registrosFalharam: false },
+    {
+      pena: contrato.penas.corpo[1] as any,
+      resumo: { ...(contrato.resumo.corpo as any), penaId: 2, horasTotais: 120, minutosCumpridos: 3000, minutosRestantes: 4200, percentualConcluido: 41.67 },
+      registros: [],
+      registrosFalharam: false,
+    },
+  ],
 };
 
 function renderizar() {
@@ -125,7 +130,7 @@ describe('Etapa 1: codigo', () => {
 describe('Etapa 2: biometria', () => {
   it('captura pelo servico local, valida com o codigo e carrega o prontuario com o token', async () => {
     await chegarNoProntuario();
-    expect(api.validarBiometriaEtapa2).toHaveBeenCalledWith('123456', 'Zm90bw==', 0.6);
+    expect(api.validarBiometriaEtapa2).toHaveBeenCalledWith('123456', 'Zm90bw==');
     expect(api.carregarProntuarioApenado).toHaveBeenCalledWith(10, 'jwt');
     expect(screen.getByText('Jose Pereira')).toBeTruthy();
   });
@@ -174,9 +179,31 @@ describe('Etapa 3: prontuario', () => {
     await chegarNoProntuario();
     expect(screen.getByText('PENA-010')).toBeTruthy();
     expect(screen.getAllByText('Escola Estadual Votorantim').length).toBeGreaterThan(0);
-    expect(screen.getByText('26.3%')).toBeTruthy();
+    expect(screen.getByText('26.2%')).toBeTruthy();
     expect(screen.getByText(/2 registros/)).toBeTruthy();
     expect(screen.getByText('17:00')).toBeTruthy();
+  });
+
+  it('com duas penas, mostra as horas de cada uma', async () => {
+    await chegarNoProntuario();
+    expect(screen.getByText('52h30')).toBeTruthy();
+
+    fireEvent.click(botao('Início 10/01/2022 • 120h'));
+    expect(screen.getByText('50h')).toBeTruthy();
+    expect(screen.getAllByText('CRAS Centro').length).toBeGreaterThan(0);
+    expect(screen.getByText(/0 registros/)).toBeTruthy();
+    expect(screen.queryByText('52h30')).toBeNull();
+  });
+
+  it('com uma pena so nao pede escolha; sem pena, avisa', async () => {
+    api.carregarProntuarioApenado.mockResolvedValue({ ...PRONTUARIO, penas: PRONTUARIO.penas.slice(0, 1) });
+    await chegarNoProntuario();
+    expect(screen.queryByText(/Toque para ver/)).toBeNull();
+    cleanup();
+
+    api.carregarProntuarioApenado.mockResolvedValue({ ...PRONTUARIO, penas: [] });
+    await chegarNoProntuario();
+    expect(screen.getByText('Nenhuma pena ativa vinculada')).toBeTruthy();
   });
 
   it('finalizar volta ao inicio', async () => {
@@ -199,5 +226,82 @@ describe('Etapa 3: prontuario', () => {
     expect(screen.getByText('Encerramento automático em 1s')).toBeTruthy();
     act(() => { vi.advanceTimersByTime(1_000); });
     expect(screen.getByText(/Etapa 1 de 3/)).toBeTruthy();
+  });
+});
+
+describe('ninguem mexe nas etapas 1 e 2 (B72)', () => {
+  it('em 60 s sem toque, a biometria volta ao inicio e o nome some', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await chegarNaBiometria();
+    expect(screen.getByText(/Jose Pereira/)).toBeTruthy();
+
+    act(() => { vi.advanceTimersByTime(59_000); });
+    fireEvent.pointerDown(document.body);
+    act(() => { vi.advanceTimersByTime(59_000); });
+    expect(screen.getByText(/Jose Pereira/)).toBeTruthy();
+
+    act(() => { vi.advanceTimersByTime(1_000); });
+    expect(screen.getByText(/Etapa 1 de 3/)).toBeTruthy();
+    expect(screen.queryByText(/Jose Pereira/)).toBeNull();
+  });
+
+  it('digitos deixados na etapa 1 somem em 60 s', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    renderizar();
+    digitar('123');
+    expect(botao('Limpar').disabled).toBe(false);
+
+    act(() => { vi.advanceTimersByTime(59_999); });
+    expect(botao('Limpar').disabled).toBe(false);
+    act(() => { vi.advanceTimersByTime(1); });
+
+    expect(botao('Limpar').disabled).toBe(true);
+  });
+
+  it('enquanto o servidor confere a foto, nao reinicia', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    let responder: (v: any) => void = () => {};
+    api.validarBiometriaEtapa2.mockReturnValue(new Promise((r) => { responder = r; }));
+    await chegarNaBiometria();
+    fireEvent.click(botao('Capturar e Consultar Prontuário'));
+    await waitFor(() => expect(api.validarBiometriaEtapa2).toHaveBeenCalled());
+
+    act(() => { vi.advanceTimersByTime(120_000); });
+    await act(async () => { responder({ sucesso: true, usuarioId: 10, tokenSessao: 'jwt' }); });
+
+    expect(await screen.findByText('Finalizar Consulta')).toBeTruthy();
+  });
+});
+
+describe('rosto aceito e prontuario que nao carregou (B14)', () => {
+  it('tentar de novo carrega so o prontuario, sem gastar outra biometria', async () => {
+    api.carregarProntuarioApenado.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(PRONTUARIO);
+    api.validarBiometriaEtapa2
+      .mockResolvedValueOnce({ sucesso: true, usuarioId: 10, tokenSessao: 'jwt' } as any)
+      .mockRejectedValue(new Error('O codigo de acesso informado e invalido ou expirou.'));
+    await chegarNaBiometria();
+    fireEvent.click(botao('Capturar e Consultar Prontuário'));
+    await screen.findByText(/rosto foi confirmado/i);
+    fireEvent.click(botao('Capturar e Consultar Prontuário'));
+    await screen.findByText('Finalizar Consulta');
+    expect(api.validarBiometriaEtapa2).toHaveBeenCalledTimes(1);
+    expect(api.carregarProntuarioApenado).toHaveBeenCalledTimes(2);
+    expect(api.carregarProntuarioApenado).toHaveBeenLastCalledWith(10, 'jwt');
+  });
+
+  it('cancelar depois da falha esquece a sessao: a proxima pessoa passa pela biometria', async () => {
+    api.carregarProntuarioApenado.mockRejectedValueOnce(new Error('timeout')).mockResolvedValue(PRONTUARIO);
+    await chegarNaBiometria();
+    fireEvent.click(botao('Capturar e Consultar Prontuário'));
+    await screen.findByText(/rosto foi confirmado/i);
+    fireEvent.click(botao('Cancelar / Voltar ao Início'));
+    await screen.findByText(/Etapa 1 de 3/);
+
+    digitar('654321');
+    await screen.findByText('Capturar e Consultar Prontuário');
+    await waitFor(() => expect(botao('Capturar e Consultar Prontuário').disabled).toBe(false));
+    fireEvent.click(botao('Capturar e Consultar Prontuário'));
+    await screen.findByText('Finalizar Consulta');
+    expect(api.validarBiometriaEtapa2).toHaveBeenCalledTimes(2);
   });
 });

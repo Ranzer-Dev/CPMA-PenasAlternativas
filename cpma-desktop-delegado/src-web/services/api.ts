@@ -4,7 +4,6 @@ const STORAGE_ADMIN_KEY = 'cpma_admin_session';
 const STORAGE_TOKEN_KEY = 'cpma_jwt_token';
 const STORAGE_API_URL_KEY = 'cpma_api_url';
 const DEFAULT_LOCAL_API_URL = 'http://127.0.0.1:8080/api/v1';
-const TOTEM_TERMINAL_KEY = 'CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026';
 
 declare global {
   interface Window {
@@ -136,10 +135,12 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   const cleanPath = path.startsWith('/') ? path : `/${path}`;
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), options.timeoutMs || 15000);
+  // A sessao com que o pedido saiu: um 401 que chega depois de outro login nao derruba o novo (B93).
+  const tokenDoPedido = obterTokenJwt();
   try {
     const response = await fetch(`${getApiBaseUrlSync()}${cleanPath}`, {
       ...options,
-      headers: montarCabecalhos(cleanPath, options),
+      headers: montarCabecalhos(options),
       body: serializarCorpo(options.body),
       signal: controller.signal,
     });
@@ -148,7 +149,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     }
     const data = await lerCorpo(response);
     if (!response.ok) {
-      throw erroDaResposta(response.status, data, cleanPath, options);
+      throw erroDaResposta(response.status, data, cleanPath, options, tokenDoPedido);
     }
     return data as T;
   } catch (err: any) {
@@ -158,7 +159,7 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
   }
 }
 
-function montarCabecalhos(cleanPath: string, options: RequestOptions): Record<string, string> {
+function montarCabecalhos(options: RequestOptions): Record<string, string> {
   const headers: Record<string, string> = {
     Accept: 'application/json',
     ...(options.headers as Record<string, string> | undefined),
@@ -169,9 +170,6 @@ function montarCabecalhos(cleanPath: string, options: RequestOptions): Record<st
   const token = obterTokenJwt();
   if (token && !headers['Authorization']) {
     headers['Authorization'] = `Bearer ${token}`;
-  }
-  if (cleanPath.startsWith('/totem') && !headers['X-Totem-Terminal-Key']) {
-    headers['X-Totem-Terminal-Key'] = TOTEM_TERMINAL_KEY;
   }
   return headers;
 }
@@ -195,9 +193,11 @@ async function lerCorpo(response: Response): Promise<any> {
   }
 }
 
-/** Erro no formato StandardApiError do backend. 401 fora de /auth/ encerra a sessao. */
-function erroDaResposta(status: number, data: any, cleanPath: string, options: RequestOptions): ApiError {
-  if (status === 401 && !options.skipAuthRedirect && !cleanPath.startsWith('/auth/')) {
+/** Erro no formato StandardApiError do backend. 401 fora de /auth/ encerra a sessao, se ainda for a do pedido. */
+function erroDaResposta(
+  status: number, data: any, cleanPath: string, options: RequestOptions, tokenDoPedido: string | null,
+): ApiError {
+  if (status === 401 && !options.skipAuthRedirect && !cleanPath.startsWith('/auth/') && obterTokenJwt() === tokenDoPedido) {
     encerrarSessao();
   }
   const corpo = data || {};
@@ -237,6 +237,37 @@ function erroDeConexao(err: any): ApiError {
     0,
     'NETWORK_ERROR',
   );
+}
+
+/**
+ * Repete um pedido idempotente quando a conexao ou o servidor falham (erros 4xx nao adianta repetir).
+ * `cancelado` interrompe as tentativas, por exemplo quando a tela ja mudou.
+ */
+export async function comNovasTentativas<T>(
+  pedido: () => Promise<T>,
+  cancelado: () => boolean = () => false,
+  esperasMs: number[] = [500, 2000],
+): Promise<T> {
+  for (const espera of esperasMs) {
+    try {
+      return await pedido();
+    } catch (err) {
+      const passageiro = err instanceof ApiError && (err.status === 0 || err.status >= 500);
+      if (!passageiro || cancelado()) throw err;
+      await new Promise((ok) => setTimeout(ok, espera));
+      if (cancelado()) throw err;
+    }
+  }
+  return pedido();
+}
+
+/** UUID v4 para identificar um envio. crypto.randomUUID nao existe em http fora de localhost. */
+export function novaChaveIdempotencia(): string {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  return hex.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
 
 export const api = {

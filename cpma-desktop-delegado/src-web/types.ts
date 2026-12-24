@@ -31,10 +31,17 @@ export interface Usuario {
   cep?: string;
   uf?: string;
   nacionalidade?: string;
+  /** So em GET /usuarios/{id}: a lista nao traz a foto (B45). */
   foto?: string;
+  /** So na lista (GET /usuarios). */
+  temFoto?: boolean;
+  /** So na resposta do cadastro e da edicao: a foto foi salva sem o servico facial conferir (B46). */
+  avisoFoto?: string;
   observacao?: string;
   telefone?: string;
   criadoEm?: string;
+  /** Sobe a cada gravacao; a edicao manda a que abriu (B59). */
+  versao?: number;
 }
 
 export interface CadastroUsuarioPayload {
@@ -52,6 +59,8 @@ export interface CadastroUsuarioPayload {
   observacao?: string;
   telefone?: string;
   adminId: number;
+  /** So na edicao: sem ela o servidor recusa, e com uma antiga responde 409 EDICAO_DESATUALIZADA (B59). */
+  versao?: number;
 }
 
 export interface TipoInstituicao {
@@ -128,6 +137,8 @@ export interface CadastroPenaPayload {
   horasSemanais: number;
   horasTotais: number;
   outrasInstituicoesIds?: number[];
+  /** So no cadastro (POST): reenvio com a mesma chave nao cria outra pena. */
+  chaveIdempotencia?: string;
 }
 
 export interface EstimativaPenaResponse {
@@ -141,6 +152,7 @@ export interface RegistroDeTrabalho {
   instituicaoId?: number;
   instituicaoNome?: string;
   dataTrabalho: string;
+  minutosCumpridos: number;
   horasCumpridas: number;
   atividades?: string;
   horarioInicio?: string;
@@ -150,11 +162,15 @@ export interface RegistroDeTrabalho {
   criadoEm?: string;
 }
 
+/** Resposta do lancamento: `aviso` vem quando o dia do apenado passou de 8h. */
+export interface RegistroLancado extends RegistroDeTrabalho {
+  aviso?: string | null;
+}
+
 export interface CadastroRegistroTrabalhoPayload {
   penaId: number;
   instituicaoId?: number;
   dataTrabalho: string;
-  horasCumpridas: number;
   atividades?: string;
   horarioInicio?: string;
   horarioAlmoco?: string;
@@ -167,7 +183,10 @@ export interface ResumoCumprimentoResponse {
   horasTotais: number;
   horasCumpridas: number;
   horasRestantes: number;
+  minutosCumpridos: number;
+  minutosRestantes: number;
   percentualConcluido: number;
+  status: 'CONCLUIDA' | 'EM_CUMPRIMENTO';
 }
 
 export interface CodigoAcessoResponse {
@@ -177,6 +196,18 @@ export interface CodigoAcessoResponse {
   dataGeracao: string;
   dataExpiracao: string;
   status: string;
+}
+
+/** GET /auditoria/eventos: o que um administrador fez (B19). */
+export interface EventoAdministrativoDTO {
+  idEvento: number;
+  dataHora: string;
+  acao: string;
+  idAdmin: number;
+  adminNome: string;
+  idUsuario?: number;
+  idPena?: number;
+  detalhes: string;
 }
 
 export interface LogAuditoriaDTO {

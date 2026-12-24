@@ -16,12 +16,21 @@ if (target === 'admin') {
     process.exit(1);
 }
 
-const child = spawn(cmd, [], {
+// Com shell: true o caminho vira texto de linha de comando: sem aspas, uma pasta com espaco
+// ("C:\\Users\\Joao Silva\\...") quebra no primeiro espaco (B94). O .bat precisa do shell no Windows.
+const child = spawn(`"${cmd}"`, [], {
     stdio: 'inherit',
     cwd: rootDir,
     shell: true
 });
 
-child.on('exit', (code) => {
-    process.exit(code || 0);
+child.on('error', (err) => {
+    console.error(`Nao foi possivel iniciar ${cmd}: ${err.message}`);
+    process.exit(1);
+});
+
+// Filho encerrado por sinal sai com code null: isso e falha, nao sucesso (B94).
+child.on('exit', (code, signal) => {
+    if (signal) console.error(`${path.basename(cmd)} foi encerrado por ${signal}.`);
+    process.exit(code ?? 1);
 });

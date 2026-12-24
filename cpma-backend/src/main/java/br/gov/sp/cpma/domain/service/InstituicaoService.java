@@ -38,6 +38,7 @@ public class InstituicaoService {
     @Transactional
     public InstituicaoResponse cadastrar(CadastroInstituicaoRequest req) {
         TipoInstituicao tipo = buscarTipo(req.getTipoId());
+        recusarSeRepetida(req, 0L);
         Instituicao inst = new Instituicao();
         aplicarDados(inst, req, tipo);
         Instituicao salva = instituicaoRepository.save(inst);
@@ -48,8 +49,13 @@ public class InstituicaoService {
     public InstituicaoResponse atualizar(Long id, CadastroInstituicaoRequest req) {
         Instituicao inst = buscar(id);
         TipoInstituicao tipo = buscarTipo(req.getTipoId());
+        recusarSeRepetida(req, id);
         aplicarDados(inst, req, tipo);
         Instituicao salva = instituicaoRepository.save(inst);
+        // Lista nula mantem os horarios gravados; lista informada (mesmo vazia) os substitui (B64).
+        if (req.getDisponibilidades() == null) {
+            return comDisponibilidades(salva);
+        }
         disponibilidadeRepository.deleteByInstituicao_IdInstituicao(salva.getIdInstituicao());
         return resposta(salva, gravarDisponibilidades(salva, req.getDisponibilidades()));
     }
@@ -72,11 +78,6 @@ public class InstituicaoService {
         return instituicaoRepository.findByOrderByNomeAsc().stream()
                 .map(this::comDisponibilidades)
                 .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public InstituicaoResponse buscarPorId(Long id) {
-        return comDisponibilidades(buscar(id));
     }
 
     /** Campos que cadastro e atualizacao copiam do pedido como vierem (inclusive nulos). */
@@ -124,6 +125,19 @@ public class InstituicaoService {
         return res;
     }
 
+    /** Mesmo nome na mesma cidade e a mesma instituicao: um clique duplo nao cria outra (B65). */
+    private void recusarSeRepetida(CadastroInstituicaoRequest req, Long id) {
+        if (instituicaoRepository.existeOutraNaMesmaCidade(normalizado(req.getNome()), normalizado(req.getCidade()), id)) {
+            throw new DomainException("INSTITUICAO_DUPLICADA",
+                    "Ja existe uma instituicao com este nome nesta cidade. Edite a existente na lista.",
+                    HttpStatus.CONFLICT);
+        }
+    }
+
+    private static String normalizado(String texto) {
+        return texto == null ? "" : texto.trim().toLowerCase(java.util.Locale.ROOT);
+    }
+
     private Instituicao buscar(Long id) {
         return instituicaoRepository.findById(id)
                 .orElseThrow(() -> new DomainException("INSTITUICAO_NOT_FOUND", "Instituicao nao encontrada", HttpStatus.NOT_FOUND));
@@ -136,6 +150,10 @@ public class InstituicaoService {
 
     @Transactional
     public TipoInstituicaoResponse cadastrarTipo(CadastroTipoInstituicaoRequest req) {
+        if (tipoInstituicaoRepository.existeTipoNormalizado(normalizado(req.tipo()))) {
+            throw new DomainException("TIPO_INSTITUICAO_DUPLICADO",
+                    "Ja existe o tipo de instituicao " + req.tipo().trim() + ".", HttpStatus.CONFLICT);
+        }
         TipoInstituicao tipo = new TipoInstituicao();
         tipo.setTipo(req.tipo());
         TipoInstituicao salvo = tipoInstituicaoRepository.save(tipo);

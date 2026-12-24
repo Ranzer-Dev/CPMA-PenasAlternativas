@@ -5,8 +5,9 @@ import {
   Pena,
   EstimativaPenaResponse,
 } from '../types';
-import { api, ApiError } from '../services/api';
+import { api, ApiError, comNovasTentativas, novaChaveIdempotencia } from '../services/api';
 import { formatarData } from '../utils/formatters';
+import { hoje } from '../utils/datas';
 import {
   Scale,
   Edit,
@@ -14,13 +15,30 @@ import {
   Check,
   AlertCircle,
 } from 'lucide-react';
-import { estimativaLocal, payloadDaPena, recusaDaPena, terminoLocal, umaCasa } from '../cadastros/formularios';
+import { estimativaLocal, payloadDaPena, recusaDaPena, umaCasa } from '../cadastros/formularios';
+import { CamposRecusados } from './CamposRecusados';
+
+const DIAS_PADRAO = 'Segunda-feira (08:00 às 12:00); Quarta-feira (08:00 às 12:00)';
 
 interface CadastroPenaViewProps {
   idUsuarioPreSelecionado?: number;
   onVoltar: () => void;
   onSalvo?: () => void;
 }
+
+/** Nome que a tela mostra para cada campo do pedido, na lista de campos recusados (B85). */
+const ROTULOS_DA_PENA: Record<string, string> = {
+  usuarioId: 'Apenado',
+  instituicaoId: 'Instituição',
+  tipoPena: 'Tipo de Pena',
+  horasTotais: 'Horas Totais',
+  horasSemanais: 'Horas Semanais',
+  dataInicio: 'Data de Início',
+  dataTermino: 'Data de Término',
+  descricao: 'Descrição',
+  atividadesAcordadas: 'Atividades Acordadas',
+  diasSemanaEHorariosDisponivel: 'Dias e Horários',
+};
 
 export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
   idUsuarioPreSelecionado,
@@ -33,26 +51,25 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
 
   // Form State
   const [idPena, setIdPena] = useState<number | undefined>();
+  // Identifica este cadastro: so muda com o formulario limpo, para o reenvio apos uma falha nao criar outra pena.
+  const [chave, setChave] = useState(novaChaveIdempotencia);
   const [usuarioId, setUsuarioId] = useState<number>(idUsuarioPreSelecionado || 0);
   const [instituicaoId, setInstituicaoId] = useState<number>(0);
   const [tipoPena, setTipoPena] = useState('Prestação de Serviços à Comunidade (PSC)');
-  const [dataInicio, setDataInicio] = useState(new Date().toISOString().split('T')[0]);
+  const [dataInicio, setDataInicio] = useState(hoje());
   const [dataTermino, setDataTermino] = useState('');
   const [horasTotais, setHorasTotais] = useState<number>(120);
   const [horasSemanais, setHorasSemanais] = useState<number>(8);
   const [descricao, setDescricao] = useState('');
   const [atividadesAcordadas, setAtividadesAcordadas] = useState('');
-  const [diasSemanaEHorariosDisponivel, setDiasSemanaEHorariosDisponivel] = useState(
-    'Segunda-feira (08:00 às 12:00); Quarta-feira (08:00 às 12:00)'
-  );
+  const [diasSemanaEHorariosDisponivel, setDiasSemanaEHorariosDisponivel] = useState(DIAS_PADRAO);
 
-  const [estimativa, setEstimativa] = useState({
-    semanas: 15,
-    meses: 3.8,
-  });
+  // null enquanto faltam horas ou data: nao mostra a estimativa anterior (B85)
+  const [estimativa, setEstimativa] = useState<{ semanas: number; meses: number } | null>(null);
 
   const [erro, setErro] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const borda = (campo: string) => (fieldErrors[campo] ? 'border-red-500' : 'border-slate-300');
   const [sucesso, setSucesso] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
@@ -67,13 +84,6 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
       setPenas(penasData || []);
       setUsuarios(uList || []);
       setInstituicoes(iList || []);
-
-      if (!usuarioId && uList && uList.length > 0) {
-        setUsuarioId(idUsuarioPreSelecionado || uList[0].idUsuario);
-      }
-      if (!instituicaoId && iList && iList.length > 0) {
-        setInstituicaoId(iList[0].idInstituicao);
-      }
     } catch (e: any) {
       setErro(e?.message || 'Erro ao carregar dados de penas.');
     }
@@ -83,47 +93,41 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
     carregarDados();
   }, []);
 
-  // Recalcular estimativa via endpoint oficial ou fallback local
+  // O termino e calculado so pelo backend. Se ele nao responder, o campo fica vazio e a data sai ao salvar.
   useEffect(() => {
     if (horasTotais > 0 && horasSemanais > 0 && dataInicio) {
       const local = estimativaLocal(horasTotais, horasSemanais);
-      const { semanas } = local;
       setEstimativa(local);
+      if (!idPena) setDataTermino('');
 
       let cancelado = false;
-      api
-        .post<EstimativaPenaResponse>('/penas/estimativa', {
-          horasTotais,
-          horasSemanais,
-          dataInicio,
-        })
+      comNovasTentativas(
+        () => api.post<EstimativaPenaResponse>('/penas/estimativa', { horasTotais, horasSemanais, dataInicio }),
+        () => cancelado,
+      )
         .then((res) => {
           if (cancelado || !res) return;
-          setEstimativa({
-            semanas,
-            meses: umaCasa(res.tempoEstimadoMeses),
-          });
-          if (res.dataTerminoEstimada && !idPena) {
-            setDataTermino(res.dataTerminoEstimada);
-          }
+          setEstimativa({ semanas: local.semanas, meses: umaCasa(res.tempoEstimadoMeses) });
+          // so preenche o termino vazio: nao troca o gravado nem o que o delegado digitou
+          setDataTermino((atual) => atual || res.dataTerminoEstimada || '');
         })
-        .catch(() => {
-          // fallback local
-          if (!cancelado && !idPena) {
-            setDataTermino(terminoLocal(dataInicio, semanas));
-          }
-        });
+        .catch(() => undefined);
 
       return () => {
         cancelado = true;
       };
     }
-  }, [horasTotais, horasSemanais, dataInicio, idPena]);
+    setEstimativa(null);
+  }, [horasTotais, horasSemanais, dataInicio, idPena, chave]);
 
   const limparFormulario = () => {
+    setChave(novaChaveIdempotencia());
     setIdPena(undefined);
+    setUsuarioId(idUsuarioPreSelecionado || 0);
+    setInstituicaoId(0);
+    setDiasSemanaEHorariosDisponivel(DIAS_PADRAO);
     setTipoPena('Prestação de Serviços à Comunidade (PSC)');
-    setDataInicio(new Date().toISOString().split('T')[0]);
+    setDataInicio(hoje());
     setDataTermino('');
     setHorasTotais(120);
     setHorasSemanais(8);
@@ -140,7 +144,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
     setFieldErrors({});
     setSucesso(null);
 
-    const recusa = recusaDaPena({ usuarioId, instituicaoId });
+    const recusa = recusaDaPena({ usuarioId, instituicaoId, dataInicio, dataTermino });
     if (recusa) {
       setErro(recusa.erro);
       return;
@@ -151,22 +155,23 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
       const payload = payloadDaPena({
         usuarioId, instituicaoId, tipoPena, dataInicio, dataTermino, descricao,
         diasSemanaEHorariosDisponivel, atividadesAcordadas, horasSemanais, horasTotais,
-      });
+      }, { edicao: !!idPena });
 
       if (idPena) {
         await api.put<Pena>(`/penas/${idPena}`, payload);
       } else {
-        await api.post<Pena>('/penas', payload);
+        await api.post<Pena>('/penas', { ...payload, chaveIdempotencia: chave });
       }
 
-      setSucesso(idPena ? 'Pena atualizada com sucesso!' : 'Pena cadastrada com sucesso!');
       await carregarDados();
       if (!idPena) limparFormulario();
+      setSucesso(idPena ? 'Pena atualizada com sucesso!' : 'Pena cadastrada com sucesso!');
       if (onSalvo) onSalvo();
     } catch (err: any) {
       if (err instanceof ApiError && err.fieldErrors) {
         setFieldErrors(err.fieldErrors);
       }
+      if (err?.code === 'PENA_JA_CADASTRADA') await carregarDados();
       setErro(err?.message || 'Falha ao salvar pena.');
     } finally {
       setSalvando(false);
@@ -191,14 +196,14 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
   };
 
   const handleExcluir = async (id: number) => {
-    if (!confirm('Deseja excluir esta pena e seus registros de trabalho vinculados?')) return;
+    if (!confirm('Excluir esta pena? Não dá para desfazer. Pena com horas lançadas não pode ser excluída.')) return;
     setErro(null);
     setSucesso(null);
     try {
       await api.delete(`/penas/${id}`);
-      setSucesso('Pena excluída com sucesso.');
       await carregarDados();
       if (idPena === id) limparFormulario();
+      setSucesso('Pena excluída com sucesso.');
     } catch (e: any) {
       setErro(e?.message || 'Erro ao excluir pena.');
     }
@@ -246,6 +251,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
               <span>{erro}</span>
             </div>
           )}
+          <CamposRecusados erros={fieldErrors} rotulos={ROTULOS_DA_PENA} />
 
           {sucesso && (
             <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs rounded-lg flex items-center space-x-2">
@@ -264,6 +270,8 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                 <select
                   value={usuarioId}
                   onChange={(e) => setUsuarioId(Number(e.target.value))}
+                  disabled={!!idPena}
+                  title={idPena ? 'O apenado de uma pena já cadastrada não muda.' : undefined}
                   className={`w-full px-3 py-2 border rounded-lg text-xs bg-white focus:ring-2 focus:ring-rose-500 focus:outline-hidden ${
                     fieldErrors.usuarioId ? 'border-red-500' : 'border-slate-300'
                   }`}
@@ -310,7 +318,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                 value={tipoPena}
                 onChange={(e) => setTipoPena(e.target.value)}
                 placeholder="Ex: Prestação de Serviços à Comunidade (PSC)"
-                className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                className={`w-full px-3.5 py-2 border ${borda('tipoPena')} rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-hidden`}
                 required
               />
             </div>
@@ -326,8 +334,8 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                   min={1}
                   max={5000}
                   value={horasTotais}
-                  onChange={(e) => setHorasTotais(Number(e.target.value))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                  onChange={(e) => { setHorasTotais(Number(e.target.value)); setDataTermino(''); }}
+                  className={`w-full px-3 py-2 border ${borda('horasTotais')} rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-rose-500 focus:outline-hidden`}
                   required
                 />
               </div>
@@ -341,8 +349,8 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                   min={1}
                   max={44}
                   value={horasSemanais}
-                  onChange={(e) => setHorasSemanais(Number(e.target.value))}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                  onChange={(e) => { setHorasSemanais(Number(e.target.value)); setDataTermino(''); }}
+                  className={`w-full px-3 py-2 border ${borda('horasSemanais')} rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-rose-500 focus:outline-hidden`}
                   required
                 />
               </div>
@@ -350,7 +358,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
               <div className="bg-rose-50/70 p-2.5 rounded-lg border border-rose-200 text-center flex flex-col justify-center">
                 <span className="text-3xs font-bold text-rose-800 uppercase">Tempo Estimado</span>
                 <p className="text-base font-black text-rose-700">
-                  {estimativa.semanas} semanas ({estimativa.meses} meses)
+                  {estimativa ? `${estimativa.semanas} semanas (${estimativa.meses} meses)` : 'Informe as horas'}
                 </p>
               </div>
             </div>
@@ -364,7 +372,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                 <input
                   type="date"
                   value={dataInicio}
-                  onChange={(e) => setDataInicio(e.target.value)}
+                  onChange={(e) => { setDataInicio(e.target.value); setDataTermino(''); }}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
                   required
                 />
@@ -379,6 +387,9 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                   onChange={(e) => setDataTermino(e.target.value)}
                   className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm bg-slate-50 text-slate-700 focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
                 />
+                {!dataTermino && (
+                  <p className="text-xs text-slate-500 mt-1">Será calculado pelo servidor ao salvar.</p>
+                )}
               </div>
             </div>
 

@@ -1,7 +1,7 @@
 package br.gov.sp.cpma.domain.entity;
 
 import jakarta.persistence.*;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Entity
 @Table(name = "CodigoAcessoApenado")
@@ -24,13 +24,13 @@ public class CodigoAcessoApenado {
     private String codigo;
 
     @Column(name = "data_geracao", nullable = false)
-    private LocalDateTime dataGeracao;
+    private Instant dataGeracao;
 
     @Column(name = "data_expiracao", nullable = false)
-    private LocalDateTime dataExpiracao;
+    private Instant dataExpiracao;
 
     @Column(name = "data_uso")
-    private LocalDateTime dataUso;
+    private Instant dataUso;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "status", nullable = false)
@@ -39,7 +39,7 @@ public class CodigoAcessoApenado {
     @PrePersist
     public void prePersist() {
         if (this.dataGeracao == null) {
-            this.dataGeracao = LocalDateTime.now();
+            this.dataGeracao = Instant.now();
         }
         if (this.status == null) {
             this.status = StatusCodigoAcesso.ATIVO;
@@ -78,27 +78,27 @@ public class CodigoAcessoApenado {
         this.codigo = codigo;
     }
 
-    public LocalDateTime getDataGeracao() {
+    public Instant getDataGeracao() {
         return dataGeracao;
     }
 
-    public void setDataGeracao(LocalDateTime dataGeracao) {
+    public void setDataGeracao(Instant dataGeracao) {
         this.dataGeracao = dataGeracao;
     }
 
-    public LocalDateTime getDataExpiracao() {
+    public Instant getDataExpiracao() {
         return dataExpiracao;
     }
 
-    public void setDataExpiracao(LocalDateTime dataExpiracao) {
+    public void setDataExpiracao(Instant dataExpiracao) {
         this.dataExpiracao = dataExpiracao;
     }
 
-    public LocalDateTime getDataUso() {
+    public Instant getDataUso() {
         return dataUso;
     }
 
-    public void setDataUso(LocalDateTime dataUso) {
+    public void setDataUso(Instant dataUso) {
         this.dataUso = dataUso;
     }
 

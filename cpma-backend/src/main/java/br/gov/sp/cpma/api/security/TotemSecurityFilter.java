@@ -17,6 +17,7 @@ import org.springframework.web.util.HtmlUtils;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
+import java.time.Clock;
 
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 50)
@@ -28,16 +29,24 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
     @Value("${cpma.totem.ip-filter-enabled:true}")
     private boolean ipFilterEnabled;
 
-    @Value("${cpma.totem.allowed-ips:127.0.0.1,0:0:0:0:0:0:0:1,localhost,::1,192.168.0.0/16,10.0.0.0/8,172.16.0.0/12,169.254.0.0/16}")
+    @Value("${cpma.totem.allowed-ips:127.0.0.1,0:0:0:0:0:0:0:1,localhost,::1}")
     private String allowedIps;
-
-    @Value("${cpma.security.trust-forwarded-for:false}")
-    private boolean trustForwardedFor;
 
     @org.springframework.beans.factory.annotation.Autowired(required = false)
     private LogAcessoApenadoRepository logAcessoRepository;
 
+    /** Bloqueios gravados por IP a cada minuto, e quantos IPs no minuto (B71). */
+    private static final int REGISTROS_POR_IP = 5;
+    private static final int IPS_POR_MINUTO = 100;
+
+    private LimiteDeRegistros limiteDeRegistros = new LimiteDeRegistros(Clock.systemUTC(), REGISTROS_POR_IP, IPS_POR_MINUTO);
+
     public TotemSecurityFilter() {
+    }
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    void usarRelogio(Clock relogio) {
+        limiteDeRegistros = new LimiteDeRegistros(relogio, REGISTROS_POR_IP, IPS_POR_MINUTO);
     }
 
     public TotemSecurityFilter(LogAcessoApenadoRepository logAcessoRepository) {
@@ -47,13 +56,13 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
     @Override
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain)
             throws ServletException, IOException {
-        String subPath = RotaApi.semPrefixo(request.getRequestURI());
+        String subPath = RotaApi.daRequisicao(request);
         if ("OPTIONS".equalsIgnoreCase(request.getMethod()) || !exigeVerificacao(subPath)) {
             filterChain.doFilter(request, response);
             return;
         }
 
-        String clientIp = extrairIpCliente(request);
+        String clientIp = request.getRemoteAddr(); // o IP da conexao; X-Forwarded-For e do cliente e nao conta (B69)
         if (ipFilterEnabled && !new IpWhitelist(allowedIps).permite(clientIp)) {
             bloquearRede(response, subPath, clientIp);
             return;
@@ -65,31 +74,28 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
         filterChain.doFilter(request, response);
     }
 
-    /** Rotas do Totem, exceto as abertas para monitoramento e para o Delegado gerar o codigo. */
+    /** Caminho vazio (nao deu para saber a rota) e rotas do Totem, exceto as abertas para monitoramento e para o Delegado gerar o codigo. */
     private static boolean exigeVerificacao(String subPath) {
-        return subPath.startsWith("/totem")
+        return (subPath.isEmpty() || subPath.startsWith("/totem"))
                 && !subPath.equals("/totem/status")
                 && !subPath.equals("/totem/codigo-temporario");
     }
 
+    /**
+     * Rotas que so o totem chama. /totem/reconhecer fica fora: quem a usa e o painel, protegido pelo login do
+     * Delegado (AdminAuthFilter). Exigir ali a chave do totem quebrava a identificacao assim que a instalacao
+     * trocava a chave padrao (B47). O IP continua conferido em exigeVerificacao.
+     */
     private static boolean isEndpointOperacaoTotem(String subPath) {
         return subPath.startsWith("/totem/etapa1")
                 || subPath.startsWith("/totem/etapa2")
-                || subPath.startsWith("/totem/reconhecer");
+                || subPath.equals("/totem/terminal");
     }
 
     /** Comparacao em tempo constante; chave ausente nunca vale. */
     private boolean chaveDeTerminalValida(String chave) {
         return chave != null && terminalKey != null
                 && MessageDigest.isEqual(chave.getBytes(StandardCharsets.UTF_8), terminalKey.getBytes(StandardCharsets.UTF_8));
-    }
-
-    private String extrairIpCliente(HttpServletRequest request) {
-        String xForwarded = trustForwardedFor ? request.getHeader("X-Forwarded-For") : null;
-        if (xForwarded != null && !xForwarded.isBlank()) {
-            return xForwarded.split(",")[0].trim();
-        }
-        return request.getRemoteAddr();
     }
 
     private void bloquearRede(HttpServletResponse response, String subPath, String clientIp) throws IOException {
@@ -114,7 +120,7 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
     }
 
     private void registrarLogTentativa(String ip, MetodoAcesso metodo, String mensagem) {
-        if (logAcessoRepository != null) {
+        if (logAcessoRepository != null && limiteDeRegistros.podeRegistrar(ip)) {
             try {
                 LogAcessoApenado log = new LogAcessoApenado();
                 log.setMetodo(metodo);

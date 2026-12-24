@@ -5,7 +5,13 @@ import br.gov.sp.cpma.api.exception.GlobalExceptionHandler;
 import br.gov.sp.cpma.api.exception.StandardApiError;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.core.MethodParameter;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -15,9 +21,14 @@ import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.servlet.resource.NoResourceFoundException;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
+import java.sql.SQLException;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+@ExtendWith(OutputCaptureExtension.class)
 public class GlobalExceptionHandlerTest {
 
     private final GlobalExceptionHandler handler = new GlobalExceptionHandler();
@@ -38,33 +49,25 @@ public class GlobalExceptionHandlerTest {
     }
 
     @Test
-    @DisplayName("Deve capturar Exception generica e retornar status 500 com mensagem")
-    void deveTratarExceptionGenericaComMensagem() {
-        Exception ex = new RuntimeException("Falha inesperada no subsistema de disco");
+    @DisplayName("Erro inesperado: 500 com texto fixo na resposta e a causa no log")
+    void deveEsconderACausaERegistrarNoLog(CapturedOutput saida) {
+        ResponseEntity<StandardApiError> response = handler.handleGenericException(new RuntimeException("insert into usuario"));
 
-        ResponseEntity<StandardApiError> response = handler.handleGenericException(ex);
-
-        assertNotNull(response);
         assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals(500, response.getBody().getStatus());
-        assertEquals("INTERNAL_SERVER_ERROR", response.getBody().getCode());
-        assertEquals("Falha inesperada no subsistema de disco", response.getBody().getMessage());
-    }
-
-    @Test
-    @DisplayName("Deve capturar Exception generica com mensagem nula e aplicar mensagem padrao")
-    void deveTratarExceptionGenericaComMensagemNula() {
-        Exception ex = new NullPointerException();
-
-        ResponseEntity<StandardApiError> response = handler.handleGenericException(ex);
-
-        assertNotNull(response);
-        assertEquals(HttpStatus.INTERNAL_SERVER_ERROR, response.getStatusCode());
-        assertNotNull(response.getBody());
-        assertEquals(500, response.getBody().getStatus());
         assertEquals("INTERNAL_SERVER_ERROR", response.getBody().getCode());
         assertEquals("Ocorreu um erro interno inesperado no servidor.", response.getBody().getMessage());
+        assertTrue(saida.getAll().contains("insert into usuario"));
+    }
+
+    @ParameterizedTest(name = "SQLState {0} -> {1} {2}")
+    @CsvSource({"23505, 409, DUPLICATE_RECORD", "23503, 409, RECORD_IN_USE", "22001, 422, INVALID_DATA", "23502, 422, INVALID_DATA"})
+    void deveTraduzirARecusaDoBanco(String estado, int status, String codigo) {
+        ResponseEntity<StandardApiError> response = handler.handleIntegridade(
+                new DataIntegrityViolationException("insert into usuario", new SQLException("motivo", estado)));
+
+        assertEquals(status, response.getStatusCode().value());
+        assertEquals(codigo, response.getBody().getCode());
+        assertFalse(response.getBody().getMessage().contains("insert"));
     }
 
     @Test
@@ -95,7 +98,7 @@ public class GlobalExceptionHandlerTest {
     @DisplayName("Rota inexistente responde 404, nao 500")
     void deveTratarRotaInexistenteComo404() {
         ResponseEntity<StandardApiError> response =
-                handler.handleSpringErrorResponse(new NoResourceFoundException(HttpMethod.POST, "totem/validar-codigo"));
+                handler.handleGenericException(new NoResourceFoundException(HttpMethod.POST, "totem/validar-codigo"));
 
         assertEquals(HttpStatus.NOT_FOUND, response.getStatusCode());
         assertEquals(404, response.getBody().getStatus());
@@ -106,9 +109,33 @@ public class GlobalExceptionHandlerTest {
     @DisplayName("Metodo HTTP nao suportado responde 405, nao 500")
     void deveTratarMetodoNaoSuportadoComo405() {
         ResponseEntity<StandardApiError> response =
-                handler.handleSpringErrorResponse(new HttpRequestMethodNotSupportedException("DELETE"));
+                handler.handleGenericException(new HttpRequestMethodNotSupportedException("DELETE"));
 
         assertEquals(HttpStatus.METHOD_NOT_ALLOWED, response.getStatusCode());
         assertEquals("METHOD_NOT_ALLOWED", response.getBody().getCode());
+    }
+
+    @Test
+    @DisplayName("B46: corpo grande demais vira 413 PAYLOAD_TOO_LARGE, e nao erro de datas")
+    void corpoGrandeDemais() {
+        var causa = new com.fasterxml.jackson.core.exc.StreamConstraintsException("String value length exceeds the maximum");
+        var ex = new org.springframework.http.converter.HttpMessageNotReadableException("x", causa,
+                new org.springframework.mock.http.MockHttpInputMessage(new byte[0]));
+
+        ResponseEntity<StandardApiError> resposta = handler.handleCorpoIlegivel(ex);
+
+        assertEquals(413, resposta.getStatusCode().value());
+        assertEquals("PAYLOAD_TOO_LARGE", resposta.getBody().getCode());
+        assertFalse(resposta.getBody().getMessage().contains("datas"));
+    }
+
+    @org.junit.jupiter.api.Test
+    @org.junit.jupiter.api.DisplayName("B59: duas gravacoes do mesmo apenado ao mesmo tempo: a segunda responde 409 EDICAO_DESATUALIZADA")
+    void gravacaoSimultanea() {
+        var resposta = handler.handleGravacaoConcorrente(
+                new org.springframework.orm.ObjectOptimisticLockingFailureException(br.gov.sp.cpma.domain.entity.Usuario.class, 7L));
+
+        assertEquals(409, resposta.getStatusCode().value());
+        assertEquals("EDICAO_DESATUALIZADA", resposta.getBody().getCode());
     }
 }

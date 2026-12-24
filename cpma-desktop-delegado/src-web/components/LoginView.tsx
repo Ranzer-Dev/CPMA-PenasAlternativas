@@ -1,17 +1,22 @@
 import React, { useState } from 'react';
 import { Administrador } from '../types';
-import { api, salvarSessaoAdmin } from '../services/api';
+import { api, ApiError, salvarSessaoAdmin } from '../services/api';
 import { formatarCPF, limparCPF } from '../utils/formatters';
 import { Eye, EyeOff, Lock, User, LogIn, AlertCircle } from 'lucide-react';
 
 interface LoginViewProps {
   onLoginSuccess: (admin: Administrador) => void;
   onNavigateRedefinir: () => void;
+  onTrocarSenha: (cpf?: string, aviso?: string) => void;
+  /** Motivo de ter voltado ao login, como a sessao expirada. */
+  aviso?: string | null;
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLoginSuccess,
   onNavigateRedefinir,
+  onTrocarSenha,
+  aviso,
 }) => {
   const [cpf, setCpf] = useState('');
   const [senha, setSenha] = useState('');
@@ -61,6 +66,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
       salvarSessaoAdmin(admin);
       onLoginSuccess(admin);
     } catch (err: any) {
+      if (err instanceof ApiError && err.code === 'SENHA_PADRAO') {
+        onTrocarSenha(cpf, err.message);
+        return;
+      }
       setErro(err?.message || 'Não foi possível realizar o login. Verifique o CPF, a senha e a conexão com o servidor.');
     } finally {
       setCarregando(false);
@@ -123,6 +132,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
             </p>
           </div>
 
+          {aviso && !erro && (
+            <div role="status" className="mb-5 p-3.5 bg-amber-50 border border-amber-200 text-amber-800 text-sm rounded-lg flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+              <span>{aviso}</span>
+            </div>
+          )}
+
           {erro && (
             <div className="mb-5 p-3.5 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg flex items-center space-x-2 animate-in fade-in">
               <AlertCircle className="w-4 h-4 shrink-0 text-red-600" />
@@ -180,7 +196,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
               </div>
             </div>
 
-            <div className="flex items-center justify-end text-sm">
+            <div className="flex items-center justify-between text-sm">
+              <button
+                type="button"
+                onClick={() => onTrocarSenha(cpf)}
+                className="text-xs font-semibold text-blue-600 hover:text-blue-800 hover:underline cursor-pointer"
+              >
+                Trocar senha
+              </button>
               <button
                 type="button"
                 onClick={onNavigateRedefinir}

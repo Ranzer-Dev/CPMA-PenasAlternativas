@@ -3,6 +3,7 @@ import {
   api,
   ApiError,
   carregarSessaoAdmin,
+  comNovasTentativas,
   extrairBase64Puro,
   normalizarFotoBase64,
   obterTokenJwt,
@@ -40,8 +41,13 @@ describe('sessao do administrador', () => {
     expect(obterTokenJwt()).toBe('jwt-admin');
   });
 
-  it('sessao sem token ou sem adminId e descartada', () => {
+  it('sessao sem token, sem adminId ou ilegivel e descartada', () => {
     localStorage.setItem('cpma_admin_session', JSON.stringify({ ...ADMIN, token: '' }));
+    expect(carregarSessaoAdmin()).toBeNull();
+    expect(localStorage.getItem('cpma_admin_session')).toBeNull();
+    // B98 (L09-10): o caso sem adminId nao era exercitado
+    const { adminId: _semId, ...semAdminId } = ADMIN;
+    localStorage.setItem('cpma_admin_session', JSON.stringify(semAdminId));
     expect(carregarSessaoAdmin()).toBeNull();
     expect(localStorage.getItem('cpma_admin_session')).toBeNull();
     localStorage.setItem('cpma_admin_session', '{quebrado');
@@ -88,11 +94,11 @@ describe('requisicoes', () => {
     expect(cabecalhos(fn).Authorization).toBeUndefined();
   });
 
-  it('rotas do Totem levam a chave do terminal', async () => {
+  it('o painel nao manda a chave do totem: a identificacao vale pelo login (B47)', async () => {
     const fn = fetchRespondendo(() => resposta(200, {}));
     await api.post('/totem/reconhecer', {});
-    expect(cabecalhos(fn)['X-Totem-Terminal-Key']).toBe('CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026');
-    await api.get('/usuarios');
+    expect(cabecalhos(fn)['X-Totem-Terminal-Key']).toBeUndefined();
+    await api.get('/totem/status');
     expect(cabecalhos(fn, 1)['X-Totem-Terminal-Key']).toBeUndefined();
   });
 
@@ -142,6 +148,35 @@ describe('erros', () => {
     await expect(api.get('/usuarios')).rejects.toMatchObject({ status: 401, code: 'UNAUTHORIZED' });
     expect(aviso).toHaveBeenCalledTimes(1);
     expect(carregarSessaoAdmin()).toBeNull();
+  });
+
+  it('401 atrasado de um pedido feito com o token anterior nao derruba a sessao nova (B93)', async () => {
+    salvarSessaoAdmin(ADMIN);
+    const aviso = vi.fn();
+    setOnUnauthorizedHandler(aviso);
+    let responder!: () => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((ok) => { responder = () => ok(resposta(401, { message: 'expirado' })); })));
+    const pendente = api.get('/usuarios').catch((e) => e);
+    // o delegado sai e entra de novo enquanto o pedido antigo ainda esta no ar
+    salvarSessaoAdmin({ ...ADMIN, token: 'jwt-novo' });
+    responder();
+    expect(await pendente).toMatchObject({ status: 401 });
+    expect(obterTokenJwt()).toBe('jwt-novo');
+    expect(carregarSessaoAdmin()).not.toBeNull();
+    expect(aviso).not.toHaveBeenCalled();
+  });
+
+  it('401 de um pedido sem token, quando alguem entrou no meio, tambem nao derruba quem entrou (B93)', async () => {
+    const aviso = vi.fn();
+    setOnUnauthorizedHandler(aviso);
+    let responder!: () => void;
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((ok) => { responder = () => ok(resposta(401, {})); })));
+    const pendente = api.get('/usuarios').catch((e) => e);
+    salvarSessaoAdmin(ADMIN);
+    responder();
+    await pendente;
+    expect(obterTokenJwt()).toBe('jwt-admin');
+    expect(aviso).not.toHaveBeenCalled();
   });
 
   it('401 sem aviso registrado ainda limpa a sessao', async () => {
@@ -218,5 +253,39 @@ describe('URL do backend', () => {
     window.electronAPI = { getApiBaseUrl: async () => '  ' };
     expect(await (await import('./api')).initApiBaseUrl()).toBe(BASE);
     delete window.electronAPI;
+  });
+});
+
+describe('comNovasTentativas', () => {
+  const falha = (status: number) => new ApiError('x', status);
+
+  it.each([0, 500, 503])('repete quando a falha e passageira (status %s)', async (status) => {
+    const pedido = vi.fn().mockRejectedValueOnce(falha(status)).mockRejectedValueOnce(falha(status)).mockResolvedValue('ok');
+    expect(await comNovasTentativas(pedido, undefined, [0, 0])).toBe('ok');
+    expect(pedido).toHaveBeenCalledTimes(3);
+  });
+
+  it('desiste depois da ultima tentativa', async () => {
+    const pedido = vi.fn().mockRejectedValue(falha(0));
+    await expect(comNovasTentativas(pedido, undefined, [0, 0])).rejects.toThrow('x');
+    expect(pedido).toHaveBeenCalledTimes(3);
+  });
+
+  it('nao repete recusa do servidor nem pedido cancelado', async () => {
+    const recusado = vi.fn().mockRejectedValue(falha(422));
+    await expect(comNovasTentativas(recusado, undefined, [0])).rejects.toThrow('x');
+    expect(recusado).toHaveBeenCalledTimes(1);
+
+    const cancelado = vi.fn().mockRejectedValue(falha(0));
+    await expect(comNovasTentativas(cancelado, () => true, [0])).rejects.toThrow('x');
+    expect(cancelado).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tela que sai durante a espera nao recebe nova tentativa (B98, L09-11)', async () => {
+    let saiu = false;
+    const pedido = vi.fn().mockRejectedValue(falha(0));
+    setTimeout(() => { saiu = true; }, 5);
+    await expect(comNovasTentativas(pedido, () => saiu, [30])).rejects.toThrow('x');
+    expect(pedido).toHaveBeenCalledTimes(1);
   });
 });

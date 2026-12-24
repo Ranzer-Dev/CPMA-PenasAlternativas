@@ -1,8 +1,9 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Administrador, Usuario, ViewDelegado } from './types';
 import {
   api,
   carregarSessaoAdmin,
+  comNovasTentativas,
   initApiBaseUrl,
   limparSessaoAdmin,
   setOnUnauthorizedHandler,
@@ -10,8 +11,8 @@ import {
 import { Sidebar } from './components/Sidebar';
 import { HeaderSaaS } from './components/HeaderSaaS';
 import { LoginView } from './components/LoginView';
-import { RedefinirSenhaView } from './components/RedefinirSenhaView';
-import { DashboardView } from './components/DashboardView';
+import { ModoSenha, SenhaView } from './components/SenhaView';
+import { BuscaDoTopo, DashboardView } from './components/DashboardView';
 import { DetalheApenadoView } from './components/DetalheApenadoView';
 import { CadastroUsuarioView } from './components/CadastroUsuarioView';
 import { CadastroInstituicaoView } from './components/CadastroInstituicaoView';
@@ -24,40 +25,80 @@ export const App: React.FC = () => {
   const [adminLogado, setAdminLogado] = useState<Administrador | null>(() =>
     carregarSessaoAdmin()
   );
-  const [telaLogin, setTelaLogin] = useState<'login' | 'redefinir'>('login');
+  const [telaLogin, setTelaLogin] = useState<{ modo: 'login' | ModoSenha; cpf?: string; aviso?: string }>({ modo: 'login' });
   const [viewAtual, setViewAtual] = useState<ViewDelegado>('dashboard');
   const [apenadoSelecionado, setApenadoSelecionado] = useState<Usuario | null>(null);
   const [usuarioParaEditar, setUsuarioParaEditar] = useState<Usuario | null>(null);
   const [idUsuarioPreSelecionado, setIdUsuarioPreSelecionado] = useState<number | undefined>();
+  const [idPenaPreSelecionada, setIdPenaPreSelecionada] = useState<number | undefined>();
   const [sidebarCollapsed, setSidebarCollapsed] = useState<boolean>(false);
   const [termoBuscaGlobal, setTermoBuscaGlobal] = useState<string>('');
+  const [buscaDoTopo, setBuscaDoTopo] = useState<BuscaDoTopo | null>(null);
+  const vezDaBusca = useRef(0);
+
+  const [avisoLogin, setAvisoLogin] = useState<string | null>(null);
+  // Nenhuma tela chama o servidor antes de o endereco do Electron (CPMA_API_URL) chegar: o IPC e assincrono e,
+  // sem esperar, a primeira carga ia para o 127.0.0.1 padrao (B92).
+  const [enderecoPronto, setEnderecoPronto] = useState(false);
+
+  // Quem entrar depois comeca do zero: nada do que o anterior abriu ou buscou fica na memoria.
+  const esquecerTelas = () => {
+    setAdminLogado(null);
+    setViewAtual('dashboard');
+    setApenadoSelecionado(null);
+    setUsuarioParaEditar(null);
+    setIdUsuarioPreSelecionado(undefined);
+    setIdPenaPreSelecionada(undefined);
+    setTermoBuscaGlobal('');
+    setBuscaDoTopo(null);
+  };
 
   useEffect(() => {
-    initApiBaseUrl();
+    initApiBaseUrl().finally(() => setEnderecoPronto(true));
     setOnUnauthorizedHandler(() => {
-      setAdminLogado(null);
-      setViewAtual('dashboard');
+      esquecerTelas();
+      setAvisoLogin('Sua sessão expirou. Faça login novamente. O que não foi salvo se perdeu.');
     });
     return () => {
       setOnUnauthorizedHandler(null);
     };
   }, []);
 
+  // Banco sem administrador: em vez do login, a tela que cria a primeira conta.
+  useEffect(() => {
+    if (adminLogado) return;
+    let cancelado = false;
+    initApiBaseUrl()
+      .then(() => comNovasTentativas(() => api.get<{ pendente: boolean }>('/auth/primeiro-acesso'), () => cancelado))
+      .then((r) => {
+        if (!cancelado && r?.pendente) setTelaLogin({ modo: 'primeiro' });
+      })
+      .catch(() => {
+        // servidor fora do ar: a tela de login mostra o erro ao tentar entrar
+      });
+    return () => {
+      cancelado = true;
+    };
+  }, [adminLogado]);
+
   const handleLoginSuccess = (admin: Administrador) => {
+    setAvisoLogin(null);
+    setTelaLogin({ modo: 'login' });
     setAdminLogado(admin);
     setViewAtual('dashboard');
   };
 
   const handleLogout = () => {
     limparSessaoAdmin();
-    setAdminLogado(null);
-    setViewAtual('dashboard');
+    esquecerTelas();
+    setAvisoLogin(null);
   };
 
-  const handleNavigate = (view: ViewDelegado, idParam?: number) => {
-    if (view === 'usuarios' && idParam === -1) {
-      setUsuarioParaEditar(null);
-    }
+  const handleNavigate = (view: ViewDelegado) => {
+    // Pelo menu ninguem foi escolhido: quem estava aberto antes nao pode vir selecionado.
+    setUsuarioParaEditar(null);
+    setIdUsuarioPreSelecionado(undefined);
+    setIdPenaPreSelecionada(undefined);
     setViewAtual(view);
   };
 
@@ -71,8 +112,9 @@ export const App: React.FC = () => {
     setViewAtual('usuarios');
   };
 
-  const handleNovoPonto = (idUsuario: number) => {
+  const handleNovoPonto = (idUsuario: number, idPena?: number) => {
     setIdUsuarioPreSelecionado(idUsuario);
+    setIdPenaPreSelecionada(idPena);
     setViewAtual('pontos');
   };
 
@@ -81,41 +123,39 @@ export const App: React.FC = () => {
     setViewAtual('penas');
   };
 
-  const handleBuscarGlobalSubmit = async (e: React.FormEvent) => {
+  // A busca do topo e feita pelo Painel de Controle: um resultado abre a ficha,
+  // varios viram a lista para escolher, nenhum mostra o aviso.
+  const handleBuscarGlobalSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const termo = termoBuscaGlobal.trim().toLowerCase();
-    const termoNum = termo.replace(/\D/g, '');
-
+    const termo = termoBuscaGlobal.trim();
     if (!termo) return;
-
-    try {
-      const todos = await api.get<Usuario[]>('/usuarios');
-      const encontrado = todos.find((u) => {
-        const cpfLimpo = (u.cpf || '').replace(/\D/g, '');
-        if (termoNum && cpfLimpo.includes(termoNum)) return true;
-        if (u.nome && u.nome.toLowerCase().includes(termo)) return true;
-        if (u.codigo && u.codigo.toLowerCase().includes(termo)) return true;
-        return false;
-      });
-
-      if (encontrado) {
-        handleSelecionarApenado(encontrado);
-      } else {
-        setViewAtual('dashboard');
-      }
-    } catch {
-      setViewAtual('dashboard');
-    }
+    vezDaBusca.current += 1;
+    setBuscaDoTopo({ termo, vez: vezDaBusca.current });
+    handleNavigate('dashboard');
   };
 
+  if (!enderecoPronto) {
+    return <div className="min-h-screen bg-slate-100 flex items-center justify-center text-sm text-slate-500">Conectando ao servidor…</div>;
+  }
+
   if (!adminLogado) {
-    if (telaLogin === 'redefinir') {
-      return <RedefinirSenhaView onVoltar={() => setTelaLogin('login')} />;
+    if (telaLogin.modo !== 'login') {
+      return (
+        <SenhaView
+          modo={telaLogin.modo}
+          cpfInicial={telaLogin.cpf}
+          aviso={telaLogin.aviso}
+          onVoltar={() => setTelaLogin({ modo: 'login' })}
+          onEntrar={handleLoginSuccess}
+        />
+      );
     }
     return (
       <LoginView
+        aviso={avisoLogin}
         onLoginSuccess={handleLoginSuccess}
-        onNavigateRedefinir={() => setTelaLogin('redefinir')}
+        onNavigateRedefinir={() => setTelaLogin({ modo: 'redefinir' })}
+        onTrocarSenha={(cpf, aviso) => setTelaLogin({ modo: 'trocar', cpf, aviso })}
       />
     );
   }
@@ -154,11 +194,14 @@ export const App: React.FC = () => {
               <DashboardView
                 onNavigate={handleNavigate}
                 onSelecionarApenado={handleSelecionarApenado}
+                buscaDoTopo={buscaDoTopo}
+                onBuscaDoTopoAplicada={() => setBuscaDoTopo(null)}
               />
             )}
 
             {viewAtual === 'detalhe' && apenadoSelecionado && (
               <DetalheApenadoView
+                key={apenadoSelecionado.idUsuario}
                 usuario={apenadoSelecionado}
                 adminId={adminLogado.adminId}
                 onVoltar={() => setViewAtual('dashboard')}
@@ -194,6 +237,7 @@ export const App: React.FC = () => {
             {viewAtual === 'pontos' && (
               <CadastroRegistroDeTrabalhoView
                 idUsuarioPreSelecionado={idUsuarioPreSelecionado}
+                idPenaPreSelecionada={idPenaPreSelecionada}
                 onVoltar={() => setViewAtual('dashboard')}
                 onSalvo={() => setViewAtual('dashboard')}
               />

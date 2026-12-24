@@ -2,9 +2,11 @@ package br.gov.sp.cpma.api.security;
 
 import br.gov.sp.cpma.domain.entity.Pena;
 import br.gov.sp.cpma.domain.entity.Usuario;
+import br.gov.sp.cpma.domain.repository.AdministradorRepository;
 import br.gov.sp.cpma.domain.repository.PenaRepository;
 import br.gov.sp.cpma.domain.service.TokenService;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -48,9 +50,12 @@ public class SecurityConfig {
     @Bean
     public FilterRegistrationBean<AdminAuthFilter> adminAuthFilterRegistration(
             TokenService tokenService,
-            @Autowired(required = false) PenaRepository penaRepository) {
+            @Autowired(required = false) PenaRepository penaRepository,
+            @Autowired(required = false) AdministradorRepository administradorRepository,
+            @Value("${cpma.painel.allowed-ips:localhost}") String ipsDoPainel) {
         FilterRegistrationBean<AdminAuthFilter> registration = new FilterRegistrationBean<>(
-                new AdminAuthFilter(tokenService, new PoliticaAcessoApenado(donoDaPena(penaRepository)))
+                new AdminAuthFilter(tokenService, new PoliticaAcessoApenado(donoDaPena(penaRepository)), new IpWhitelist(ipsDoPainel),
+                        versaoDaSessao(administradorRepository))
         );
         registration.addUrlPatterns(
                 "/usuarios",
@@ -82,7 +87,28 @@ public class SecurityConfig {
         return registration;
     }
 
+    @Bean
+    public FilterRegistrationBean<PainelNaRedeFilter> painelNaRedeFilterRegistration(
+            @Value("${cpma.painel.allowed-ips:localhost}") String ipsDoPainel) {
+        FilterRegistrationBean<PainelNaRedeFilter> registration =
+                new FilterRegistrationBean<>(new PainelNaRedeFilter(new IpWhitelist(ipsDoPainel)));
+        registration.addUrlPatterns("/auth/*", "/api/v1/auth/*");
+        registration.setOrder(Ordered.HIGHEST_PRECEDENCE + 55);
+        return registration;
+    }
+
     /** Id do dono de cada pena. Sem repositorio (fatias de teste), nenhuma pena tem dono: nada e liberado. */
+    /**
+     * Sem repositorio so acontece nos testes de fatia do Spring (@WebMvcTest), que nao sobem o JPA: ali todo
+     * administrador vale na versao 0. Com a aplicacao inteira, a versao vem do banco (B16).
+     */
+    private static Function<Long, Optional<Integer>> versaoDaSessao(AdministradorRepository administradorRepository) {
+        if (administradorRepository == null) {
+            return adminId -> Optional.of(0);
+        }
+        return administradorRepository::versaoDaSessao;
+    }
+
     private static Function<Long, Optional<Long>> donoDaPena(PenaRepository penaRepository) {
         if (penaRepository == null) {
             return penaId -> Optional.empty();

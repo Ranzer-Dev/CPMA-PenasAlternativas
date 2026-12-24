@@ -1,8 +1,9 @@
-import React, { useCallback, useEffect, useReducer } from 'react';
+import React, { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { Shield, Wifi, WifiOff, Settings, RefreshCw } from 'lucide-react';
 import { TotemConfig, TotemStatusResponse } from '../types';
 import { totemApi } from '../services/totemApi';
 import { useCamera } from '../hooks/useCamera';
+import { useOcioso } from '../hooks/useOcioso';
 import {
   AcaoFluxo,
   ESTADO_INICIAL,
@@ -13,6 +14,7 @@ import {
   respostaDoCodigo,
   sessaoDaBiometria,
   TAMANHO_CODIGO,
+  TEMPO_OCIOSO_SEGUNDOS,
 } from '../fluxo/fluxoTotem';
 import { EtapaPin } from './EtapaPin';
 import { EtapaBiometria } from './EtapaBiometria';
@@ -45,6 +47,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
   onRefreshStatus,
 }) => {
   const [estado, despachar] = useReducer(fluxoTotemReducer, ESTADO_INICIAL);
+  const [erroImpressao, setErroImpressao] = useState(false);
   const { etapa, pin, carregando: loading, nomeApenado, prontuario, segundosRestantes } = estado;
 
   const camera = useCamera(etapa === 'ETAPA_2_BIOMETRIA');
@@ -79,6 +82,12 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [etapa]);
 
+  // O aviso da impressao e de quem tentou imprimir: nao passa para o proximo
+  useEffect(() => setErroImpressao(false), [etapa]);
+
+  // Etapas 1 e 2 paradas voltam ao inicio (B72); o redutor ignora o aviso durante um envio e no prontuario.
+  useOcioso(estado, () => despachar({ tipo: 'OCIOSO' }), TEMPO_OCIOSO_SEGUNDOS * 1000);
+
   // Encerramento automatico da etapa 3 (privacidade): o relogio so dispara TICK
   useEffect(() => {
     if (etapa !== 'ETAPA_3_PRONTUARIO') return;
@@ -106,27 +115,50 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
     }
   }, [pin, etapa, loading, handleValidarPinEtapa1]);
 
+  // Rosto aceito gasta o codigo. Se o prontuario nao carregar depois disso, a nova
+  // tentativa so recarrega o prontuario com a mesma sessao, sem pedir outra
+  // biometria (que o servidor recusaria). Fica so na memoria e some ao voltar ao inicio (B14).
+  const sessaoAceita = useRef<{ usuarioId: number; tokenSessao: string } | null>(null);
+  useEffect(() => {
+    if (etapa === 'ETAPA_1_PIN') sessaoAceita.current = null;
+  }, [etapa]);
+
   const handleCapturarEValidarBiometria = async () => {
     if (loading) return;
     despachar({ tipo: 'ENVIANDO' });
     try {
-      const foto = await camera.capturar();
-      const sessao = sessaoDaBiometria(await totemApi.validarBiometriaEtapa2(pin, foto, 0.6));
-      if ('recusa' in sessao) {
-        despachar({ tipo: 'BIOMETRIA_RECUSADA', mensagem: sessao.recusa });
-        return;
+      if (!sessaoAceita.current) {
+        const foto = await camera.capturar();
+        const sessao = sessaoDaBiometria(await totemApi.validarBiometriaEtapa2(pin, foto));
+        if ('recusa' in sessao) {
+          despachar({ tipo: 'BIOMETRIA_RECUSADA', mensagem: sessao.recusa });
+          return;
+        }
+        sessaoAceita.current = sessao;
       }
-      const dados = await totemApi.carregarProntuarioApenado(sessao.usuarioId, sessao.tokenSessao);
+    } catch (err) {
+      despachar({ tipo: 'BIOMETRIA_RECUSADA', mensagem: mensagemDeErro(err, MSG_FALHA_BIOMETRIA) });
+      return;
+    }
+    const { usuarioId, tokenSessao } = sessaoAceita.current;
+    try {
+      const dados = await totemApi.carregarProntuarioApenado(usuarioId, tokenSessao);
+      sessaoAceita.current = null;
       camera.parar();
       despachar({ tipo: 'PRONTUARIO_CARREGADO', prontuario: dados });
     } catch (err) {
-      despachar({ tipo: 'BIOMETRIA_RECUSADA', mensagem: mensagemDeErro(err, MSG_FALHA_BIOMETRIA) });
+      despachar({
+        tipo: 'BIOMETRIA_RECUSADA',
+        mensagem: `Seu rosto foi confirmado, mas o prontuário não carregou (${mensagemDeErro(err, 'falha de conexão')}). Toque no botão para tentar de novo.`,
+      });
     }
   };
 
-  const handleImprimirComprovante = () => {
+  const handleImprimirComprovante = async () => {
     if (window.electronAPI?.print) {
-      window.electronAPI.print();
+      setErroImpressao(false);
+      const resposta = await window.electronAPI.print().catch(() => ({ ok: false }));
+      setErroImpressao(!resposta.ok);
     } else {
       window.print();
     }
@@ -155,12 +187,12 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
           </div>
         </div>
 
-        {/* Status de Conexão LAN com o PC do Delegado */}
+        {/* Conexão com o servidor; o botão abre a área do operador, que pede PIN */}
         <div className="flex items-center gap-3">
           <button
             type="button"
             onClick={onRefreshStatus}
-            title="Atualizar status da conexão LAN"
+            title="Atualizar status da conexão"
             className="rounded-xl border border-slate-800 bg-slate-900 p-2.5 text-slate-400 hover:bg-slate-800 hover:text-white transition"
           >
             <RefreshCw className="h-4 w-4" />
@@ -185,7 +217,7 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
                 {online ? 'Conectado ao PC do Delegado' : 'Sem Conexão com Servidor'}
               </div>
               <div className="text-[11px] opacity-80 font-mono">
-                LAN: {config.serverIp}:{config.serverPort}
+                {config.serverIp}:{config.serverPort}
               </div>
             </div>
             <Settings className="h-4 w-4 ml-1 opacity-75" />
@@ -293,6 +325,12 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
           />
         )}
 
+        {erroImpressao && (
+          <p role="alert" className="no-print mb-4 rounded-2xl border border-amber-500/40 bg-amber-950/40 p-4 text-sm font-semibold text-amber-200">
+            Não foi possível imprimir. Peça ajuda no balcão de atendimento.
+          </p>
+        )}
+
         {etapa === 'ETAPA_3_PRONTUARIO' && prontuario && (
           <EtapaProntuario
             prontuario={prontuario}
@@ -308,10 +346,6 @@ export const TotemKioskView: React.FC<TotemKioskViewProps> = ({
       <footer className="no-print border-t border-slate-900 bg-slate-950 px-6 py-3 flex items-center justify-between text-xs text-slate-500">
         <span>
           CPMA Totem • Terminal ID: <strong className="text-slate-400">{config.terminalId}</strong>
-        </span>
-        <span>
-          Atalho do Agente: <kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-400">Ctrl+Shift+C</kbd> (Rede) •{' '}
-          <kbd className="rounded bg-slate-900 px-1.5 py-0.5 text-slate-400">F11</kbd> (Tela Cheia)
         </span>
       </footer>
     </div>

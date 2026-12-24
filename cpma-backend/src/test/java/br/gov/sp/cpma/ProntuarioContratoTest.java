@@ -3,7 +3,7 @@ package br.gov.sp.cpma;
 import br.gov.sp.cpma.api.dto.PenaResponse;
 import br.gov.sp.cpma.api.dto.RegistroTrabalhoResponse;
 import br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse;
-import br.gov.sp.cpma.api.dto.UsuarioResponse;
+import br.gov.sp.cpma.api.dto.UsuarioDoTotemResponse;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.introspect.BeanPropertyDefinition;
@@ -32,7 +32,7 @@ class ProntuarioContratoTest {
     void camposDoProntuarioBatemComOsDtos() throws IOException {
         JsonNode contrato = json.readTree(CONTRATO.toFile());
 
-        assertEquals(campos(UsuarioResponse.class), chaves(contrato.at("/usuario/corpo")));
+        assertEquals(campos(UsuarioDoTotemResponse.class), chaves(contrato.at("/usuario/corpo")));
         assertEquals(campos(PenaResponse.class), chaves(contrato.at("/penas/corpo/0")));
         assertEquals(campos(ResumoCumprimentoResponse.class), chaves(contrato.at("/resumo/corpo")));
         assertEquals(campos(RegistroTrabalhoResponse.class), chaves(contrato.at("/registros/corpo/0")));

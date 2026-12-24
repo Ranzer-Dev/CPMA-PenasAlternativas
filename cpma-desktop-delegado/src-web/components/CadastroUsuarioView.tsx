@@ -1,5 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Usuario } from '../types';
+import { useWebcam } from '../utils/useWebcam';
+import { reduzirFoto } from '../utils/reduzirFoto';
 import { api, ApiError, normalizarFotoBase64 } from '../services/api';
 import { formatarCPF, formatarTelefone, formatarCEP } from '../utils/formatters';
 import {
@@ -12,7 +14,11 @@ import {
   AlertCircle,
   Search,
 } from 'lucide-react';
-import { payloadDoUsuario, proximoCodigoApenado, recusaDoUsuario } from '../cadastros/formularios';
+import {
+  CIDADE_PADRAO, NACIONALIDADE_PADRAO, UF_PADRAO, payloadDoUsuario, proximoCodigoApenado, recusaDoUsuario,
+} from '../cadastros/formularios';
+import { buscarApenados } from '../utils/busca';
+import { quadroDoVideo } from '../utils/quadroDoVideo';
 
 interface CadastroUsuarioViewProps {
   adminId: number;
@@ -41,94 +47,126 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   );
   const [endereco, setEndereco] = useState(usuarioParaEditar?.endereco || '');
   const [bairro, setBairro] = useState(usuarioParaEditar?.bairro || '');
-  const [cidade, setCidade] = useState(usuarioParaEditar?.cidade || 'Votorantim');
-  const [uf, setUf] = useState(usuarioParaEditar?.uf || 'SP');
+  // Sugestao de cadastro novo; na edicao, preencherParaEdicao troca pelo gravado, vazio inclusive (B87).
+  const [cidade, setCidade] = useState(CIDADE_PADRAO);
+  const [uf, setUf] = useState(UF_PADRAO);
   const [cep, setCep] = useState(usuarioParaEditar?.cep ? formatarCEP(usuarioParaEditar.cep) : '');
-  const [nacionalidade, setNacionalidade] = useState(
-    usuarioParaEditar?.nacionalidade || 'Brasileira'
-  );
+  const [nacionalidade, setNacionalidade] = useState(NACIONALIDADE_PADRAO);
   const [observacao, setObservacao] = useState(usuarioParaEditar?.observacao || '');
   const [foto, setFoto] = useState(usuarioParaEditar?.foto || '');
+  const [fotoRemovida, setFotoRemovida] = useState(false);
+  // A versao que o formulario mostra; vai na edicao e troca pela nova depois de salvar (B59).
+  const [versao, setVersao] = useState<number | undefined>(usuarioParaEditar?.versao);
 
   // Webcam Capture State
   const [cameraAtiva, setCameraAtiva] = useState(false);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const webcam = useWebcam(videoRef, { width: 400, height: 400 });
 
   const [erro, setErro] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [sucesso, setSucesso] = useState<string | null>(null);
+  // A foto foi salva sem o servico facial conferir se ha rosto (B46).
+  const [avisoFoto, setAvisoFoto] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
-  const carregarUsuarios = async () => {
+  // Devolve a lista recem-carregada: quem limpa o formulario logo depois sugere o codigo por ela,
+  // e nao pelo estado da renderizacao anterior (B81). Null se a carga falhou.
+  const carregarUsuarios = async (): Promise<Usuario[] | null> => {
     try {
-      const data = await api.get<Usuario[]>('/usuarios');
-      setUsuarios(data || []);
-      if (!usuarioParaEditar && !idUsuario) {
-        setCodigo(proximoCodigoApenado(data?.length || 0));
+      const data = (await api.get<Usuario[]>('/usuarios')) || [];
+      setUsuarios(data);
+      if (!idUsuario) {
+        setCodigo(proximoCodigoApenado(data.length));
       }
+      return data;
     } catch (e: any) {
       setErro(e?.message || 'Erro ao carregar lista de apenados.');
+      return null;
     }
   };
 
   useEffect(() => {
     carregarUsuarios();
-    return () => {
-      pararCamera();
-    };
   }, []);
+
+  // A lista nao traz a foto (B45): ao abrir para edicao, a foto vem de GET /usuarios/{id}.
+  // So entra se o delegado ainda estiver no mesmo apenado e nao tiver mexido na foto.
+  const edicaoAtual = useRef<number | undefined>(undefined);
+  const fotoMexida = useRef(false);
+  const mudarFoto = (nova: string, removida = false) => {
+    fotoMexida.current = true;
+    setFoto(nova);
+    setFotoRemovida(removida);
+  };
+
+  const preencherParaEdicao = (u: Usuario) => {
+    edicaoAtual.current = u.idUsuario;
+    fotoMexida.current = false;
+    setIdUsuario(u.idUsuario);
+    setVersao(u.versao);
+    setCodigo(u.codigo);
+    setNome(u.nome);
+    setCpf(formatarCPF(u.cpf));
+    setDataNascimento(u.dataNascimento || '');
+    setTelefone(formatarTelefone(u.telefone || ''));
+    setEndereco(u.endereco || '');
+    setBairro(u.bairro || '');
+    setCidade(u.cidade || '');
+    setUf(u.uf || '');
+    setCep(formatarCEP(u.cep || ''));
+    setNacionalidade(u.nacionalidade || '');
+    setObservacao(u.observacao || '');
+    setFoto(u.foto || '');
+    setFotoRemovida(false);
+    setFieldErrors({});
+    setErro(null);
+    if (!u.foto) {
+      api
+        .get<Usuario>(`/usuarios/${u.idUsuario}`)
+        .then((completo) => {
+          if (edicaoAtual.current === u.idUsuario && !fotoMexida.current && completo?.foto) {
+            setFoto(completo.foto);
+          }
+        })
+        .catch(() => {});
+    }
+  };
 
   useEffect(() => {
     if (usuarioParaEditar) {
-      setIdUsuario(usuarioParaEditar.idUsuario);
-      setCodigo(usuarioParaEditar.codigo);
-      setNome(usuarioParaEditar.nome);
-      setCpf(formatarCPF(usuarioParaEditar.cpf));
-      setDataNascimento(usuarioParaEditar.dataNascimento || '');
-      setTelefone(formatarTelefone(usuarioParaEditar.telefone || ''));
-      setEndereco(usuarioParaEditar.endereco || '');
-      setBairro(usuarioParaEditar.bairro || '');
-      setCidade(usuarioParaEditar.cidade || 'Votorantim');
-      setUf(usuarioParaEditar.uf || 'SP');
-      setCep(formatarCEP(usuarioParaEditar.cep || ''));
-      setNacionalidade(usuarioParaEditar.nacionalidade || 'Brasileira');
-      setObservacao(usuarioParaEditar.observacao || '');
-      setFoto(usuarioParaEditar.foto || '');
-      setFieldErrors({});
-      setErro(null);
+      preencherParaEdicao(usuarioParaEditar);
     }
   }, [usuarioParaEditar]);
 
-  const limparFormulario = () => {
+  const limparFormulario = (cadastrados: number = usuarios.length) => {
+    edicaoAtual.current = undefined;
     setIdUsuario(undefined);
-    setCodigo(proximoCodigoApenado(usuarios.length));
+    setVersao(undefined);
+    setCodigo(proximoCodigoApenado(cadastrados));
     setNome('');
     setCpf('');
     setDataNascimento('');
     setTelefone('');
     setEndereco('');
     setBairro('');
-    setCidade('Votorantim');
-    setUf('SP');
+    setCidade(CIDADE_PADRAO);
+    setUf(UF_PADRAO);
     setCep('');
-    setNacionalidade('Brasileira');
+    setNacionalidade(NACIONALIDADE_PADRAO);
     setObservacao('');
     setFoto('');
+    setFotoRemovida(false);
     setFieldErrors({});
     setErro(null);
     setSucesso(null);
+    setAvisoFoto(null);
   };
 
   const iniciarCamera = async () => {
     setCameraAtiva(true);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 400, height: 400 },
-      });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
-      }
+      await webcam.ligar();
     } catch (err) {
       console.warn('Câmera indisponível:', err);
       setErro('Não foi possível acessar a câmera do dispositivo.');
@@ -137,25 +175,17 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   };
 
   const capturarFoto = () => {
-    if (videoRef.current) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 400;
-      canvas.height = 400;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(videoRef.current, 0, 0, 400, 400);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        setFoto(dataUrl);
-      }
-      pararCamera();
+    const dataUrl = quadroDoVideo(videoRef.current);
+    if (!dataUrl) {
+      setErro('A câmera ainda não mostrou imagem. Espere um instante e tente de novo.');
+      return;
     }
+    mudarFoto(dataUrl);
+    pararCamera();
   };
 
   const pararCamera = () => {
-    if (videoRef.current && videoRef.current.srcObject) {
-      const stream = videoRef.current.srcObject as MediaStream;
-      stream.getTracks().forEach((track) => track.stop());
-    }
+    webcam.parar();
     setCameraAtiva(false);
   };
 
@@ -164,7 +194,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     if (file) {
       const reader = new FileReader();
       reader.onloadend = () => {
-        setFoto(reader.result as string);
+        reduzirFoto(reader.result as string).then((reduzida) => mudarFoto(reduzida));
       };
       reader.readAsDataURL(file);
     }
@@ -175,6 +205,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
     setErro(null);
     setFieldErrors({});
     setSucesso(null);
+    setAvisoFoto(null);
 
     const recusa = recusaDoUsuario({ nome, cpf });
     if (recusa) {
@@ -185,25 +216,29 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
 
     setSalvando(true);
     try {
+      // Na edicao, foto que o delegado nao mexeu nao vai: o servidor mantem a gravada.
+      const fotoParaEnviar = idUsuario && !fotoMexida.current ? '' : foto;
       const payload = payloadDoUsuario(
-        { codigo, nome, cpf, dataNascimento, telefone, endereco, bairro, cidade, uf, cep, nacionalidade, observacao, foto },
+        { codigo, nome, cpf, dataNascimento, telefone, endereco, bairro, cidade, uf, cep, nacionalidade, observacao, foto: fotoParaEnviar, fotoRemovida, versao },
         usuarios.length,
         adminId,
       );
 
-      if (idUsuario) {
-        await api.put<Usuario>(`/usuarios/${idUsuario}`, payload);
-      } else {
-        await api.post<Usuario>('/usuarios', payload);
-      }
+      const salvo = idUsuario
+        ? await api.put<Usuario>(`/usuarios/${idUsuario}`, payload)
+        : await api.post<Usuario>('/usuarios', payload);
 
+      const lista = await carregarUsuarios();
+      // Limpar apaga as mensagens: limpa primeiro e mostra depois (B83).
+      if (idUsuario) {
+        setVersao(salvo?.versao);
+      } else {
+        limparFormulario(lista?.length);
+      }
       setSucesso(
         idUsuario ? 'Apenado atualizado com sucesso!' : 'Apenado cadastrado com sucesso!'
       );
-      await carregarUsuarios();
-      if (!idUsuario) {
-        limparFormulario();
-      }
+      setAvisoFoto(salvo?.avisoFoto ?? null);
       onSalvo();
     } catch (err: any) {
       if (err instanceof ApiError && err.fieldErrors) {
@@ -216,25 +251,21 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   };
 
   const handleExcluir = async (id: number) => {
-    if (!confirm('Deseja realmente excluir este apenado e seus vínculos do sistema?')) return;
+    if (!confirm('Excluir este apenado, com as penas e os códigos de acesso dele? Não dá para desfazer. Quem já tem horas lançadas não pode ser excluído.')) return;
     setErro(null);
     setSucesso(null);
     try {
       await api.delete(`/usuarios/${id}`);
+      const lista = await carregarUsuarios();
+      if (idUsuario === id) limparFormulario(lista?.length);
       setSucesso('Apenado excluído com sucesso.');
-      await carregarUsuarios();
-      if (idUsuario === id) limparFormulario();
     } catch (err: any) {
       setErro(err?.message || 'Erro ao excluir apenado.');
     }
   };
 
-  const usuariosFiltrados = usuarios.filter(
-    (u) =>
-      u.nome.toLowerCase().includes(filtro.toLowerCase()) ||
-      (u.cpf && u.cpf.includes(filtro.replace(/\D/g, ''))) ||
-      (u.codigo && u.codigo.toLowerCase().includes(filtro.toLowerCase()))
-  );
+  // Mesma busca do topo do painel: um nome nao casa com todo CPF (B82).
+  const usuariosFiltrados = filtro.trim() ? buscarApenados(usuarios, filtro) : usuarios;
 
   const fotoPreview = normalizarFotoBase64(foto);
 
@@ -267,7 +298,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
             <h3 className="font-bold text-slate-900 text-sm">Dados Pessoais e Cadastrais</h3>
             {idUsuario && (
               <button
-                onClick={limparFormulario}
+                onClick={() => limparFormulario()}
                 className="text-xs font-semibold text-blue-600 hover:underline cursor-pointer"
               >
                 + Novo Cadastro
@@ -282,6 +313,12 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
             </div>
           )}
 
+          {avisoFoto && (
+            <div className="mb-4 p-3 bg-amber-50 border border-amber-200 text-amber-800 text-xs rounded-lg flex items-center space-x-2">
+              <AlertCircle className="w-4 h-4 shrink-0 text-amber-600" />
+              <span>{avisoFoto}</span>
+            </div>
+          )}
           {sucesso && (
             <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs rounded-lg flex items-center space-x-2">
               <Check className="w-4 h-4 shrink-0 text-emerald-600" />
@@ -350,7 +387,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
                       {foto && (
                         <button
                           type="button"
-                          onClick={() => setFoto('')}
+                          onClick={() => mudarFoto('', true)}
                           className="px-2 py-1.5 text-xs text-red-600 hover:underline cursor-pointer"
                         >
                           Remover
@@ -529,7 +566,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
             <div className="flex items-center justify-end space-x-3 pt-2">
               <button
                 type="button"
-                onClick={limparFormulario}
+                onClick={() => limparFormulario()}
                 className="px-4 py-2.5 border border-slate-300 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
               >
                 Limpar
@@ -597,24 +634,7 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
 
                   <div className="flex items-center space-x-1 shrink-0 ml-2">
                     <button
-                      onClick={() => {
-                        setIdUsuario(u.idUsuario);
-                        setCodigo(u.codigo);
-                        setNome(u.nome);
-                        setCpf(formatarCPF(u.cpf));
-                        setDataNascimento(u.dataNascimento || '');
-                        setTelefone(formatarTelefone(u.telefone || ''));
-                        setEndereco(u.endereco || '');
-                        setBairro(u.bairro || '');
-                        setCidade(u.cidade || 'Votorantim');
-                        setUf(u.uf || 'SP');
-                        setCep(formatarCEP(u.cep || ''));
-                        setNacionalidade(u.nacionalidade || 'Brasileira');
-                        setObservacao(u.observacao || '');
-                        setFoto(u.foto || '');
-                        setFieldErrors({});
-                        setErro(null);
-                      }}
+                      onClick={() => preencherParaEdicao(u)}
                       title="Editar"
                       className="p-1.5 text-slate-600 hover:text-blue-600 hover:bg-slate-100 rounded-lg cursor-pointer"
                     >

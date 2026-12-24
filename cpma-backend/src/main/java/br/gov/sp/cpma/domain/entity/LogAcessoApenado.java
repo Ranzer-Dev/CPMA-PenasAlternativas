@@ -3,7 +3,7 @@ package br.gov.sp.cpma.domain.entity;
 import br.gov.sp.cpma.domain.entity.converter.MetodoAcessoConverter;
 import br.gov.sp.cpma.domain.entity.converter.BooleanoInteiroConverter;
 import jakarta.persistence.*;
-import java.time.LocalDateTime;
+import java.time.Instant;
 
 @Entity
 @Table(name = "LogAcessoApenado")
@@ -37,12 +37,12 @@ public class LogAcessoApenado {
     private String mensagem;
 
     @Column(name = "data_hora", nullable = false)
-    private LocalDateTime dataHora;
+    private Instant dataHora;
 
     @PrePersist
     public void prePersist() {
         if (this.dataHora == null) {
-            this.dataHora = LocalDateTime.now();
+            this.dataHora = Instant.now();
         }
     }
 
@@ -102,11 +102,11 @@ public class LogAcessoApenado {
         this.mensagem = mensagem;
     }
 
-    public LocalDateTime getDataHora() {
+    public Instant getDataHora() {
         return dataHora;
     }
 
-    public void setDataHora(LocalDateTime dataHora) {
+    public void setDataHora(Instant dataHora) {
         this.dataHora = dataHora;
     }
 }

@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { Usuario, Pena, Instituicao, ViewDelegado } from '../types';
 import { api, normalizarFotoBase64 } from '../services/api';
 import { formatarCPF } from '../utils/formatters';
+import { buscarApenados } from '../utils/busca';
 import {
   Search,
   Users,
@@ -12,25 +13,35 @@ import {
   RefreshCw,
 } from 'lucide-react';
 
+// Busca feita no topo do painel. `vez` muda a cada envio, para repetir o mesmo termo.
+export interface BuscaDoTopo {
+  termo: string;
+  vez: number;
+}
+
 interface DashboardViewProps {
-  onNavigate: (view: ViewDelegado, idParam?: number) => void;
+  onNavigate: (view: ViewDelegado) => void;
   onSelecionarApenado: (u: Usuario) => void;
+  buscaDoTopo?: BuscaDoTopo | null;
+  onBuscaDoTopoAplicada?: () => void;
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
   onNavigate,
   onSelecionarApenado,
+  buscaDoTopo,
+  onBuscaDoTopoAplicada,
 }) => {
   const [termoBusca, setTermoBusca] = useState('');
   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
+  const [dadosProntos, setDadosProntos] = useState(false);
   const [resultados, setResultados] = useState<Usuario[]>([]);
+  const [semResultado, setSemResultado] = useState<string | null>(null);
+  const buscaAplicada = useRef(0);
   const [erroConexao, setErroConexao] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(false);
-  const [stats, setStats] = useState({
-    totalApenados: 0,
-    totalPenas: 0,
-    totalInstituicoes: 0,
-  });
+  // Null enquanto carrega ou se a carga falhou: o cartao mostra "-", nao um 0 que parece contagem (B91).
+  const [stats, setStats] = useState<{ totalApenados: number; totalPenas: number; totalInstituicoes: number } | null>(null);
 
   const carregarDados = async () => {
     setCarregando(true);
@@ -43,12 +54,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       ]);
 
       setUsuarios(usersData || []);
+      setDadosProntos(true);
       setStats({
         totalApenados: (usersData || []).length,
         totalInstituicoes: (instData || []).length,
         totalPenas: (penasData || []).length,
       });
     } catch (e: any) {
+      setStats(null);
       setErroConexao(
         e?.message ||
           'Não foi possível carregar os dados do servidor local (127.0.0.1:8080).'
@@ -62,28 +75,29 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     carregarDados();
   }, []);
 
-  const handleBuscar = (e: React.FormEvent) => {
-    e.preventDefault();
-    const termo = termoBusca.trim().toLowerCase();
-    const termoNum = termo.replace(/\D/g, '');
-
-    if (!termo) {
-      setResultados([]);
-      return;
-    }
-
-    const filtrados = usuarios.filter((u) => {
-      const cpfLimpo = (u.cpf || '').replace(/\D/g, '');
-      if (termoNum && cpfLimpo.includes(termoNum)) return true;
-      if (u.nome && u.nome.toLowerCase().includes(termo)) return true;
-      if (u.codigo && u.codigo.toLowerCase().includes(termo)) return true;
-      return false;
-    });
-
+  const aplicarBusca = (termoDigitado: string) => {
+    const termo = termoDigitado.trim();
+    const filtrados = buscarApenados(usuarios, termo);
     setResultados(filtrados);
+    setSemResultado(termo && filtrados.length === 0 ? termo : null);
     if (filtrados.length === 1) {
       onSelecionarApenado(filtrados[0]);
     }
+  };
+
+  // Busca vinda do topo: espera a lista de apenados e aplica uma vez so.
+  // Avisar o App em seguida impede que ela se repita ao voltar da ficha.
+  useEffect(() => {
+    if (!buscaDoTopo || !dadosProntos || buscaAplicada.current === buscaDoTopo.vez) return;
+    buscaAplicada.current = buscaDoTopo.vez;
+    onBuscaDoTopoAplicada?.();
+    setTermoBusca(buscaDoTopo.termo);
+    aplicarBusca(buscaDoTopo.termo);
+  }, [buscaDoTopo, dadosProntos]);
+
+  const handleBuscar = (e: React.FormEvent) => {
+    e.preventDefault();
+    aplicarBusca(termoBusca);
   };
 
   return (
@@ -109,7 +123,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           </button>
           <button
             type="button"
-            onClick={() => onNavigate('usuarios', -1)}
+            onClick={() => onNavigate('usuarios')}
             className="px-3.5 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-xl text-xs font-bold shadow-xs transition-all cursor-pointer flex items-center space-x-1.5"
           >
             <span>+ Cadastrar Apenado</span>
@@ -151,7 +165,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Apenados Cadastrados
             </span>
             <span className="text-3xl font-black text-slate-900 mt-1 block">
-              {stats.totalApenados}
+              {stats?.totalApenados ?? '-'}
             </span>
             <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1.5 mt-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
@@ -172,11 +186,11 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Processos / Penas
             </span>
             <span className="text-3xl font-black text-slate-900 mt-1 block">
-              {stats.totalPenas}
+              {stats?.totalPenas ?? '-'}
             </span>
             <span className="text-xs text-blue-600 font-semibold flex items-center gap-1.5 mt-1.5">
-              <span className="w-2 h-2 rounded-full bg-blue-500 animate-pulse"></span>
-              Em Cumprimento
+              <span className="w-2 h-2 rounded-full bg-blue-500"></span>
+              Penas cadastradas
             </span>
           </div>
           <div className="w-14 h-14 rounded-2xl bg-indigo-50 text-indigo-600 flex items-center justify-center">
@@ -193,7 +207,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
               Instituições Parceiras
             </span>
             <span className="text-3xl font-black text-slate-900 mt-1 block">
-              {stats.totalInstituicoes}
+              {stats?.totalInstituicoes ?? '-'}
             </span>
             <span className="text-xs text-emerald-600 font-semibold flex items-center gap-1.5 mt-1.5">
               <span className="w-2 h-2 rounded-full bg-emerald-500"></span>
@@ -224,6 +238,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 value={termoBusca}
                 onChange={(e) => {
                   setTermoBusca(e.target.value);
+                  setSemResultado(null);
                   if (!e.target.value) setResultados([]);
                 }}
                 placeholder="Digite o nome, CPF ou código para localizar..."
@@ -239,6 +254,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
             </button>
           </div>
         </form>
+
+        {semResultado && (
+          <p role="status" className="pt-4 border-t border-slate-100 text-sm text-slate-600 text-center">
+            Nenhum apenado encontrado para “{semResultado}”.
+          </p>
+        )}
 
         {/* Results dropdown list */}
         {resultados.length > 0 && (

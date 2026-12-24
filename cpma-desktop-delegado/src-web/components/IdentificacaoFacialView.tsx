@@ -1,7 +1,9 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { Usuario, ReconhecimentoFacialResponse } from '../types';
+import { useWebcam } from '../utils/useWebcam';
 import { api, normalizarFotoBase64 } from '../services/api';
 import { formatarCPF } from '../utils/formatters';
+import { quadroDoVideo } from '../utils/quadroDoVideo';
 import {
   Camera,
   Upload,
@@ -11,6 +13,8 @@ import {
   AlertCircle,
   ArrowRight,
 } from 'lucide-react';
+
+const PRAZO_IDENTIFICACAO_MS = 60_000;
 
 interface IdentificacaoFacialViewProps {
   onVoltar: () => void;
@@ -31,25 +35,17 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
   const [erro, setErro] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const webcam = useWebcam(videoRef, { width: 480, height: 480 });
 
   useEffect(() => {
     iniciarCamera();
-    return () => {
-      pararCamera();
-    };
   }, []);
 
   const iniciarCamera = async () => {
     setCameraAtiva(true);
     setErro(null);
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: { width: 480, height: 480 },
-      });
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream;
-        videoRef.current.play();
-      }
+      await webcam.ligar();
     } catch (e) {
       console.warn('Webcam não disponível:', e);
       setCameraAtiva(false);
@@ -57,37 +53,32 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
   };
 
   const pararCamera = () => {
-    if (videoRef.current && videoRef.current.srcObject) {
-      const stream = videoRef.current.srcObject as MediaStream;
-      stream.getTracks().forEach((t) => t.stop());
-    }
+    webcam.parar();
     setCameraAtiva(false);
   };
 
   const capturarSnapshotBase64 = (): string | null => {
-    if (videoRef.current) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 400;
-      canvas.height = 400;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(videoRef.current, 0, 0, 400, 400);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        setImagemAtual(dataUrl);
-        setResultadoMatch(null);
-        return dataUrl;
-      }
+    const dataUrl = quadroDoVideo(videoRef.current);
+    if (!dataUrl) {
+      setErro('A câmera ainda não mostrou imagem. Espere um instante e tente de novo.');
+      return null;
     }
-    return null;
+    setImagemAtual(dataUrl);
+    setResultadoMatch(null);
+    // com a foto na tela a camera nao e mais vista; "Limpar" a liga de novo
+    pararCamera();
+    return dataUrl;
   };
 
+  // Enquanto o servidor procura, a foto nao muda: o resultado tem de ser o da foto na tela (B89).
   const handleUploadFoto = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) {
+    if (file && !processando) {
       const reader = new FileReader();
       reader.onloadend = () => {
         setImagemAtual(reader.result as string);
         setResultadoMatch(null);
+        pararCamera();
       };
       reader.readAsDataURL(file);
     }
@@ -97,6 +88,7 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
     let fotoParaEnviar = imagemAtual;
     if (!fotoParaEnviar && cameraAtiva) {
       fotoParaEnviar = capturarSnapshotBase64();
+      if (!fotoParaEnviar) return; // o aviso da camera ja esta na tela
     }
 
     if (!fotoParaEnviar) {
@@ -109,10 +101,12 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
     setResultadoMatch(null);
 
     try {
-      const res = await api.post<ReconhecimentoFacialResponse>('/totem/reconhecer', {
-        fotoCapturadaBase64: fotoParaEnviar,
-        threshold: 0.7,
-      });
+      // A busca compara com todos os apenados, um por vez no servidor: 15 s nao bastam numa base grande.
+      const res = await api.post<ReconhecimentoFacialResponse>(
+        '/totem/reconhecer',
+        { fotoCapturadaBase64: fotoParaEnviar },
+        { timeoutMs: PRAZO_IDENTIFICACAO_MS },
+      );
 
       if (res.sucesso && res.usuarioId) {
         const usuario = await api.get<Usuario>(`/usuarios/${res.usuarioId}`);
@@ -207,21 +201,22 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
               </button>
             )}
 
-            <label className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold border border-slate-300 transition-colors cursor-pointer flex items-center space-x-1">
+            <label className={`px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold border border-slate-300 transition-colors flex items-center space-x-1 ${processando ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}>
               <Upload className="w-3.5 h-3.5" />
               <span>Carregar Arquivo</span>
-              <input type="file" accept="image/*" onChange={handleUploadFoto} className="hidden" />
+              <input type="file" accept="image/*" onChange={handleUploadFoto} disabled={processando} className="hidden" />
             </label>
 
             {imagemAtual && (
               <button
                 type="button"
+                disabled={processando}
                 onClick={() => {
                   setImagemAtual(null);
                   setResultadoMatch(null);
                   iniciarCamera();
                 }}
-                className="px-3 py-2 text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer"
+                className="px-3 py-2 text-xs text-slate-500 hover:text-slate-800 font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 Limpar
               </button>
