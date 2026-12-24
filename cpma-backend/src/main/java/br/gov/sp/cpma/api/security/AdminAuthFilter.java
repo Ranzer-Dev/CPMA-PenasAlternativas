@@ -37,23 +37,8 @@ public class AdminAuthFilter extends OncePerRequestFilter {
             return;
         }
 
-        String authHeader = request.getHeader("Authorization");
-        if (authHeader == null || authHeader.isBlank()) {
-            enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, "AUTH_REQUIRED",
-                    "Acesso negado: Autenticação obrigatória (Token ausente).");
-            return;
-        }
-
-        Claims claims;
-        try {
-            claims = tokenService.validarToken(authHeader);
-        } catch (DomainException ex) {
-            // TOKEN_EXPIRED ou INVALID_TOKEN, como o TokenService decidiu (B67)
-            enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, ex.getCode(),
-                    "TOKEN_EXPIRED".equals(ex.getCode()) ? "Sessão expirada: entre de novo." : "Token inválido.");
-            return;
-        } catch (RuntimeException ex) {
-            enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, "INVALID_TOKEN", "Token inválido.");
+        Claims claims = claimsDoToken(request.getHeader("Authorization"), response);
+        if (claims == null) {
             return;
         }
 
@@ -67,6 +52,25 @@ public class AdminAuthFilter extends OncePerRequestFilter {
         } else {
             recusarPerfil(response, type);
         }
+    }
+
+    /** Claims do token do cabecalho Authorization; null se faltou ou nao vale, e a recusa (401) ja foi respondida. */
+    private Claims claimsDoToken(String authHeader, HttpServletResponse response) throws IOException {
+        if (authHeader == null || authHeader.isBlank()) {
+            enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, "AUTH_REQUIRED",
+                    "Acesso negado: Autenticação obrigatória (Token ausente).");
+            return null;
+        }
+        try {
+            return tokenService.validarToken(authHeader);
+        } catch (DomainException ex) {
+            // TOKEN_EXPIRED ou INVALID_TOKEN, como o TokenService decidiu (B67)
+            enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, ex.getCode(),
+                    "TOKEN_EXPIRED".equals(ex.getCode()) ? "Sessão expirada: entre de novo." : "Token inválido.");
+        } catch (RuntimeException ex) {
+            enviarRespostaErro(response, HttpServletResponse.SC_UNAUTHORIZED, "INVALID_TOKEN", "Token inválido.");
+        }
+        return null;
     }
 
     /** Rede do painel e versao da sessao conferidas; poe o administrador na requisicao. Se recusar, ja respondeu. */
