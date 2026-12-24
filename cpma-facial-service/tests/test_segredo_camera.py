@@ -60,3 +60,12 @@ def test_cors_libera_o_totem(sem_cabecalho, origem):
     assert r.status_code == 200
     assert r.headers.get("access-control-allow-origin") == origem
     assert r.headers.get("access-control-allow-credentials") is None
+
+
+def test_caminho_do_segredo_vem_da_variavel_ou_da_pasta_temporaria(monkeypatch, tmp_path):
+    import tempfile
+    from pathlib import Path
+    monkeypatch.setenv("CPMA_FACIAL_SEGREDO_ARQUIVO", str(tmp_path / "outro.txt"))
+    assert segredo.caminho() == tmp_path / "outro.txt"
+    monkeypatch.delenv("CPMA_FACIAL_SEGREDO_ARQUIVO")
+    assert segredo.caminho() == Path(tempfile.gettempdir()) / "cpma-segredo-camera.txt"

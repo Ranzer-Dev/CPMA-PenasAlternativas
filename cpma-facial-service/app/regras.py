@@ -139,8 +139,8 @@ def dimensoes_da_imagem(dados: bytes) -> Optional[Tuple[int, int]]:
         if dados.startswith(b"RIFF") and dados[8:12] == b"WEBP":
             return _dimensoes_webp(dados)
         if dados.startswith(b"BM") and len(dados) >= 26:
-            return (int.from_bytes(dados[18:22], "little", signed=True),
-                    abs(int.from_bytes(dados[22:26], "little", signed=True)))
+            # altura negativa = BMP de cima para baixo; largura negativa nao existe (vira enorme e e recusada)
+            return int.from_bytes(dados[18:22], "little"), abs(int.from_bytes(dados[22:26], "little", signed=True))
     except IndexError:
         return None
     return None
@@ -151,8 +151,9 @@ _SOF = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 
 
 
 def _dimensoes_jpeg(dados: bytes) -> Optional[Tuple[int, int]]:
+    # 9 bytes a partir do marcador: o bastante para o SOF (FF, marcador, tamanho, precisao, altura, largura)
     i = 2
-    while i + 4 <= len(dados):
+    while i + 9 <= len(dados):
         if dados[i] != 0xFF:
             return None
         marcador = dados[i + 1]
@@ -164,8 +165,6 @@ def _dimensoes_jpeg(dados: bytes) -> Optional[Tuple[int, int]]:
             continue
         tamanho = int.from_bytes(dados[i + 2:i + 4], "big")
         if marcador in _SOF:
-            if i + 9 > len(dados):
-                return None
             return int.from_bytes(dados[i + 7:i + 9], "big"), int.from_bytes(dados[i + 5:i + 7], "big")
         i += 2 + tamanho
     return None
