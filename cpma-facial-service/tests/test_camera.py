@@ -143,8 +143,11 @@ def test_mjpeg_espera_a_camera_e_segue(monkeypatch):
     camera = CameraDevice(MotorFalso(Analise([], True, None)))
     leituras = iter([(False, None, 0), (True, b"jpeg", 0)])
     monkeypatch.setattr(camera, "read_live_frame", lambda: next(leituras))
-    monkeypatch.setattr(modulo.time, "sleep", lambda s: None)
+    esperas = []
+    monkeypatch.setattr(modulo.time, "sleep", esperas.append)
     assert next(camera.mjpeg()) == b"--frame\r\nContent-Type: image/jpeg\r\n\r\njpeg\r\n"
+    # B98 (L12-13): o nome diz "espera": sem quadro, dorme antes de ler de novo, em vez de girar a CPU
+    assert esperas == [0.05]
 
 
 def cor(frame, x, y):

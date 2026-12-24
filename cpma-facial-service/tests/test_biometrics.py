@@ -84,7 +84,9 @@ def test_compare_faces_threshold_boundary():
     response = client.post("/compare", json=payload)
     assert response.status_code == 200
     data = response.json()
+    # B98 (L12-13): o nome promete a fronteira; antes so conferia o eco do limiar
     assert data["threshold"] == 0.999
+    assert data["confidence"] == 1.0 and data["match"] is True
 
 def test_biometric_engine_direct():
     engine = BiometricEngine()
