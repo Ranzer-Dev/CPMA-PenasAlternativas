@@ -61,3 +61,20 @@ describe('cidade e UF que ninguem informou (B87)', () => {
     expect([cidade(), uf()]).toEqual(['', '']);
   });
 });
+
+describe('erro ao criar tipo (B85)', () => {
+  it('a mensagem aparece dentro da janela do novo tipo, nao atras dela', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit) => {
+      if (init?.method === 'POST') return new Response(JSON.stringify({ code: 'TIPO_INSTITUICAO_DUPLICADO', message: 'Ja existe o tipo de instituicao Escola.' }), { status: 409, headers: { 'content-type': 'application/json' } });
+      if (url.endsWith('/instituicoes/tipos')) return new Response(JSON.stringify([{ idTipo: 1, tipo: 'Escola' }]), { headers: { 'content-type': 'application/json' } });
+      return new Response('[]', { headers: { 'content-type': 'application/json' } });
+    }));
+    render(<CadastroInstituicaoView onVoltar={() => {}} />);
+    fireEvent.click(await screen.findByText('+ Novo Tipo'));
+    const janela = document.querySelector('.fixed.inset-0')!;
+    fireEvent.change(janela.querySelector('input')!, { target: { value: 'Escola' } });
+    fireEvent.submit(janela.querySelector('form')!);
+    const msg = await screen.findByText('Ja existe o tipo de instituicao Escola.');
+    expect(janela.contains(msg)).toBe(true);
+  });
+});

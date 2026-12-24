@@ -16,6 +16,7 @@ import {
   AlertCircle,
 } from 'lucide-react';
 import { estimativaLocal, payloadDaPena, recusaDaPena, umaCasa } from '../cadastros/formularios';
+import { CamposRecusados } from './CamposRecusados';
 
 const DIAS_PADRAO = 'Segunda-feira (08:00 às 12:00); Quarta-feira (08:00 às 12:00)';
 
@@ -24,6 +25,20 @@ interface CadastroPenaViewProps {
   onVoltar: () => void;
   onSalvo?: () => void;
 }
+
+/** Nome que a tela mostra para cada campo do pedido, na lista de campos recusados (B85). */
+const ROTULOS_DA_PENA: Record<string, string> = {
+  usuarioId: 'Apenado',
+  instituicaoId: 'Instituição',
+  tipoPena: 'Tipo de Pena',
+  horasTotais: 'Horas Totais',
+  horasSemanais: 'Horas Semanais',
+  dataInicio: 'Data de Início',
+  dataTermino: 'Data de Término',
+  descricao: 'Descrição',
+  atividadesAcordadas: 'Atividades Acordadas',
+  diasSemanaEHorariosDisponivel: 'Dias e Horários',
+};
 
 export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
   idUsuarioPreSelecionado,
@@ -49,13 +64,12 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
   const [atividadesAcordadas, setAtividadesAcordadas] = useState('');
   const [diasSemanaEHorariosDisponivel, setDiasSemanaEHorariosDisponivel] = useState(DIAS_PADRAO);
 
-  const [estimativa, setEstimativa] = useState({
-    semanas: 15,
-    meses: 3.8,
-  });
+  // null enquanto faltam horas ou data: nao mostra a estimativa anterior (B85)
+  const [estimativa, setEstimativa] = useState<{ semanas: number; meses: number } | null>(null);
 
   const [erro, setErro] = useState<string | null>(null);
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const borda = (campo: string) => (fieldErrors[campo] ? 'border-red-500' : 'border-slate-300');
   const [sucesso, setSucesso] = useState<string | null>(null);
   const [salvando, setSalvando] = useState(false);
 
@@ -103,6 +117,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
         cancelado = true;
       };
     }
+    setEstimativa(null);
   }, [horasTotais, horasSemanais, dataInicio, idPena, chave]);
 
   const limparFormulario = () => {
@@ -236,6 +251,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
               <span>{erro}</span>
             </div>
           )}
+          <CamposRecusados erros={fieldErrors} rotulos={ROTULOS_DA_PENA} />
 
           {sucesso && (
             <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs rounded-lg flex items-center space-x-2">
@@ -302,7 +318,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                 value={tipoPena}
                 onChange={(e) => setTipoPena(e.target.value)}
                 placeholder="Ex: Prestação de Serviços à Comunidade (PSC)"
-                className="w-full px-3.5 py-2 border border-slate-300 rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                className={`w-full px-3.5 py-2 border ${borda('tipoPena')} rounded-lg text-sm focus:ring-2 focus:ring-rose-500 focus:outline-hidden`}
                 required
               />
             </div>
@@ -319,7 +335,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                   max={5000}
                   value={horasTotais}
                   onChange={(e) => { setHorasTotais(Number(e.target.value)); setDataTermino(''); }}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                  className={`w-full px-3 py-2 border ${borda('horasTotais')} rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-rose-500 focus:outline-hidden`}
                   required
                 />
               </div>
@@ -334,7 +350,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
                   max={44}
                   value={horasSemanais}
                   onChange={(e) => { setHorasSemanais(Number(e.target.value)); setDataTermino(''); }}
-                  className="w-full px-3 py-2 border border-slate-300 rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-rose-500 focus:outline-hidden"
+                  className={`w-full px-3 py-2 border ${borda('horasSemanais')} rounded-lg text-sm font-bold text-slate-800 focus:ring-2 focus:ring-rose-500 focus:outline-hidden`}
                   required
                 />
               </div>
@@ -342,7 +358,7 @@ export const CadastroPenaView: React.FC<CadastroPenaViewProps> = ({
               <div className="bg-rose-50/70 p-2.5 rounded-lg border border-rose-200 text-center flex flex-col justify-center">
                 <span className="text-3xs font-bold text-rose-800 uppercase">Tempo Estimado</span>
                 <p className="text-base font-black text-rose-700">
-                  {estimativa.semanas} semanas ({estimativa.meses} meses)
+                  {estimativa ? `${estimativa.semanas} semanas (${estimativa.meses} meses)` : 'Informe as horas'}
                 </p>
               </div>
             </div>

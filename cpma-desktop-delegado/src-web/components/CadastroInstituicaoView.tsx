@@ -18,10 +18,25 @@ import {
 import {
   CIDADE_PADRAO, UF_PADRAO, comDisponibilidade, payloadDaInstituicao, recusaDaInstituicao, semDisponibilidade,
 } from '../cadastros/formularios';
+import { CamposRecusados } from './CamposRecusados';
 
 interface CadastroInstituicaoViewProps {
   onVoltar: () => void;
 }
+
+/** Nome que a tela mostra para cada campo do pedido, na lista de campos recusados (B85). */
+const ROTULOS_DA_INSTITUICAO: Record<string, string> = {
+  nome: 'Nome',
+  tipoId: 'Tipo',
+  endereco: 'Endereço',
+  bairro: 'Bairro',
+  cidade: 'Cidade',
+  uf: 'UF',
+  cep: 'CEP',
+  responsavel: 'Responsável',
+  telefone: 'Telefone',
+  disponibilidades: 'Dias e horários',
+};
 
 export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = ({
   onVoltar,
@@ -52,6 +67,8 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
 
   // Modal Novo Tipo
   const [modalTipoAberto, setModalTipoAberto] = useState(false);
+  // erro do novo tipo fica dentro da janela dele: o da tela ficava atras do fundo escuro (B85)
+  const [erroTipo, setErroTipo] = useState<string | null>(null);
   const [novoTipoNome, setNovoTipoNome] = useState('');
 
   const [erro, setErro] = useState<string | null>(null);
@@ -110,7 +127,7 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
   const handleSalvarTipo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!novoTipoNome.trim()) return;
-    setErro(null);
+    setErroTipo(null);
     try {
       const criado = await api.post<TipoInstituicao>('/instituicoes/tipos', {
         tipo: novoTipoNome.trim(),
@@ -120,7 +137,7 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
       setNovoTipoNome('');
       setModalTipoAberto(false);
     } catch (err: any) {
-      setErro(err?.message || 'Erro ao cadastrar novo tipo de instituição.');
+      setErroTipo(err?.message || 'Erro ao cadastrar novo tipo de instituição.');
     }
   };
 
@@ -249,6 +266,7 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
               <span>{erro}</span>
             </div>
           )}
+          <CamposRecusados erros={fieldErrors} rotulos={ROTULOS_DA_INSTITUICAO} />
 
           {sucesso && (
             <div className="p-3 bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs rounded-lg flex items-center space-x-2">
@@ -297,7 +315,7 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
                   </select>
                   <button
                     type="button"
-                    onClick={() => setModalTipoAberto(true)}
+                    onClick={() => { setErroTipo(null); setModalTipoAberto(true); }}
                     className="px-2.5 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold border border-slate-300 cursor-pointer"
                   >
                     + Novo Tipo
@@ -607,6 +625,9 @@ export const CadastroInstituicaoView: React.FC<CadastroInstituicaoViewProps> = (
           <div className="bg-white rounded-2xl p-6 max-w-sm w-full space-y-4 shadow-xl border border-slate-200">
             <h4 className="font-bold text-slate-900 text-sm">Novo Tipo de Instituição</h4>
             <form onSubmit={handleSalvarTipo} className="space-y-3">
+              {erroTipo && (
+                <p role="alert" className="p-2 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg">{erroTipo}</p>
+              )}
               <input
                 type="text"
                 value={novoTipoNome}

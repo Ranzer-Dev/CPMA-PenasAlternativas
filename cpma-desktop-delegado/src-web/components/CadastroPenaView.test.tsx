@@ -136,3 +136,25 @@ describe('cadastro de pena', () => {
     expect(screen.queryByDisplayValue('Sexta (14:00 às 18:00)')).toBeNull();
   });
 });
+
+describe('avisos do formulario (B85)', () => {
+  it('campo recusado pelo servidor fica em destaque, com o motivo', async () => {
+    salvar = async () => json(422, { status: 422, code: 'VALIDATION_ERROR', message: 'Dados invalidos',
+      errors: [{ field: 'horasTotais', message: 'deve ser no maximo 5000' }, { field: 'tipoPena', message: 'nao pode ficar em branco' }] });
+    const tela = await abrir();
+    await enviar(tela);
+    expect(await screen.findByText(/Horas Totais: deve ser no maximo 5000/)).toBeTruthy();
+    expect(screen.getByText(/Tipo de Pena: nao pode ficar em branco/)).toBeTruthy();
+    const [horasTotais] = Array.from(tela.querySelectorAll<HTMLInputElement>('input[type="number"]'));
+    expect(horasTotais.className).toMatch(/border-red-500/);
+  });
+
+  it('apagar as horas totais limpa o tempo estimado, em vez de mostrar o anterior', async () => {
+    const tela = await abrir();
+    expect(await screen.findByText(/15 semanas/)).toBeTruthy();
+    const [horasTotais] = Array.from(tela.querySelectorAll<HTMLInputElement>('input[type="number"]'));
+    fireEvent.change(horasTotais, { target: { value: '' } });
+    expect(screen.queryByText(/15 semanas/)).toBeNull();
+    expect(screen.getByText('Informe as horas')).toBeTruthy();
+  });
+});
