@@ -59,7 +59,7 @@ describe('senha do administrador', () => {
   it('conta com a senha padrao cai na troca, com o CPF preenchido e o aviso do servidor', async () => {
     resposta = (rota) => rota === '/auth/login' ? json({ code: 'SENHA_PADRAO', message: 'Troque a senha para entrar.' }, 403) : json({});
     render(<App />);
-    fireEvent.change(screen.getByPlaceholderText('000.000.000-00'), { target: { value: '52998224725' } });
+    fireEvent.change(await screen.findByPlaceholderText('000.000.000-00'), { target: { value: '52998224725' } });
     fireEvent.change(screen.getByPlaceholderText('Digite sua senha'), { target: { value: 'antiga' } });
     enviar();
     await screen.findByText('Troque a senha para entrar.');
@@ -75,7 +75,7 @@ describe('senha do administrador', () => {
   it('esqueceu a senha: envia a resposta e mostra a recusa do servidor', async () => {
     resposta = () => json({ code: 'TOO_MANY_ATTEMPTS', message: 'Muitas tentativas erradas.' }, 429);
     render(<App />);
-    fireEvent.click(screen.getByText('Esqueceu a senha?'));
+    fireEvent.click(await screen.findByText('Esqueceu a senha?'));
     preencher('CPF do Administrador', '52998224725');
     preencher('Resposta Secreta', 'gato');
     preencher('Nova Senha', 'minha-senha');

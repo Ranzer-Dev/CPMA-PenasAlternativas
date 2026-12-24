@@ -37,6 +37,9 @@ export const App: React.FC = () => {
   const vezDaBusca = useRef(0);
 
   const [avisoLogin, setAvisoLogin] = useState<string | null>(null);
+  // Nenhuma tela chama o servidor antes de o endereco do Electron (CPMA_API_URL) chegar: o IPC e assincrono e,
+  // sem esperar, a primeira carga ia para o 127.0.0.1 padrao (B92).
+  const [enderecoPronto, setEnderecoPronto] = useState(false);
 
   // Quem entrar depois comeca do zero: nada do que o anterior abriu ou buscou fica na memoria.
   const esquecerTelas = () => {
@@ -51,7 +54,7 @@ export const App: React.FC = () => {
   };
 
   useEffect(() => {
-    initApiBaseUrl();
+    initApiBaseUrl().finally(() => setEnderecoPronto(true));
     setOnUnauthorizedHandler(() => {
       esquecerTelas();
       setAvisoLogin('Sua sessão expirou. Faça login novamente. O que não foi salvo se perdeu.');
@@ -130,6 +133,10 @@ export const App: React.FC = () => {
     setBuscaDoTopo({ termo, vez: vezDaBusca.current });
     handleNavigate('dashboard');
   };
+
+  if (!enderecoPronto) {
+    return <div className="min-h-screen bg-slate-100 flex items-center justify-center text-sm text-slate-500">Conectando ao servidor…</div>;
+  }
 
   if (!adminLogado) {
     if (telaLogin.modo !== 'login') {
