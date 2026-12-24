@@ -48,7 +48,7 @@ describe('configuracao', () => {
 
 describe('etapas do 2FA', () => {
   it('etapa 1 envia o codigo sem espacos e o terminal, com a chave do terminal', async () => {
-    const chamadas = fetchFalso({ '/totem/etapa1/validar-codigo': () => resposta(200, { codigoValido: true }) });
+    const chamadas = fetchFalso({ '/totem/etapa1/validar-codigo': () => resposta(200, { sucesso: true, usuarioId: 1, mensagem: 'Codigo valido' }) });
     await totemApi.validarCodigoEtapa1(' 123456 ');
     expect(chamadas[0].init.method).toBe('POST');
     expect(JSON.parse(chamadas[0].init.body as string)).toEqual({ codigo: '123456', terminalId: 'TOTEM-DELEGACIA-01' });
@@ -85,7 +85,7 @@ describe('erros', () => {
     await expect(totemApi.verificarStatusServidor()).rejects.toMatchObject({ status: 0, errorCode: 'NETWORK_OFFLINE' });
   });
 
-  it('tempo esgotado vira NETWORK_TIMEOUT', async () => {
+  it('AbortError do fetch vira NETWORK_TIMEOUT', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => { throw new DOMException('aborted', 'AbortError'); }));
     const erro = await totemApi.verificarStatusServidor().catch((e) => e);
     expect(erro).toBeInstanceOf(TotemApiError);
@@ -115,13 +115,19 @@ describe('erros', () => {
     await expect(totemApi.verificarStatusServidor()).rejects.toMatchObject({ status: 0, errorCode: 'NETWORK_OFFLINE' });
   });
 
-  it('sem prazo informado a requisicao espera 12 s', async () => {
+  // B98 (L11-14): cada prazo e provado pelo temporizador, nao por um AbortError lancado direto
+  it.each([
+    ['etapa 1 (sem prazo informado)', () => totemApi.validarCodigoEtapa1('123456'), 12000],
+    ['status do servidor', () => totemApi.verificarStatusServidor(), 3500],
+    ['chave do terminal', () => totemApi.verificarTerminal(), 3500],
+    ['etapa 2', () => totemApi.validarBiometriaEtapa2('123456', 'QUJD'), 20000],
+  ] as const)('%s espera %i ms e entao e NETWORK_TIMEOUT', async (_nome, chamar, prazo) => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((_ok, falha) => {
       init.signal!.addEventListener('abort', () => falha(new DOMException('aborted', 'AbortError')));
     })));
-    const pedido = totemApi.validarCodigoEtapa1('123456').catch((e) => e);
-    await vi.advanceTimersByTimeAsync(11999);
+    const pedido = (chamar as () => Promise<unknown>)().catch((e) => e);
+    await vi.advanceTimersByTimeAsync(prazo - 1);
     expect(vi.mocked(fetch).mock.calls[0][1].signal!.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(1);
     expect(await pedido).toMatchObject({ status: 0, errorCode: 'NETWORK_TIMEOUT' });

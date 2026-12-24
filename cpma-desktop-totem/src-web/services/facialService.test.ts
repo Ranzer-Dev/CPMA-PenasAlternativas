@@ -9,6 +9,22 @@ describe('facialService (cpma-facial-service na porta 8001)', () => {
     expect(await facialService.checkLocalSidecarHealth()).toBe(true);
     vi.stubGlobal('fetch', vi.fn(async () => { throw new TypeError('offline'); }));
     expect(await facialService.checkLocalSidecarHealth()).toBe(false);
+    // B98 (L11-14): servico de pe mas com erro nao conta como saudavel
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
+    expect(await facialService.checkLocalSidecarHealth()).toBe(false);
+  });
+
+  it('health que nao responde desiste em 1,2 s', async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal('fetch', vi.fn((_url: string, init: RequestInit) => new Promise((_ok, falha) => {
+      init.signal!.addEventListener('abort', () => falha(new DOMException('aborted', 'AbortError')));
+    })));
+    const saude = facialService.checkLocalSidecarHealth();
+    await vi.advanceTimersByTimeAsync(1199);
+    expect(vi.mocked(fetch).mock.calls[0][1]!.signal!.aborted).toBe(false);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(await saude).toBe(false);
+    vi.useRealTimers();
   });
 
   it('URL do video MJPEG evita cache', () => {
