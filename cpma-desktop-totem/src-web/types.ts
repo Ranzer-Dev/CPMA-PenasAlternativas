@@ -7,7 +7,6 @@ export interface TotemConfig {
 
 export interface TotemStatusResponse {
   status: string;
-  facialService?: 'ONLINE' | 'OFFLINE';
   database?: string;
   service: string;
 }

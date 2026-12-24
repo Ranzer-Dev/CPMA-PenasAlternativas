@@ -33,11 +33,6 @@ public class PenaController {
         return ResponseEntity.status(HttpStatus.CREATED).body(res);
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<PenaResponse> buscarPorId(@PathVariable Long id) {
-        return ResponseEntity.ok(penaService.buscarPorId(id));
-    }
-
     @GetMapping("/{id}/resumo")
     public ResponseEntity<br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse> obterResumo(@PathVariable Long id) {
         return ResponseEntity.ok(registroTrabalhoService.obterResumo(id));

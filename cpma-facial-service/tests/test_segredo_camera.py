@@ -24,7 +24,7 @@ def sem_cabecalho():
     app.dependency_overrides.clear()
 
 
-@pytest.mark.parametrize("metodo,rota", [("get", "/camera/capture"), ("get", "/camera/stream"), ("post", "/camera/release")])
+@pytest.mark.parametrize("metodo,rota", [("get", "/camera/capture"), ("get", "/camera/stream")])
 def test_camera_sem_o_segredo_e_403(sem_cabecalho, metodo, rota):
     assert getattr(sem_cabecalho, metodo)(rota).status_code == 403
     assert getattr(sem_cabecalho, metodo)(rota, headers={segredo.CABECALHO: "chute"}).status_code == 403

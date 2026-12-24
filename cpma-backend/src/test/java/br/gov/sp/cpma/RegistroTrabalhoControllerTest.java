@@ -88,21 +88,6 @@ public class RegistroTrabalhoControllerTest {
     }
 
     @Test
-    @DisplayName("Deve retornar resumo de cumprimento com percentual e status")
-    void deveRetornarResumoCumprimento() throws Exception {
-        ResumoCumprimentoResponse resumo = new ResumoCumprimentoResponse(1L, 10L, "Carlos", 100, 2400);
-        when(registroService.obterResumo(1L)).thenReturn(resumo);
-
-        mockMvc.perform(get("/registros-trabalho/pena/1/resumo"))
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.horasTotais").value(100))
-                .andExpect(jsonPath("$.horasCumpridas").value(40.0))
-                .andExpect(jsonPath("$.horasRestantes").value(60.0))
-                .andExpect(jsonPath("$.percentualConcluido").value(40.0))
-                .andExpect(jsonPath("$.status").value("EM_CUMPRIMENTO"));
-    }
-
-    @Test
     @DisplayName("Deve listar historico de registros de uma pena")
     void deveListarRegistrosPorPena() throws Exception {
         RegistroDeTrabalho r = new RegistroDeTrabalho();

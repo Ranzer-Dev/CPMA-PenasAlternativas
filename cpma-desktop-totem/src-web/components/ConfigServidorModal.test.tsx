@@ -53,6 +53,9 @@ describe('ConfigServidorModal: Testar Conexão (B61)', () => {
     testar();
 
     expect(await screen.findByText(/Conectado com sucesso/)).toBeTruthy();
+    // B97: o backend nao informa o motor facial; a linha saia sempre vazia
+    expect(screen.queryByText(/Motor Facial/)).toBeNull();
+    expect(screen.getByText('PostgreSQL')).toBeTruthy();
   });
 
   it('banco fora (503 DATABASE_UNAVAILABLE): diz que o banco não responde e não confere a chave', async () => {

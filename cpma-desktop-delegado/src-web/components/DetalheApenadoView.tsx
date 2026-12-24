@@ -28,7 +28,7 @@ interface HorasDaPena {
 async function buscarHoras(idPena: number): Promise<HorasDaPena> {
   const [registros, resumo] = await Promise.all([
     api.get<RegistroDeTrabalho[]>(`/registros-trabalho/pena/${idPena}`),
-    api.get<ResumoCumprimentoResponse>(`/registros-trabalho/pena/${idPena}/resumo`),
+    api.get<ResumoCumprimentoResponse>(`/penas/${idPena}/resumo`),
   ]);
   return { registros: registros || [], resumo };
 }

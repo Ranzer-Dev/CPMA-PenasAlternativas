@@ -146,13 +146,6 @@ public class PenaService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
-    public PenaResponse buscarPorId(Long idPena) {
-        Pena p = penaRepository.findById(idPena)
-                .orElseThrow(() -> new DomainException("PENA_NOT_FOUND", "Pena nao encontrada", HttpStatus.NOT_FOUND));
-        return new PenaResponse(p);
-    }
-
     /** Trava o apenado, como o lancamento de jornada: o que ja foi cumprido nao muda durante a conferencia. */
     @Transactional
     public PenaResponse atualizar(Long idPena, CadastroPenaRequest req) {

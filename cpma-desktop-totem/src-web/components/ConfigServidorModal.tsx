@@ -259,8 +259,7 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
                 <p className="font-semibold">{testResult.message}</p>
                 {testResult.details && (
                   <p className="text-xs opacity-90">
-                    Motor Facial no Servidor:{' '}
-                    <span className="font-bold">{testResult.details.facialService}</span> | Banco:{' '}
+                    Banco:{' '}
                     <span className="font-bold">{testResult.details.database || 'Ativo'}</span>
                   </p>
                 )}

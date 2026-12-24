@@ -16,7 +16,6 @@ public interface RegistroDeTrabalhoRepository extends JpaRepository<RegistroDeTr
 
     List<RegistroDeTrabalho> findByPena_IdPenaOrderByDataTrabalhoDesc(Long penaId);
 
-    List<RegistroDeTrabalho> findByPena_IdPenaAndDataTrabalhoBetweenOrderByDataTrabalhoAsc(Long penaId, java.time.LocalDate inicio, java.time.LocalDate fim);
 
     List<RegistroDeTrabalho> findByPena_Usuario_IdUsuarioAndDataTrabalho(Long usuarioId, java.time.LocalDate dataTrabalho);
 

@@ -29,7 +29,8 @@ describe('facialService (cpma-facial-service na porta 8001)', () => {
 
   it('URL do video MJPEG evita cache', () => {
     vi.spyOn(Date, 'now').mockReturnValue(1234);
-    expect(facialService.getLocalMjpegStreamUrl()).toBe(`${SIDECAR}/camera/stream?camera_index=0&t=1234`);
+    // B97: o servico usa sempre a webcam 0 e nao le camera_index
+    expect(facialService.getLocalMjpegStreamUrl()).toBe(`${SIDECAR}/camera/stream?t=1234`);
   });
 
   it('captura com GET /camera/capture e devolve o base64 puro (como a captura WebRTC)', async () => {

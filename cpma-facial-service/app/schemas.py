@@ -1,18 +1,5 @@
-from typing import List, Optional
+from typing import Optional
 from pydantic import BaseModel, Field
-
-class BoundingBox(BaseModel):
-    x: int
-    y: int
-    width: int
-    height: int
-
-class DetectFacesResponse(BaseModel):
-    faceDetected: bool
-    count: int
-    boundingBoxes: List[BoundingBox]
-    isLive: Optional[bool] = True
-    spoofReason: Optional[str] = None
 
 class VerificarRostoRequest(BaseModel):
     image: str

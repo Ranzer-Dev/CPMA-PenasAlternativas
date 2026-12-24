@@ -27,33 +27,6 @@ def test_health_check():
     assert data["status"] == "ok"
     assert data["service"] == "cpma-facial-service"
 
-def test_detect_faces_missing_input():
-    response = client.post("/detect", data={})
-    assert response.status_code == 422
-
-def test_detect_faces_with_base64():
-    img_b64 = create_synthetic_face_image_base64()
-    response = client.post("/detect", data={"base64_image": img_b64})
-    assert response.status_code == 200
-    data = response.json()
-    assert "faceDetected" in data
-    assert "count" in data
-    assert "boundingBoxes" in data
-
-def test_detect_faces_with_file_upload():
-    img_b64 = create_synthetic_face_image_base64()
-    img_bytes = base64.b64decode(img_b64)
-    file_tuple = ("face.jpg", io.BytesIO(img_bytes), "image/jpeg")
-    
-    response = client.post("/detect", files={"file": file_tuple})
-    assert response.status_code == 200
-    data = response.json()
-    assert "faceDetected" in data
-
-def test_detect_faces_invalid_base64():
-    response = client.post("/detect", data={"base64_image": "invalid_base64_payload!!!"})
-    assert response.status_code == 400
-
 def test_compare_faces_identical_images():
     # Com OpenCV 4 o Haar cascade aceita o desenho como rosto; imagens identicas dao confianca 1.
     # (Com OpenCV 5 o cascade nao existe e nada e detectado: por isso requirements fixa opencv < 5.)

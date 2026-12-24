@@ -50,7 +50,7 @@ describe('useCamera', () => {
     await waitFor(() => expect(result.current.pronta).toBe(true));
     expect(result.current.usarSidecarLocal).toBe(true);
     expect(result.current.streamMjpegUrl).toBe('http://127.0.0.1:8001/camera/stream');
-    expect(mjpeg).toHaveBeenCalledWith(0);
+    expect(mjpeg).toHaveBeenCalledWith();
     expect(getUserMedia).not.toHaveBeenCalled();
     expect(await result.current.capturar()).toBe('QUJD');
     expect(captura).toHaveBeenCalled();

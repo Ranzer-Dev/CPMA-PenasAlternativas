@@ -39,7 +39,7 @@ export function useCamera(ativa: boolean) {
       if (cancelado) return;
       setUsarSidecarLocal(sidecarAtivo);
       if (sidecarAtivo) {
-        setStreamMjpegUrl(facialService.getLocalMjpegStreamUrl(0));
+        setStreamMjpegUrl(facialService.getLocalMjpegStreamUrl());
         setPronta(true);
         return;
       }

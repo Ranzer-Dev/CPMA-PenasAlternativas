@@ -33,8 +33,8 @@ export const facialService = {
     }
   },
 
-  getLocalMjpegStreamUrl: (cameraIndex = 0): string =>
-    `${LOCAL_FACIAL_SERVICE_URL}/camera/stream?camera_index=${cameraIndex}&t=${Date.now()}`,
+  /** O servico usa sempre a webcam 0; o parametro t so evita cache. */
+  getLocalMjpegStreamUrl: (): string => `${LOCAL_FACIAL_SERVICE_URL}/camera/stream?t=${Date.now()}`,
 
   /**
    * Foto do ultimo quadro do video (o servico usa sempre a webcam 0), em base64 puro.

@@ -35,8 +35,8 @@ public class PoliticaAcessoApenadoTest {
             "GET,  /penas/404/resumo,                    false",
             // registros de trabalho da propria pena
             "GET,  /registros-trabalho/pena/5,           true",
-            "GET,  /registros-trabalho/pena/5/mes/2026/3, true",
-            "GET,  /registros-trabalho/pena/5/resumo,    true",
+            "GET,  /registros-trabalho/pena/5/mes/2026/3, false",
+            "GET,  /registros-trabalho/pena/5/resumo,    false",
             "GET,  /registros-trabalho/pena/6,           false",
             "GET,  /registros-trabalho/pena/abc,         false",
             "GET,  /registros-trabalho/pena/,            false",

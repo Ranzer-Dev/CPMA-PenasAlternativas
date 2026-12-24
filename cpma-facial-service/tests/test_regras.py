@@ -118,11 +118,6 @@ def test_bytes_do_base64_e_tolerante_a_caracteres_estranhos():
     assert regras.bytes_do_base64("YW\nJj!") == b"abc"
 
 
-@pytest.mark.parametrize("limiar, esperado", [(0.65, True), (1.0, True), (0.0, False), (-0.1, False), (1.01, False), (None, False)])
-def test_limiar_valido(limiar, esperado):
-    assert regras.limiar_valido(limiar) is esperado
-
-
 def test_bordas_de_um_pixel():
     assert regras.proporcao_de_rosto(1, 1) is True
     assert regras.parece_moldura_de_celular(1, 2, 1) is True

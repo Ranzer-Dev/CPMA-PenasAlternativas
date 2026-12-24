@@ -182,4 +182,19 @@ public class PenaControllerTest {
 
         verify(penaService).excluir(100L, new AdminAutenticado(1L, "a"));
     }
+
+    @Test
+    @DisplayName("Deve retornar resumo de cumprimento com percentual e status")
+    void deveRetornarResumoCumprimento() throws Exception {
+        br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse resumo = new br.gov.sp.cpma.api.dto.ResumoCumprimentoResponse(1L, 10L, "Carlos", 100, 2400);
+        when(registroTrabalhoService.obterResumo(1L)).thenReturn(resumo);
+
+        mockMvc.perform(get("/penas/1/resumo"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.horasTotais").value(100))
+                .andExpect(jsonPath("$.horasCumpridas").value(40.0))
+                .andExpect(jsonPath("$.horasRestantes").value(60.0))
+                .andExpect(jsonPath("$.percentualConcluido").value(40.0))
+                .andExpect(jsonPath("$.status").value("EM_CUMPRIMENTO"));
+    }
 }

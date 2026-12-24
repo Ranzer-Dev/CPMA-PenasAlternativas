@@ -77,8 +77,7 @@ class ErrosDaApiTest {
     @DisplayName("Id, limite ou mes que nao existe e erro de quem pediu (400)")
     void parametroInvalido() throws Exception {
         for (String rota : new String[] {
-                "/penas/abc", "/usuarios/abc", "/instituicoes/99999999999999999999", "/auditoria/logs?limite=x",
-                "/registros-trabalho/pena/" + pena + "/mes/2026/13", "/registros-trabalho/pena/" + pena + "/mes/2026/0"}) {
+                "/penas/usuario/abc", "/usuarios/abc", "/penas/usuario/99999999999999999999", "/auditoria/logs?limite=x"}) {
             assertErro(rota, 400, "INVALID_PARAMETER", pedir(get(rota)));
         }
     }

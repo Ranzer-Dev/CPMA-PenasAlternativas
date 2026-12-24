@@ -35,7 +35,8 @@ beforeEach(() => {
     if (url.endsWith('/usuarios/10')) return json(200, { ...APENADO, foto: 'data:image/jpeg;base64,Rk9UTw==', observacao: 'obs completa' });
     if (url.includes('/penas/usuario/')) return json(200, penas);
     const daPena = registros.filter((r) => r.penaId === id);
-    if (!url.endsWith('/resumo')) return json(200, daPena);
+    // o resumo e o mesmo do totem: GET /penas/{id}/resumo (B97)
+    if (!/\/penas\/\d+\/resumo$/.test(url)) return json(200, daPena);
     const minutosCumpridos = daPena.reduce((total, r) => total + r.minutosCumpridos, 0);
     const horasTotais = penas.find((p) => p.idPena === id).horasTotais;
     return json(200, {
@@ -105,7 +106,7 @@ describe('apenado com duas penas', () => {
   it('enquanto carrega ou se falhar, mostra "—" e nao as horas da outra pena nem zero', async () => {
     const original = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (url, init) =>
-      String(url).endsWith('/registros-trabalho/pena/7/resumo') ? json(500, { message: 'Resumo indisponivel' }) : original(url, init));
+      String(url).endsWith('/penas/7/resumo') ? json(500, { message: 'Resumo indisponivel' }) : original(url, init));
     abrir();
     await screen.findByText(/^0h cumpridas de 50h/);
     fireEvent.change(seletor(), { target: { value: '7' } });
@@ -119,7 +120,7 @@ describe('apenado com duas penas', () => {
     let responder!: () => void;
     const original = vi.mocked(fetch).getMockImplementation()!;
     vi.mocked(fetch).mockImplementation(async (url, init) => {
-      if (String(url).endsWith('/pena/8/resumo')) await new Promise<void>((ok) => { responder = ok; });
+      if (String(url).endsWith('/penas/8/resumo')) await new Promise<void>((ok) => { responder = ok; });
       return original(url, init);
     });
     abrir();

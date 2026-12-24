@@ -42,11 +42,6 @@ public class InstituicaoController {
         return ResponseEntity.ok(instituicaoService.listarTodos());
     }
 
-    @GetMapping("/{id}")
-    public ResponseEntity<InstituicaoResponse> buscarPorId(@PathVariable Long id) {
-        return ResponseEntity.ok(instituicaoService.buscarPorId(id));
-    }
-
     @PostMapping("/tipos")
     public ResponseEntity<TipoInstituicaoResponse> cadastrarTipo(@Valid @RequestBody CadastroTipoInstituicaoRequest req) {
         TipoInstituicaoResponse res = instituicaoService.cadastrarTipo(req);

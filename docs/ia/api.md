@@ -23,7 +23,7 @@ Legenda de acesso: ANON sem credencial; ADMIN token `ADMIN`; APENADO token de se
 - Apenado so le com GET, e so as rotas listadas em `PoliticaAcessoApenado`. Rota nova que o totem precise chamar exige mudar essa classe e provar em `SessaoApenadoSecurityTest`.
 - Toda recusa de regra de negocio e `DomainException(codigo, mensagem, status)`. Codigos sao parte do contrato: as telas leem `code` (o painel trata `PENA_JA_CADASTRADA`).
 - Campos do JSON saem com os mesmos nomes dos DTOs; `DtoJsonContratoTest` fixa nomes, aliases e padroes.
-- Rotas removidas devem continuar 404: `RotasRemovidasTest` lista quais.
+- Rotas removidas devem continuar 404 (ou 405, se o caminho ainda tem outro metodo): `RotasRemovidasTest` lista quais. No B97 sairam, sem chamador, GET `/penas/{id}`, GET `/instituicoes/{id}`, GET `/registros-trabalho/pena/{penaId}/mes/{ano}/{mes}` e a copia do resumo em `/registros-trabalho/pena/{penaId}/resumo`; o painel e o totem usam `/penas/{id}/resumo`.
 
 ## Rotas
 
@@ -42,13 +42,11 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | DELETE `/usuarios/{id}` | ADMIN | 204; 409 `APENADO_COM_JORNADA`; apaga penas e codigos, solta os logs de acesso e grava `evento_administrativo` |
 | POST `/instituicoes` | ADMIN | `CadastroInstituicaoRequest` (com `disponibilidades`) -> 201 `InstituicaoResponse`; 404 `TIPO_INSTITUICAO_NOT_FOUND`; 409 `INSTITUICAO_DUPLICADA` se ja houver outra com o mesmo nome na mesma cidade (sem diferenca de maiusculas e espacos; cidade ausente conta como vazia; B65) |
 | GET `/instituicoes` | ADMIN | lista ordenada por nome |
-| GET `/instituicoes/{id}` | ADMIN | `InstituicaoResponse`; 404 `INSTITUICAO_NOT_FOUND` |
 | PUT `/instituicoes/{id}` | ADMIN | mesmo corpo do POST; 409 `INSTITUICAO_DUPLICADA` se o novo nome e cidade forem os de outra |
 | DELETE `/instituicoes/{id}` | ADMIN | 204; 409 `INSTITUICAO_IN_USE` se houver pena ligada |
 | POST e GET `/instituicoes/tipos` | ADMIN | `CadastroTipoInstituicaoRequest` -> 201 `TipoInstituicaoResponse`; 409 `TIPO_INSTITUICAO_DUPLICADO` se o tipo ja existir (sem diferenca de maiusculas e espacos; B65); GET lista |
 | POST `/penas` | ADMIN | `CadastroPenaRequest` -> 201 `PenaResponse`; 404 `USUARIO_NOT_FOUND`, `INSTITUICAO_NOT_FOUND`; 409 `PENA_JA_CADASTRADA` |
 | GET `/penas` | ADMIN | todas as penas |
-| GET `/penas/{id}` | ADMIN | 404 `PENA_NOT_FOUND` |
 | PUT `/penas/{id}` | ADMIN | `CadastroPenaRequest` sem `@Valid`; ver "Edicoes" |
 | DELETE `/penas/{id}` | ADMIN | 204; 409 `PENA_COM_JORNADA`; grava `evento_administrativo` |
 | GET `/penas/usuario/{usuarioId}` | ADMIN; APENADO se for o proprio id | lista por `dataInicio` decrescente |
@@ -57,8 +55,6 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | POST `/registros-trabalho` | ADMIN | `CadastroRegistroTrabalhoRequest` -> 201 `RegistroLancadoResponse` (o registro mais `aviso`, nulo se o dia nao passou de 8 h); erros abaixo |
 | DELETE `/registros-trabalho/{id}` | ADMIN | 204; 404 `REGISTRO_NOT_FOUND`; guarda quem apagou em `evento_administrativo` |
 | GET `/registros-trabalho/pena/{penaId}` | ADMIN; APENADO se for dono | lista por data decrescente |
-| GET `/registros-trabalho/pena/{penaId}/resumo` | ADMIN; APENADO se for dono | mesmo resumo de `/penas/{id}/resumo` |
-| GET `/registros-trabalho/pena/{penaId}/mes/{ano}/{mes}` | ADMIN; APENADO se for dono | lista do mes |
 | GET `/auditoria/logs` | ADMIN | query opcional `limite` (padrao 150), `termo`, `apenasFalhas` -> `LogAuditoriaDTO`, mais novos primeiro. Filtro e limite rodam no banco (`LogAcessoApenadoRepository.buscar`, B68): o termo e texto literal (`%` e `_` nao sao curinga) e procura em nome e CPF do apenado, codigo tentado, mensagem e codigo do metodo |
 | GET `/auditoria/eventos` | ADMIN | query opcional `limite` (padrao 150, maximo 500) -> `EventoAdministrativoDTO`, mais recente primeiro (B19) |
 | GET `/auditoria/estatisticas` | ADMIN | `EstatisticasAuditoriaDTO`, contado no banco (B68). Falha biometrica: metodo biometrico ou mensagem com "biometric" ou "rosto", a mesma regra do risco CRITICO |
@@ -71,7 +67,7 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 
 Erros de `POST /registros-trabalho`: 404 `PENA_NOT_FOUND`; 422 `DATA_FUTURA`, `DATA_ANTERIOR_A_PENA`, `HORARIOS_FORA_DE_ORDEM`, `ALMOCO_INCOMPLETO`, `JORNADA_SEM_HORAS`; 409 `JORNADA_SOBREPOSTA`, `PENA_CONCLUIDA`; 422 `INSTITUICAO_FORA_DA_PENA`. `POST` e `PUT /penas`: 422 `HORAS_INVALIDAS`, `TERMINO_ANTES_DO_INICIO`; so no `PUT`, 409 `HORAS_ABAIXO_DO_CUMPRIDO`, `INICIO_DEPOIS_DE_JORNADA`. Etapa 2 e reconhecimento: 422 `BIOMETRIC_PHOTO_INVALID`, 502 `BIOMETRIC_SERVICE_ERROR` e 503 `BIOMETRIC_SERVICE_UNAVAILABLE` vem de `BiometriaClientService`. Regras de jornada: [jornada-e-datas.md](jornada-e-datas.md). Fluxo do totem: [totem-e-acesso.md](totem-e-acesso.md).
 
-Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/health`, GET `/camera/stream`, GET `/camera/capture`, POST `/camera/release`, POST `/detect`, POST `/compare`. O backend chama so `/compare`, contrato em `contracts/facial-compare.json`.
+Servico facial (`cpma-facial-service/app/main.py`, so `127.0.0.1:8001`): GET `/health`, GET `/camera/stream`, GET `/camera/capture`, POST `/verificar-rosto`, POST `/compare`. O backend chama `/compare` e `/verificar-rosto`, contrato em `contracts/facial-compare.json`.
 
 ## Formato de erro
 

@@ -20,9 +20,7 @@ public final class PoliticaAcessoApenado {
     /** Rotas cujo numero e o id de uma pena, que precisa ser do usuario. */
     private static final List<Pattern> ROTAS_DA_PENA = List.of(
             Pattern.compile("^/penas/(\\d+)/resumo$"),
-            Pattern.compile("^/registros-trabalho/pena/(\\d+)$"),
-            Pattern.compile("^/registros-trabalho/pena/(\\d+)/resumo$"),
-            Pattern.compile("^/registros-trabalho/pena/(\\d+)/mes/\\d+/\\d+$"));
+            Pattern.compile("^/registros-trabalho/pena/(\\d+)$"));
 
     private final Function<Long, Optional<Long>> donoDaPena;
 

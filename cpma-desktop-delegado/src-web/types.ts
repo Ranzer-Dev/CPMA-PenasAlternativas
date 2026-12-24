@@ -137,6 +137,8 @@ export interface CadastroPenaPayload {
   horasSemanais: number;
   horasTotais: number;
   outrasInstituicoesIds?: number[];
+  /** So no cadastro (POST): reenvio com a mesma chave nao cria outra pena. */
+  chaveIdempotencia?: string;
 }
 
 export interface EstimativaPenaResponse {

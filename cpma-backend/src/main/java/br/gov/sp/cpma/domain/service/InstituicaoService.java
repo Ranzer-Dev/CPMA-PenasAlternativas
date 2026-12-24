@@ -80,11 +80,6 @@ public class InstituicaoService {
                 .toList();
     }
 
-    @Transactional(readOnly = true)
-    public InstituicaoResponse buscarPorId(Long id) {
-        return comDisponibilidades(buscar(id));
-    }
-
     /** Campos que cadastro e atualizacao copiam do pedido como vierem (inclusive nulos). */
     private static void aplicarDados(Instituicao inst, CadastroInstituicaoRequest req, TipoInstituicao tipo) {
         inst.setNome(req.getNome());

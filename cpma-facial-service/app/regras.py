@@ -181,7 +181,3 @@ def _dimensoes_webp(dados: bytes) -> Optional[Tuple[int, int]]:
     if trecho == b"VP8X" and len(dados) >= 30:
         return int.from_bytes(dados[24:27], "little") + 1, int.from_bytes(dados[27:30], "little") + 1
     return None
-
-
-def limiar_valido(limiar: Optional[float]) -> bool:
-    return limiar is not None and 0.0 < limiar <= 1.0
