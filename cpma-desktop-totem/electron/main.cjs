@@ -268,6 +268,15 @@ function createWindow() {
     console.error('Falha ao carregar conteúdo da janela do totem:', errorCode, errorDescription);
   });
 
+  // Tela que cai (falta de memoria, GPU) recarrega sozinha: no quiosque nao ha quem aperte F5 (B77).
+  // A espera de 1 s evita recarregar sem parar se ela cair de novo logo ao abrir.
+  mainWindow.webContents.on('render-process-gone', (_evento, detalhes) => {
+    console.error('A tela do totem parou:', detalhes?.reason);
+    setTimeout(() => {
+      if (!encerrando && mainWindow) mainWindow.webContents.reload();
+    }, 1000);
+  });
+
   if (isDev) {
     mainWindow.loadURL(devServerUrl).catch(() => {
       mainWindow.loadFile(indexPath);
@@ -338,8 +347,20 @@ ipcMain.on('app-quit', () => {
   if (operador.liberado()) encerrar();
 });
 
+// Um totem por PC (B77): o segundo disputaria a camera, a porta 8001 e o arquivo de configuracao.
+const unicaInstancia = app.requestSingleInstanceLock();
+if (!unicaInstancia) {
+  app.quit();
+}
+app.on('second-instance', () => {
+  if (!mainWindow) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.focus();
+});
+
 // Ciclo de Vida da Aplicação
 app.whenReady().then(() => {
+  if (!unicaInstancia) return;
   operador = criarOperador({ arquivo: path.join(app.getPath('userData'), 'totem-pin.json') });
 
   // Inicia o Sidecar Python automaticamente se presente

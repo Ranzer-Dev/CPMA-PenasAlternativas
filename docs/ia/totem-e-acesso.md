@@ -47,7 +47,7 @@ Configuracao do terminal (`TotemConfig`: `serverIp`, `serverPort`, `terminalId`,
 - Backend: propriedades `cpma.totem.terminal-key`, `cpma.totem.ip-filter-enabled`, `cpma.totem.allowed-ips`. Bloqueios: `UNAUTHORIZED_NETWORK_IP` e `UNAUTHORIZED_TERMINAL_DEVICE` (403), ambos registrados como falha no log.
 
 Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
-- Janela em tela cheia e kiosk, menu removido, salvo `CPMA_KIOSK=false`. `contextIsolation` ligado, `nodeIntegration` desligado; a ponte e `cpma-desktop-totem/electron/preload.cjs` (`electronAPI`: config, kiosk, sair, imprimir).
+- Janela em tela cheia e kiosk, menu removido, salvo `CPMA_KIOSK=false`. Um totem por PC (`requestSingleInstanceLock`; abrir de novo traz a janela para a frente) e a tela que cai (`render-process-gone`) recarrega depois de 1 s, salvo ao encerrar (B77). `contextIsolation` ligado, `nodeIntegration` desligado; a ponte e `cpma-desktop-totem/electron/preload.cjs` (`electronAPI`: config, kiosk, sair, imprimir).
 - PIN do operador (`cpma-desktop-totem/electron/operador.cjs`): 6 numeros, criado na primeira abertura, antes de qualquer uso. Quem confere e o processo principal: `save-totem-config`, `totem-exit-kiosk` e `app-quit` so agem com a area liberada, que dura 5 minutos ou ate a tela fechar. Cinco erros bloqueiam por 1 minuto. O disco guarda so o resumo, em `totem-pin.json`, na pasta de dados do app.
 - PIN esquecido: fora do quiosque, apague `totem-pin.json` (no Windows, `%APPDATA%\cpma-desktop-totem`) e reabra o totem. Arquivo estragado conta como PIN definido.
 - Com ou sem teclado: `TecladoNumerico` digita o PIN, o IP e a porta na tela, e o teclado fisico tambem funciona. Terminal e chave so com teclado fisico.

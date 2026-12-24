@@ -20,18 +20,24 @@ let handlers: Record<string, (...args: any[]) => any>;
 
 let saudeDoSidecar: 'ok' | 'fora' | 'ok-e-depois-tempo' = 'ok';
 let corpoDescartado = false;
+let outraInstanciaAberta = false;
 let processoPython: EventEmitter | null = null;
 
 async function abrir(ambiente: Record<string, string> = {}) {
   for (const nome of ['CPMA_KIOSK', 'CPMA_ATALHOS_DEV', 'CPMA_API_URL', 'CPMA_SERVER_IP']) vi.stubEnv(nome, ambiente[nome]);
   atalhos = [];
   handlers = {};
+  janela = null;
   app = Object.assign(new EventEmitter(), {
     isPackaged: false, getPath: () => pasta, getVersion: () => '1', quit: vi.fn(), whenReady: () => Promise.resolve(),
+    requestSingleInstanceLock: () => !outraInstanciaAberta,
   });
   class BrowserWindow extends EventEmitter {
     quiosque: boolean;
-    webContents = Object.assign(new EventEmitter(), { print: vi.fn((_o: any, fim: any) => fim(false, 'sem impressora')) });
+    webContents = Object.assign(new EventEmitter(), { print: vi.fn((_o: any, fim: any) => fim(false, 'sem impressora')), reload: vi.fn() });
+    focus = vi.fn();
+    isMinimized() { return false; }
+    restore() {}
     constructor(opcoes: any) { super(); this.quiosque = opcoes.kiosk; janela = this; }
     static getAllWindows() { return [janela]; }
     loadFile() {}
@@ -85,6 +91,7 @@ function fechar(): boolean {
 beforeEach(() => {
   saudeDoSidecar = 'ok';
   corpoDescartado = false;
+  outraInstanciaAberta = false;
   processoPython = null;
   pasta = mkdtempSync(join(tmpdir(), 'totem-'));
   mkdirSync(join(pasta, 'totem/electron'), { recursive: true });
@@ -198,6 +205,39 @@ describe('quiosque', () => {
     expect(atalhos).toHaveLength(3);
     janela.emit('query-session-end');
     expect(fechar()).toBe(true);
+  });
+});
+
+describe('tela que cai e segunda instancia (B77)', () => {
+  it('se o processo da tela morrer, a tela recarrega (sem dado da pessoa anterior); fechando, nao', async () => {
+    await abrir();
+    vi.useFakeTimers({ toFake: ['setTimeout'] });
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    janela.webContents.emit('render-process-gone', {}, { reason: 'crashed' });
+    vi.advanceTimersByTime(1000);
+    expect(janela.webContents.reload).toHaveBeenCalledTimes(1);
+
+    handlers['operador-definir-pin']('246810');
+    handlers['operador-entrar']('246810');
+    handlers['app-quit']();
+    janela.webContents.emit('render-process-gone', {}, { reason: 'killed' });
+    vi.advanceTimersByTime(1000);
+    expect(janela.webContents.reload).toHaveBeenCalledTimes(1);
+  });
+
+  it('com outro totem ja aberto, este sai sem abrir janela nem servico facial', async () => {
+    outraInstanciaAberta = true;
+    await abrir();
+    expect(app.quit).toHaveBeenCalled();
+    expect(janela).toBeNull();
+    expect(processoPython).toBeNull();
+  });
+
+  it('abrir de novo traz a janela que ja existe para a frente', async () => {
+    await abrir();
+    app.emit('second-instance');
+    expect(janela.focus).toHaveBeenCalled();
   });
 });
 
