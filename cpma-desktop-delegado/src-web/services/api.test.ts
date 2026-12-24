@@ -41,8 +41,13 @@ describe('sessao do administrador', () => {
     expect(obterTokenJwt()).toBe('jwt-admin');
   });
 
-  it('sessao sem token ou sem adminId e descartada', () => {
+  it('sessao sem token, sem adminId ou ilegivel e descartada', () => {
     localStorage.setItem('cpma_admin_session', JSON.stringify({ ...ADMIN, token: '' }));
+    expect(carregarSessaoAdmin()).toBeNull();
+    expect(localStorage.getItem('cpma_admin_session')).toBeNull();
+    // B98 (L09-10): o caso sem adminId nao era exercitado
+    const { adminId: _semId, ...semAdminId } = ADMIN;
+    localStorage.setItem('cpma_admin_session', JSON.stringify(semAdminId));
     expect(carregarSessaoAdmin()).toBeNull();
     expect(localStorage.getItem('cpma_admin_session')).toBeNull();
     localStorage.setItem('cpma_admin_session', '{quebrado');
@@ -274,5 +279,13 @@ describe('comNovasTentativas', () => {
     const cancelado = vi.fn().mockRejectedValue(falha(0));
     await expect(comNovasTentativas(cancelado, () => true, [0])).rejects.toThrow('x');
     expect(cancelado).toHaveBeenCalledTimes(1);
+  });
+
+  it('a tela que sai durante a espera nao recebe nova tentativa (B98, L09-11)', async () => {
+    let saiu = false;
+    const pedido = vi.fn().mockRejectedValue(falha(0));
+    setTimeout(() => { saiu = true; }, 5);
+    await expect(comNovasTentativas(pedido, () => saiu, [30])).rejects.toThrow('x');
+    expect(pedido).toHaveBeenCalledTimes(1);
   });
 });
