@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { TotemConfig, TotemStatusResponse } from './types';
 import { getTotemConfig, initTotemConfig, totemApi } from './services/totemApi';
 import { TotemKioskView } from './components/TotemKioskView';
@@ -43,13 +43,17 @@ export function App() {
     setConfigModalOpen(pin === 'entrar');
   }, [pin]);
 
+  // Cada consulta do status (e cada configuração salva) leva um número; só a mais nova muda a tela (B74).
+  const ultimaConsulta = useRef(0);
   const checkServerConnectivity = useCallback(async (overrideCfg?: TotemConfig) => {
+    const esta = ++ultimaConsulta.current;
+    let resp: TotemStatusResponse | null = null;
     try {
-      const resp = await totemApi.verificarStatusServidor(overrideCfg);
-      setServerStatus(resp);
+      resp = await totemApi.verificarStatusServidor(overrideCfg);
     } catch {
-      setServerStatus(null);
+      resp = null;
     }
+    if (esta === ultimaConsulta.current) setServerStatus(resp);
   }, []);
 
   useEffect(() => {
@@ -95,6 +99,7 @@ export function App() {
         isOpen={configModalOpen}
         onClose={fecharConfig}
         onSaved={(newConfig, newStatus) => {
+          ultimaConsulta.current++;
           setConfig(newConfig);
           setServerStatus(newStatus);
         }}

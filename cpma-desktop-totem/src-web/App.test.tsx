@@ -107,3 +107,28 @@ describe('area do operador', () => {
     expect(janelaPin()).toBeNull();
   });
 });
+
+describe('estado do servidor (B74)', () => {
+  it('resposta atrasada do status antigo nao apaga o estado que veio depois de salvar', async () => {
+    let falharAntiga: (e: Error) => void = () => {};
+    let primeira = true;
+    vi.mocked(fetch).mockImplementation(async (url) => {
+      if (String(url).includes('/totem/status') && primeira) {
+        primeira = false;
+        return new Promise<Response>((_ok, falha) => { falharAntiga = falha; });
+      }
+      return new Response('{"status":"UP"}', { headers: { 'content-type': 'application/json' } });
+    });
+    render(<App />);
+    await abrirPeloBotao();
+    teclar('246810');
+    await screen.findByText('Configuração do Totem');
+
+    fireEvent.click(screen.getByText('Salvar e Conectar'));
+    await screen.findByText('Conectado ao PC do Delegado');
+
+    await act(async () => falharAntiga(new TypeError('Failed to fetch')));
+
+    expect(screen.getByText('Conectado ao PC do Delegado')).toBeTruthy();
+  });
+});
