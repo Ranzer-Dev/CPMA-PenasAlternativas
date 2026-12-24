@@ -1,5 +1,6 @@
 package br.gov.sp.cpma;
 
+import br.gov.sp.cpma.domain.service.SaudeDoBanco;
 import br.gov.sp.cpma.api.controller.RegistroTrabalhoController;
 import br.gov.sp.cpma.api.controller.TotemController;
 import br.gov.sp.cpma.api.controller.UsuarioController;
@@ -34,6 +35,9 @@ public class RotasRemovidasTest {
 
     @MockBean
     private TotemService totemService;
+
+    @MockBean
+    private SaudeDoBanco saudeDoBanco;
 
     @MockBean
     private RegistroTrabalhoService registroTrabalhoService;
