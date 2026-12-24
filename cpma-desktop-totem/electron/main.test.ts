@@ -34,11 +34,19 @@ async function abrir(ambiente: Record<string, string> = {}) {
   });
   class BrowserWindow extends EventEmitter {
     quiosque: boolean;
-    webContents = Object.assign(new EventEmitter(), { print: vi.fn((_o: any, fim: any) => fim(false, 'sem impressora')), reload: vi.fn() });
+    opcoes: any;
+    abrirJanela: any = null;
+    pedirPermissao: any = null;
+    conferirPermissao: any = null;
+    webContents = Object.assign(new EventEmitter(), {
+      print: vi.fn((_o: any, fim: any) => fim(false, 'sem impressora')), reload: vi.fn(),
+      setWindowOpenHandler: (f: any) => { this.abrirJanela = f; },
+      session: { setPermissionRequestHandler: (f: any) => { this.pedirPermissao = f; }, setPermissionCheckHandler: (f: any) => { this.conferirPermissao = f; } },
+    });
     focus = vi.fn();
     isMinimized() { return false; }
     restore() {}
-    constructor(opcoes: any) { super(); this.quiosque = opcoes.kiosk; janela = this; }
+    constructor(opcoes: any) { super(); this.opcoes = opcoes; this.quiosque = opcoes.kiosk; janela = this; }
     static getAllWindows() { return [janela]; }
     loadFile() {}
     isKiosk() { return this.quiosque; }
@@ -95,7 +103,7 @@ beforeEach(() => {
   processoPython = null;
   pasta = mkdtempSync(join(tmpdir(), 'totem-'));
   mkdirSync(join(pasta, 'totem/electron'), { recursive: true });
-  for (const arquivo of ['main.cjs', 'operador.cjs']) copyFileSync(join(__dirname, arquivo), join(pasta, 'totem/electron', arquivo));
+  for (const arquivo of ['main.cjs', 'operador.cjs', 'travas.cjs']) copyFileSync(join(__dirname, arquivo), join(pasta, 'totem/electron', arquivo));
   vi.spyOn(console, 'log').mockImplementation(() => {});
 });
 afterEach(() => {
@@ -205,6 +213,45 @@ describe('quiosque', () => {
     expect(atalhos).toHaveLength(3);
     janela.emit('query-session-end');
     expect(fechar()).toBe(true);
+  });
+});
+
+describe('travas do Electron (B78)', () => {
+  const navegar = (url: string) => {
+    const evento = { preventDefault: vi.fn() };
+    janela.webContents.emit('will-navigate', evento, url);
+    return !evento.preventDefault.mock.calls.length;
+  };
+  const pedir = (permissao: string, detalhes: any = {}) => {
+    let resposta: boolean | undefined;
+    janela.pedirPermissao(janela.webContents, permissao, (r: boolean) => { resposta = r; }, detalhes);
+    return resposta;
+  };
+
+  it('tela isolada, sem janela nova e sem navegar para fora', async () => {
+    await abrir();
+    expect(janela.opcoes.webPreferences).toMatchObject({ sandbox: true, contextIsolation: true, nodeIntegration: false });
+    expect(janela.abrirJanela({ url: 'https://exemplo.invalid' })).toEqual({ action: 'deny' });
+    expect(navegar('https://exemplo.invalid/pagina')).toBe(false);
+    expect(navegar('http://192.168.0.50:3001/')).toBe(false);
+    expect(navegar('file:///opt/cpma/dist/index.html')).toBe(true);
+  });
+
+  it('em desenvolvimento, a origem do Vite tambem vale', async () => {
+    vi.stubEnv('VITE_DEV_SERVER_URL', 'http://localhost:3001/');
+    await abrir();
+    expect(navegar('http://localhost:3001/outra')).toBe(true);
+    expect(navegar('http://localhost:3002/')).toBe(false);
+  });
+
+  it('de permissao, so a camera: microfone, local e notificacao sao negados', async () => {
+    await abrir();
+    expect(pedir('media', { mediaTypes: ['video'] })).toBe(true);
+    expect(pedir('media', { mediaTypes: ['video', 'audio'] })).toBe(false);
+    expect(pedir('geolocation')).toBe(false);
+    expect(pedir('notifications')).toBe(false);
+    expect(janela.conferirPermissao(janela.webContents, 'media')).toBe(true);
+    expect(janela.conferirPermissao(janela.webContents, 'clipboard-read')).toBe(false);
   });
 });
 

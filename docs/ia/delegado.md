@@ -49,7 +49,7 @@ Datas e minutos no painel:
 - `formatarData` aceita `yyyy-MM-dd` e instante com `Z` (vira o dia local). `formatarHora` corta para `HH:mm`.
 - `calcularMinutosTrabalhados` e `formatarMinutos` (`cpma-desktop-delegado/src-web/utils/formatters.ts`) sao previa; o contrato esta em `contracts/horas-turnos.json`.
 
-Electron (`cpma-desktop-delegado/electron/main.cjs`, `cpma-desktop-delegado/electron/preload.cjs`): janela 1280x850 com menu (recarregar, zoom, tela cheia, sair). A ponte `electronAPI` expoe versao, URL da API, controles de janela e imprimir. Nao e quiosque. Em dev, `VITE_DEV_SERVER_URL` carrega o Vite (porta 3000); sem ele carrega `dist`. Inicio normal pelo `start_admin.bat`, que verifica o banco, sobe servico facial e backend, e abre este painel.
+Electron (`cpma-desktop-delegado/electron/main.cjs`, `cpma-desktop-delegado/electron/preload.cjs`): janela 1280x850 com menu (recarregar, zoom, tela cheia, sair). A ponte `electronAPI` expoe versao, URL da API, controles de janela e imprimir. Nao e quiosque. Em dev, `VITE_DEV_SERVER_URL` carrega o Vite (porta 3000); sem ele carrega `dist`. Travas (B78): `sandbox: true` e `cpma-desktop-delegado/electron/travas.cjs` (sem janela nova, navegacao so para o `dist` ou a origem do Vite, permissao so de camera sem microfone), iguais as do totem; o build poe uma CSP no `index.html` (`cspNoBuild` em `cpma-desktop-delegado/vite.config.ts`). Teste: `cpma-desktop-delegado/electron/main.test.ts`. Inicio normal pelo `start_admin.bat`, que verifica o banco, sobe servico facial e backend, e abre este painel.
 
 ## Armadilhas
 
@@ -73,7 +73,7 @@ Em `cpma-desktop-delegado`: `npx tsc --noEmit`, `npx vitest run`, `npx vite buil
 - Camada de API (sessao, 401, tempo limite, tentativas, URL): `cpma-desktop-delegado/src-web/services/api.test.ts`.
 - Formularios: `cpma-desktop-delegado/src-web/cadastros/formularios.test.ts`. Mascaras, CPF, minutos: `cpma-desktop-delegado/src-web/utils/formatters.test.ts`. Datas: `cpma-desktop-delegado/src-web/utils/datas.test.ts`.
 - Navegacao pelo menu e busca do topo: `cpma-desktop-delegado/src-web/App.test.tsx`. Regra da busca: `cpma-desktop-delegado/src-web/utils/busca.test.ts`. Folha de ponto: `CadastroRegistroDeTrabalhoView.test.tsx`. Ficha: `DetalheApenadoView.test.tsx`.
-- `Sidebar` e Electron: sem teste. Cadastro de apenado e de instituicao, cartoes do inicio e identificacao facial tem teste so dos comportamentos corrigidos (`CadastroUsuarioView*.test.tsx`, `CadastroInstituicaoView.test.tsx`, `DashboardView.test.tsx`, `IdentificacaoFacialView*.test.tsx`).
+- `Sidebar`: sem teste. Electron: so as travas (`cpma-desktop-delegado/electron/main.test.ts`). Cadastro de apenado e de instituicao, cartoes do inicio e identificacao facial tem teste so dos comportamentos corrigidos (`CadastroUsuarioView*.test.tsx`, `CadastroInstituicaoView.test.tsx`, `DashboardView.test.tsx`, `IdentificacaoFacialView*.test.tsx`).
 
 Como testar uma tela (modelo: `cpma-desktop-delegado/src-web/components/CadastroPenaView.test.tsx`):
 1. Troque o servidor por `vi.stubGlobal('fetch', ...)` que responde pela URL e pelo metodo; guarde os corpos enviados numa lista (`pedidos`) para conferir.

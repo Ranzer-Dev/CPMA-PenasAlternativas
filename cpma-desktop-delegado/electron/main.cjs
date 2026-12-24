@@ -1,5 +1,6 @@
 const { app, BrowserWindow, ipcMain, Menu } = require('electron');
 const path = require('path');
+const { aplicarTravas, origensDoDev } = require('./travas.cjs');
 
 let mainWindow = null;
 let apiBaseUrl = process.env.CPMA_API_URL || 'http://127.0.0.1:8080/api/v1';
@@ -17,13 +18,14 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true, // o preload so usa contextBridge e ipcRenderer (B78)
     },
   });
 
   const indexPath = path.join(__dirname, '../dist/index.html');
   const devServerUrl = process.env.VITE_DEV_SERVER_URL;
   const isDev = (process.env.NODE_ENV === 'development' || !app.isPackaged) && !!devServerUrl;
+  aplicarTravas(mainWindow, { origens: isDev ? origensDoDev(devServerUrl) : [] });
 
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
     console.error('Falha ao carregar conteúdo da janela:', errorCode, errorDescription);

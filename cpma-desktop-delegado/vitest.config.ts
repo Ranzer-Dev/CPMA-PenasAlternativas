@@ -20,7 +20,7 @@ export default defineConfig({
   resolve: { preserveSymlinks: true, alias: { '@contracts': pastaDosContratos(__dirname) } },
   test: {
     environment: 'jsdom',
-    include: ['src-web/**/*.test.{ts,tsx}'],
+    include: ['src-web/**/*.test.{ts,tsx}', 'electron/**/*.test.ts'],
     restoreMocks: true,
     unstubGlobals: true,
     coverage: {

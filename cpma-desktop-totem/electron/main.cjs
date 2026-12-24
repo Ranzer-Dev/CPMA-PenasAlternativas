@@ -6,6 +6,7 @@ const net = require('net');
 const os = require('os');
 const { spawn, exec } = require('child_process');
 const { criarOperador } = require('./operador.cjs');
+const { aplicarTravas, origensDoDev } = require('./travas.cjs');
 
 let mainWindow = null;
 let pythonProcess = null;
@@ -256,13 +257,14 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.cjs'),
       nodeIntegration: false,
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true, // o preload so usa contextBridge e ipcRenderer (B78)
     },
   });
 
   const indexPath = path.join(__dirname, '../dist/index.html');
   const devServerUrl = process.env.VITE_DEV_SERVER_URL;
   const isDev = (process.env.NODE_ENV === 'development' || !app.isPackaged) && !!devServerUrl;
+  aplicarTravas(mainWindow, { origens: isDev ? origensDoDev(devServerUrl) : [] });
 
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
     console.error('Falha ao carregar conteúdo da janela do totem:', errorCode, errorDescription);
