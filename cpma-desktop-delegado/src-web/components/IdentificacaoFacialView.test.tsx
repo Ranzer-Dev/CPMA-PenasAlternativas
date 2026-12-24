@@ -56,6 +56,10 @@ describe('foto trocada durante a identificacao (B89)', () => {
 
   it('controle: pela camera nao ha como trocar, porque tirar a foto desliga a camera e o botao some', async () => {
     await abrir();
+    const video = document.querySelector('video')!;
+    Object.defineProperty(video, 'videoWidth', { value: 640 });
+    Object.defineProperty(video, 'videoHeight', { value: 480 });
+    Object.defineProperty(video, 'readyState', { value: 4 });
     vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as any);
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,X');
     let responder!: () => void;

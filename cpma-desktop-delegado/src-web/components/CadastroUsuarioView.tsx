@@ -18,6 +18,7 @@ import {
   CIDADE_PADRAO, NACIONALIDADE_PADRAO, UF_PADRAO, payloadDoUsuario, proximoCodigoApenado, recusaDoUsuario,
 } from '../cadastros/formularios';
 import { buscarApenados } from '../utils/busca';
+import { quadroDoVideo } from '../utils/quadroDoVideo';
 
 interface CadastroUsuarioViewProps {
   adminId: number;
@@ -174,18 +175,13 @@ export const CadastroUsuarioView: React.FC<CadastroUsuarioViewProps> = ({
   };
 
   const capturarFoto = () => {
-    if (videoRef.current) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 400;
-      canvas.height = 400;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(videoRef.current, 0, 0, 400, 400);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        mudarFoto(dataUrl);
-      }
-      pararCamera();
+    const dataUrl = quadroDoVideo(videoRef.current);
+    if (!dataUrl) {
+      setErro('A câmera ainda não mostrou imagem. Espere um instante e tente de novo.');
+      return;
     }
+    mudarFoto(dataUrl);
+    pararCamera();
   };
 
   const pararCamera = () => {

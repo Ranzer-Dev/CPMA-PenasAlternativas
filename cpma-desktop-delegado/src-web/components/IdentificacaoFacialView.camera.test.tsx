@@ -23,11 +23,52 @@ const abrir = async () => {
   await act(async () => undefined);
   return tela;
 };
-const tirarFoto = () => {
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({ drawImage: vi.fn() } as any);
+/** O video passa a ter imagem 640x480 (o jsdom nao toca video). */
+const comImagem = (video: HTMLVideoElement) => {
+  Object.defineProperty(video, 'videoWidth', { value: 640, configurable: true });
+  Object.defineProperty(video, 'videoHeight', { value: 480, configurable: true });
+  Object.defineProperty(video, 'readyState', { value: 4, configurable: true });
+};
+const desenho = () => {
+  const ctx = { drawImage: vi.fn() };
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as any);
   vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/jpeg;base64,X');
+  return ctx;
+};
+const tirarFoto = () => {
+  comImagem(document.querySelector('video')!);
+  desenho();
   fireEvent.click(screen.getByText('Tirar Foto'));
 };
+
+describe('captura so com imagem no video, sem esticar (B84)', () => {
+  it('"Tirar Foto" antes de o video ter imagem avisa e mantem a camera ligada', async () => {
+    const { container } = await abrir();
+    const ctx = desenho();
+    fireEvent.click(screen.getByText('Tirar Foto'));
+    expect(await screen.findByText(/câmera ainda não mostrou imagem/)).toBeTruthy();
+    expect(container.querySelector('video')).not.toBeNull();
+    expect(ctx.drawImage).not.toHaveBeenCalled();
+    expect(parou).not.toHaveBeenCalled();
+  });
+
+  it('"Identificar" antes de o video ter imagem nao envia foto preta', async () => {
+    await abrir();
+    desenho();
+    fireEvent.click(screen.getByText('Identificar Apenado'));
+    await act(async () => undefined);
+    expect(vi.mocked(fetch).mock.calls.some(([url]) => String(url).endsWith('/totem/reconhecer'))).toBe(false);
+  });
+
+  it('com imagem, recorta o centro da camera 640x480', async () => {
+    const { container } = await abrir();
+    const video = container.querySelector('video')!;
+    comImagem(video);
+    const ctx = desenho();
+    fireEvent.click(screen.getByText('Tirar Foto'));
+    expect(ctx.drawImage).toHaveBeenCalledWith(video, 80, 0, 480, 480, 0, 0, 400, 400);
+  });
+});
 
 describe('a webcam da identificacao desliga (B39)', () => {
   it('depois de "Tirar Foto" a camera e desligada', async () => {

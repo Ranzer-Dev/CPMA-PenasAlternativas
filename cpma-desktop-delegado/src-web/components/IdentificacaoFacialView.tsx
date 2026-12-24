@@ -3,6 +3,7 @@ import { Usuario, ReconhecimentoFacialResponse } from '../types';
 import { useWebcam } from '../utils/useWebcam';
 import { api, normalizarFotoBase64 } from '../services/api';
 import { formatarCPF } from '../utils/formatters';
+import { quadroDoVideo } from '../utils/quadroDoVideo';
 import {
   Camera,
   Upload,
@@ -57,22 +58,16 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
   };
 
   const capturarSnapshotBase64 = (): string | null => {
-    if (videoRef.current) {
-      const canvas = document.createElement('canvas');
-      canvas.width = 400;
-      canvas.height = 400;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(videoRef.current, 0, 0, 400, 400);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
-        setImagemAtual(dataUrl);
-        setResultadoMatch(null);
-        // com a foto na tela a camera nao e mais vista; "Limpar" a liga de novo
-        pararCamera();
-        return dataUrl;
-      }
+    const dataUrl = quadroDoVideo(videoRef.current);
+    if (!dataUrl) {
+      setErro('A câmera ainda não mostrou imagem. Espere um instante e tente de novo.');
+      return null;
     }
-    return null;
+    setImagemAtual(dataUrl);
+    setResultadoMatch(null);
+    // com a foto na tela a camera nao e mais vista; "Limpar" a liga de novo
+    pararCamera();
+    return dataUrl;
   };
 
   // Enquanto o servidor procura, a foto nao muda: o resultado tem de ser o da foto na tela (B89).
@@ -93,6 +88,7 @@ export const IdentificacaoFacialView: React.FC<IdentificacaoFacialViewProps> = (
     let fotoParaEnviar = imagemAtual;
     if (!fotoParaEnviar && cameraAtiva) {
       fotoParaEnviar = capturarSnapshotBase64();
+      if (!fotoParaEnviar) return; // o aviso da camera ja esta na tela
     }
 
     if (!fotoParaEnviar) {

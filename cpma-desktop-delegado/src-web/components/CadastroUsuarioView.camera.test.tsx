@@ -25,6 +25,21 @@ async function abrir() {
   return tela;
 }
 
+describe('captura so com imagem no video (B84)', () => {
+  it('"Capturar" antes de o video ter imagem avisa e mantem a camera ligada', async () => {
+    const { container } = await abrir();
+    fireEvent.click(screen.getByText('Webcam'));
+    await act(async () => resolver(stream));
+    const ctx = { drawImage: vi.fn() };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(ctx as any);
+    fireEvent.click(screen.getByText('Capturar'));
+    expect(await screen.findByText(/câmera ainda não mostrou imagem/)).toBeTruthy();
+    expect(container.querySelector('video')).not.toBeNull();
+    expect(ctx.drawImage).not.toHaveBeenCalled();
+    expect(parou).not.toHaveBeenCalled();
+  });
+});
+
 describe('a webcam do cadastro desliga ao sair (B39)', () => {
   it('sair da tela com a camera ligada desliga a camera', async () => {
     const { container, unmount } = await abrir();
