@@ -53,6 +53,7 @@ async function abrir(ambiente: Record<string, string> = {}) {
     constructor(opcoes: any) { super(); this.opcoes = opcoes; this.quiosque = opcoes.kiosk; janela = this; }
     static getAllWindows() { return [janela]; }
     loadFile() {}
+    loadURL() { return Promise.resolve(); }
     isKiosk() { return this.quiosque; }
     setKiosk(v: boolean) { this.quiosque = v; }
     setFullScreen() {}
