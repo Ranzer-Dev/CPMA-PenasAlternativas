@@ -34,6 +34,7 @@ Quatro suites independentes: backend (JUnit), painel do delegado e totem (Vitest
 | `cpma-desktop-delegado` | `npx tsc --noEmit`, `npx vitest run`, `npx vite build` | nao |
 | `cpma-desktop-totem` | os mesmos tres comandos | nao |
 | `cpma-facial-service` | `.venv/bin/python -m pytest -q` | nao |
+| `scripts/launcher.js` (o `npm run start:admin`, `start:totem`, `test:all` da raiz) | `node --test scripts/launcher.test.cjs` (no Windows os casos com `.bat` falso sao pulados) | nao |
 
 Ao terminar, `docker stop cpma-test` remove o banco descartavel e os dados dele.
 
@@ -68,6 +69,7 @@ Vitest fixa `TZ=America/Sao_Paulo` em `vitest.config.ts` e resolve `@contracts` 
 | `test_motor.py`, `test_regras.py` (facial) | comparacao, vivacidade, limiar |
 | `test_concorrencia.py` (facial) | duas deteccoes ao mesmo tempo nao derrubam o servico |
 | `BancoDeTesteTest` | os testes nunca alcancam o banco do sistema |
+| `scripts/launcher.test.cjs` | o launcher roda o `.bat` em pasta com espaco (caminho entre aspas) e sai com falha se o filho falhar ou morrer por sinal (B94) |
 | `test_api.py` (facial) | `/compare`: limiar padrao e invalido, imagem ruim, contrato |
 
 ## Contratos compartilhados
