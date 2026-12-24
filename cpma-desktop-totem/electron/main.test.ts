@@ -18,7 +18,8 @@ let app: any;
 let atalhos: string[];
 let handlers: Record<string, (...args: any[]) => any>;
 
-let saudeDoSidecar: 'ok' | 'fora' = 'ok';
+let saudeDoSidecar: 'ok' | 'fora' | 'ok-e-depois-tempo' = 'ok';
+let corpoDescartado = false;
 let processoPython: EventEmitter | null = null;
 
 async function abrir(ambiente: Record<string, string> = {}) {
@@ -47,9 +48,14 @@ async function abrir(ambiente: Record<string, string> = {}) {
     if (nome === 'electron') return electron;
     if (nome === 'http') return {
       get: (_url: string, fn: any) => {
-        const pedido = Object.assign(new EventEmitter(), { setTimeout() {}, abort() {}, destroy() {} });
-        if (saudeDoSidecar === 'ok') fn({ statusCode: 200, resume() {} });
-        else setImmediate(() => pedido.emit('error', new Error('ECONNREFUSED')));
+        let aoEsgotar = () => {};
+        const pedido = Object.assign(new EventEmitter(), { setTimeout(_ms: number, f: () => void) { aoEsgotar = f; }, abort() {}, destroy() {} });
+        if (saudeDoSidecar === 'fora') setImmediate(() => pedido.emit('error', new Error('ECONNREFUSED')));
+        else {
+          fn({ statusCode: 200, resume() { corpoDescartado = true; } });
+          // sem ler o corpo, o socket fica parado e o prazo de 800 ms estoura depois da resposta
+          if (saudeDoSidecar === 'ok-e-depois-tempo') setImmediate(() => aoEsgotar());
+        }
         return pedido;
       },
     };
@@ -78,6 +84,7 @@ function fechar(): boolean {
 
 beforeEach(() => {
   saudeDoSidecar = 'ok';
+  corpoDescartado = false;
   processoPython = null;
   pasta = mkdtempSync(join(tmpdir(), 'totem-'));
   mkdirSync(join(pasta, 'totem/electron'), { recursive: true });
@@ -191,6 +198,20 @@ describe('quiosque', () => {
     expect(atalhos).toHaveLength(3);
     janela.emit('query-session-end');
     expect(fechar()).toBe(true);
+  });
+});
+
+describe('servico facial ja no ar (B75)', () => {
+  it('responde uma vez so: o prazo que estoura depois do 200 nao sobe um segundo servico', async () => {
+    mkdirSync(join(pasta, 'cpma-facial-service/app'), { recursive: true });
+    writeFileSync(join(pasta, 'cpma-facial-service/app/main.py'), '');
+    saudeDoSidecar = 'ok-e-depois-tempo';
+    await abrir();
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+
+    expect(processoPython).toBeNull();
+    expect(corpoDescartado).toBe(true);
   });
 });
 

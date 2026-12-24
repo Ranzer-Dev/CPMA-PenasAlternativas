@@ -54,7 +54,7 @@ Electron em quiosque (`cpma-desktop-totem/electron/main.cjs`):
 - Alt+F4 nao fecha a janela em quiosque. Nao ha atalho de saida; os de desenvolvimento (F11, F12, Ctrl+Shift+Q) so existem com `CPMA_ATALHOS_DEV=true`. Teclas do proprio Windows (tecla Windows, Alt+Tab, Ctrl+Alt+Del) o programa nao bloqueia: com teclado fisico, use o acesso atribuido do Windows.
 - Impressao em quiosque vai direto para a impressora padrao, sem janela do sistema. Se falhar, a tela avisa.
 - Inicio normal: `start_totem.bat` chama `scripts/start_totem.ps1`, que espera o servidor responder como `cpma-backend` em `/totem/status` (ate 35 s; senao so avisa), define as variaveis `CPMA_*` (servidor `127.0.0.1`, ou `CPMA_SERVER_IP` se definido antes), compila a tela e roda `npm run electron`. Nao pergunta nada no teclado. Portas de dev: 3001 (Vite).
-- Servico facial local: ao abrir, `startPythonFacialService` consulta `http://127.0.0.1:8001/health`; se ninguem responde e acha a pasta `cpma-facial-service`, sobe `python app/main.py` escondido e o encerra ao sair. Sem a pasta, o Totem usa a webcam do navegador (`getUserMedia`). `useCamera` prefere o servico local quando `/health` responde em 1,2 s.
+- Servico facial local: ao abrir, `startPythonFacialService` consulta `http://127.0.0.1:8001/health` (`checkFacialServiceRunning` responde uma vez so e descarta o corpo; o prazo de 800 ms que estourava depois do 200 subia um segundo servico, B75); se ninguem responde e acha a pasta `cpma-facial-service`, sobe `python app/main.py` escondido e o encerra ao sair. Sem a pasta, o Totem usa a webcam do navegador (`getUserMedia`). `useCamera` prefere o servico local quando `/health` responde em 1,2 s.
 
 ## Armadilhas
 

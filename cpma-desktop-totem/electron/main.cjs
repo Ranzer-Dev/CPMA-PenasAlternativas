@@ -135,14 +135,23 @@ function saveTotemConfig(newConfig) {
 }
 
 // Checa se o microserviço facial já está ativo na porta 8001
+// Responde uma vez so (B75): sem isso, o prazo que estourava depois do 200 (corpo nunca lido, socket parado)
+// chamava callback(false) de novo e subia um segundo servico facial.
 function checkFacialServiceRunning(callback) {
+  let respondido = false;
+  const responder = (ativo) => {
+    if (respondido) return;
+    respondido = true;
+    callback(ativo);
+  };
   const req = http.get('http://127.0.0.1:8001/health', (res) => {
-    callback(res.statusCode === 200);
+    res.resume(); // descarta o corpo e libera o socket
+    responder(res.statusCode === 200);
   });
-  req.on('error', () => callback(false));
+  req.on('error', () => responder(false));
   req.setTimeout(800, () => {
-    req.abort();
-    callback(false);
+    req.destroy();
+    responder(false);
   });
 }
 
