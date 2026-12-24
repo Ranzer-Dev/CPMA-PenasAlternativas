@@ -28,6 +28,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @WebMvcTest(TotemController.class)
 @Import(GlobalExceptionHandler.class)
+@TotemDeTeste
 public class TotemControllerTest {
 
     @Autowired
@@ -42,7 +43,7 @@ public class TotemControllerTest {
     @MockBean
     private SaudeDoBanco saudeDoBanco;
 
-    private static final String CHAVE_TERMINAL = "CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026";
+    private static final String CHAVE_TERMINAL = TotemDeTeste.CHAVE;
 
     @Test
     @DisplayName("Deve gerar codigo temporario para apenado retornando 201")
@@ -70,8 +71,10 @@ public class TotemControllerTest {
     }
 
     @Test
-    @DisplayName("Deve autenticar e reconhecer face com sucesso retornando 200")
-    void deveReconhecerFaceComSucesso() throws Exception {
+    // B98 (L06-11): esta fatia nao carrega o AdminAuthFilter, entao nenhum token e conferido aqui;
+    // a exigencia do token do Delegado e provada em ReconhecimentoFacialSecurityTest.
+    @DisplayName("Reconhecer devolve 200 com o resultado do servico (o token e conferido em ReconhecimentoFacialSecurityTest)")
+    void reconhecerDevolveOResultadoDoServico() throws Exception {
         ReconhecimentoFacialRequest request = new ReconhecimentoFacialRequest("base64_capturada_valida");
 
         ReconhecimentoFacialResponse response = new ReconhecimentoFacialResponse(
@@ -87,7 +90,6 @@ public class TotemControllerTest {
                 .thenReturn(response);
 
         mockMvc.perform(post("/totem/reconhecer")
-                        .header("Authorization", "Bearer valid_token")
                         .header("X-Totem-Terminal-Key", CHAVE_TERMINAL)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))

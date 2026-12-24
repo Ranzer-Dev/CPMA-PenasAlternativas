@@ -15,6 +15,7 @@ import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** A V2 converte os dados antigos sem mudar em silencio o total de ninguem. Usa um esquema proprio, apagado no fim. */
 @TesteComBanco
@@ -96,8 +97,11 @@ class MigracaoDatasTest {
         banco.execute("ALTER TABLE pena ALTER COLUMN data_inicio TYPE TEXT");
         banco.execute("UPDATE pena SET data_inicio = 'ontem'");
 
-        assertThrows(FlywayException.class, () -> migrarAte("2"));
+        FlywayException erro = assertThrows(FlywayException.class, () -> migrarAte("2"));
 
+        // B98 (L05-11): a falha tem de ser a data 'ontem' (ilegivel vira nulo e o NOT NULL recusa), nao qualquer erro
+        assertTrue(erro.getMessage().contains("column \"data_inicio\" of relation \"pena\" contains null values"), erro.getMessage());
+        assertEquals("1", banco.queryForObject("SELECT max(version) FROM " + ESQUEMA + ".flyway_schema_history WHERE success", String.class));
         assertEquals("ontem", banco.queryForObject("SELECT data_inicio FROM pena", String.class));
         assertEquals("character varying", banco.queryForObject("SELECT data_type FROM information_schema.columns "
                 + "WHERE table_schema = ? AND table_name = 'usuario' AND column_name = 'data_nascimento'", String.class, ESQUEMA));

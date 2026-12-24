@@ -23,6 +23,7 @@ Quatro suites independentes: backend (JUnit), painel do delegado e totem (Vitest
 - Cada suite se prova sozinha, sem as outras no ar. Nenhuma sobe o servico facial: os testes do backend usam `@MockBean` ou um servidor local.
 - Teste novo prova a regra, nao a implementacao. Escreva o cenario que quebra se a regra for removida.
 - Mudou um JSON de `contracts/`? Rode todos os testes que o leem (tabela abaixo) antes de concluir.
+- Teste que passa pelo filtro do totem leva `@TotemDeTeste` (`cpma-backend/src/test/java/br/gov/sp/cpma/TotemDeTeste.java`): fixa chave do terminal, IPs e filtro, para o resultado nao depender de `CPMA_TOTEM_TERMINAL_KEY` ou `CPMA_TOTEM_ALLOWED_IPS` no ambiente de quem roda (B98). A chave dos testes e `TotemDeTeste.CHAVE`, nao a do `application.properties`. Teste WebMvc que carrega o `TotemController` precisa de `@MockBean SaudeDoBanco`.
 - Teste lento ou de integracao leva `@Tag("no-mutate")`; o `pom.xml` mapeia `-DexcludeTags=no-mutate` para o `excludedGroups` do Surefire.
 
 ## Como rodar

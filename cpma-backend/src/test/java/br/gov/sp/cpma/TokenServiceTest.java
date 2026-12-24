@@ -18,9 +18,32 @@ public class TokenServiceTest {
     void deveGerarTokenAdmin() {
         TokenService tokenService = new TokenService(SECRET_LONGO, 12);
 
-        String token = tokenService.gerarTokenAdmin(10L, "98765432100", "Coordenador", 2);
-        assertNotNull(token);
-        assertFalse(token.isBlank());
+        String token = tokenService.gerarTokenAdmin(10L, "98765432100", "Coordenador", 2, 3);
+        Claims claims = tokenService.validarToken(token);
+
+        // B98 (L06-06): antes so conferia que o token nao era vazio
+        assertEquals("10", claims.getSubject());
+        assertEquals("ADMIN", claims.get("type"));
+        assertEquals("98765432100", claims.get("cpf"));
+        assertEquals("Coordenador", claims.get("nome"));
+        assertEquals(2, ((Number) claims.get("nivelPermissao")).intValue());
+        assertEquals(3, ((Number) claims.get("versao")).intValue());
+        long segundos = (claims.getExpiration().getTime() - claims.getIssuedAt().getTime()) / 1000;
+        assertEquals(12 * 3600, segundos);
+    }
+
+    @Test
+    @DisplayName("B98: token vencido e TOKEN_EXPIRED; assinado com outra chave e INVALID_TOKEN")
+    void vencidoEDeOutraChave() {
+        TokenService vencido = new TokenService(SECRET_LONGO, -1);
+        String velho = vencido.gerarTokenAdmin(1L, "1", "a", 1);
+        DomainException exVencido = assertThrows(DomainException.class, () -> vencido.validarToken(velho));
+        assertEquals("TOKEN_EXPIRED", exVencido.getCode());
+        assertEquals(HttpStatus.UNAUTHORIZED, exVencido.getStatus());
+
+        String deOutro = new TokenService("outra-chave-secreta-com-mais-de-32-bytes-cpma", 24).gerarTokenAdmin(1L, "1", "a", 1);
+        DomainException exOutro = assertThrows(DomainException.class, () -> new TokenService(SECRET_LONGO, 24).validarToken(deOutro));
+        assertEquals("INVALID_TOKEN", exOutro.getCode());
     }
 
     @Test
@@ -100,6 +123,7 @@ public class TokenServiceTest {
         TokenService tokenService = new TokenService(SECRET_LONGO, 24);
         Claims claims = tokenService.validarToken(tokenService.gerarTokenSessaoApenado(7L, "Carlos", "1a"));
         long segundos = (claims.getExpiration().getTime() - claims.getIssuedAt().getTime()) / 1000;
-        assertTrue(segundos <= 5 * 60, "sessao de " + segundos + " s");
+        assertEquals(5 * 60, segundos);
+        assertEquals("Carlos", claims.get("usuarioNome"));
     }
 }

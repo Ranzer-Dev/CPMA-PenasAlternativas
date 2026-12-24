@@ -51,14 +51,6 @@ public class PostgresIntegrationTest {
     @Autowired
     private jakarta.persistence.EntityManager entityManager;
 
-    @org.junit.jupiter.api.BeforeEach
-    void ajustarRestricaoLegadaPostgres() {
-        try {
-            jdbcTemplate.execute("ALTER TABLE instituicao DROP CONSTRAINT IF EXISTS instituicao_tipo_fkey");
-        } catch (Exception ignored) {
-        }
-    }
-
     @Test
     @DisplayName("Deve persistir e consultar administrador no PostgreSQL oficial")
     void devePersistirEConsultarAdministradorNoPostgres() {

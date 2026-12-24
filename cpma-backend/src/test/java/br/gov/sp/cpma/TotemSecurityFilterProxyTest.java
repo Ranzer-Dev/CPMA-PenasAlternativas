@@ -38,9 +38,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @WebMvcTest(TotemController.class)
 @Import({TotemSecurityFilter.class, TotemSecurityFilterProxyTest.RelogioParado.class})
 @TestPropertySource(properties = {
-        "cpma.totem.allowed-ips=127.0.0.0/8",
-        "cpma.security.trust-forwarded-for=true"
+        "cpma.totem.allowed-ips=127.0.0.0/8"
 })
+@TotemDeTeste
 public class TotemSecurityFilterProxyTest {
 
     @Autowired

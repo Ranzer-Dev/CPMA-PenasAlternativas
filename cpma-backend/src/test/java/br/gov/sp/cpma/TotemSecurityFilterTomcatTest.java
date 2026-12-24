@@ -25,6 +25,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TesteComBanco
+@TotemDeTeste
 class TotemSecurityFilterTomcatTest {
 
     private static final String CODIGO = "T0MCAT";

@@ -26,9 +26,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * so com o codigo, sem a verificacao facial do 2FA.
  */
 @WebMvcTest({TotemController.class, RegistroTrabalhoController.class, UsuarioController.class})
+@TotemDeTeste
 public class RotasRemovidasTest {
 
-    private static final String CHAVE_TERMINAL = "CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026";
+    private static final String CHAVE_TERMINAL = TotemDeTeste.CHAVE;
 
     @Autowired
     private MockMvc mockMvc;

@@ -118,6 +118,7 @@ public class TotemConcurrencyTest {
         AtomicInteger sucessos = new AtomicInteger(0);
         AtomicInteger falhas = new AtomicInteger(0);
         List<String> codigosErro = Collections.synchronizedList(new ArrayList<>());
+        List<Throwable> inesperados = Collections.synchronizedList(new ArrayList<>());
 
         when(biometriaClientService.compararFaces(
                         anyString(),
@@ -139,7 +140,8 @@ public class TotemConcurrencyTest {
                     falhas.incrementAndGet();
                     codigosErro.add(e.getCode());
                 } catch (Exception e) {
-                    falhas.incrementAndGet();
+                    // B98 (L06-10): timeout de pool, deadlock ou NPE nao contam como "perdeu a corrida"
+                    inesperados.add(e);
                 } finally {
                     finishLatch.countDown();
                 }
@@ -150,9 +152,10 @@ public class TotemConcurrencyTest {
         assertTrue(finishLatch.await(10, TimeUnit.SECONDS));
         executor.shutdown();
 
+        assertEquals(List.of(), inesperados, "erro alheio a corrida pelo codigo");
         assertEquals(1, sucessos.get());
         assertEquals(totalThreads - 1, falhas.get());
-        assertTrue(codigosErro.contains("INVALID_OR_EXPIRED_CODE"));
+        assertEquals(Collections.nCopies(totalThreads - 1, "INVALID_OR_EXPIRED_CODE"), codigosErro);
 
         CodigoAcessoApenado atualizado = codigoAcessoRepository.findById(codigoSalvo.getIdCodigoAcesso()).orElseThrow();
         assertEquals(StatusCodigoAcesso.USADO, atualizado.getStatus());

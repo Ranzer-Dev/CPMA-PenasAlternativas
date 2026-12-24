@@ -30,9 +30,10 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 @WebMvcTest(TotemController.class)
 @Import({TotemSecurityFilter.class, SecurityConfig.class, TokenService.class})
+@TotemDeTeste
 public class ReconhecimentoFacialSecurityTest {
 
-    private static final String CHAVE_TERMINAL = "CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026";
+    private static final String CHAVE_TERMINAL = TotemDeTeste.CHAVE;
     private static final String CORPO = "{\"fotoCapturadaBase64\":\"aW1hZ2Vt\"}";
 
     @Autowired

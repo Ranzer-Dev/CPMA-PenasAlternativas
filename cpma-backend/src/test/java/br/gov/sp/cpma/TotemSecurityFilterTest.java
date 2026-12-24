@@ -31,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @TestPropertySource(properties = {
         "cpma.totem.allowed-ips=127.0.0.1,0:0:0:0:0:0:0:1,localhost,::1,192.168.10.0/24"
 })
+@TotemDeTeste
 public class TotemSecurityFilterTest {
 
     @Autowired
@@ -48,7 +49,7 @@ public class TotemSecurityFilterTest {
     @MockBean
     private LogAcessoApenadoRepository logAcessoRepository;
 
-    private static final String CHAVE_OFICIAL = "CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026";
+    private static final String CHAVE_OFICIAL = TotemDeTeste.CHAVE;
 
     @Test
     @DisplayName("Deve permitir acesso quando Chave de Terminal Oficial e IP Local forem fornecidos")

@@ -60,6 +60,7 @@ import static org.mockito.Mockito.when;
 @DirtiesContext
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
 @TesteComBanco
+@TotemDeTeste
 class CodigoEReconhecimentoTest {
 
     @LocalServerPort
