@@ -20,6 +20,10 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** Caixa do resultado do teste: verde se conectou, vermelha se falhou. */
+const corDoResultado = (texto: string | RegExp) =>
+  (screen.getByText(texto).closest('.rounded-xl') as HTMLElement).className.includes('emerald') ? 'verde' : 'vermelha';
+
 function testar() {
   render(<ConfigServidorModal isOpen onClose={() => {}} onSaved={() => {}} />);
   fireEvent.click(screen.getByRole('button', { name: /Testar Conexão/ }));
@@ -53,6 +57,7 @@ describe('ConfigServidorModal: Testar Conexão (B61)', () => {
     testar();
 
     expect(await screen.findByText(/Conectado com sucesso/)).toBeTruthy();
+    expect(corDoResultado(/Conectado com sucesso/)).toBe('verde');
     // B97: o backend nao informa o motor facial; a linha saia sempre vazia
     expect(screen.queryByText(/Motor Facial/)).toBeNull();
     expect(screen.getByText('PostgreSQL')).toBeTruthy();
@@ -70,9 +75,11 @@ describe('ConfigServidorModal: Testar Conexão (B61)', () => {
   it.each([
     ['com motivo, mostra o motivo', new TotemApiError('Sem resposta do servidor.', 0, 'NETWORK_OFFLINE'), 'Sem resposta do servidor.'],
     ['sem motivo, o texto padrão', {}, 'Falha ao conectar ao servidor no IP informado.'],
+    ['rejeição sem objeto, o texto padrão', undefined, 'Falha ao conectar ao servidor no IP informado.'],
   ])('servidor fora do ar: %s', async (_nome, erro, texto) => {
     api.verificarStatusServidor.mockRejectedValue(erro);
     testar();
     expect(await screen.findByText(texto)).toBeTruthy();
+    expect(corDoResultado(texto)).toBe('vermelha');
   });
 });

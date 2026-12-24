@@ -157,7 +157,7 @@ async function lerCorpo(response: Response): Promise<unknown> {
   try {
     return await response.json();
   } catch (err: any) {
-    if (err?.name === 'AbortError') throw err;
+    if (err.name === 'AbortError') throw err;
     if (!response.ok) return null;
     throw new TotemApiError(
       'O servidor respondeu sem os dados esperados. Tente de novo.',
