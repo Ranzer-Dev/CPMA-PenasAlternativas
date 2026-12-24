@@ -38,10 +38,14 @@ async function abrir(ambiente: Record<string, string> = {}) {
     abrirJanela: any = null;
     pedirPermissao: any = null;
     conferirPermissao: any = null;
+    antesDeEnviar: any = null;
     webContents = Object.assign(new EventEmitter(), {
       print: vi.fn((_o: any, fim: any) => fim(false, 'sem impressora')), reload: vi.fn(),
       setWindowOpenHandler: (f: any) => { this.abrirJanela = f; },
-      session: { setPermissionRequestHandler: (f: any) => { this.pedirPermissao = f; }, setPermissionCheckHandler: (f: any) => { this.conferirPermissao = f; } },
+      session: {
+        setPermissionRequestHandler: (f: any) => { this.pedirPermissao = f; }, setPermissionCheckHandler: (f: any) => { this.conferirPermissao = f; },
+        webRequest: { onBeforeSendHeaders: (f: any) => { this.antesDeEnviar = f; } },
+      },
     });
     focus = vi.fn();
     isMinimized() { return false; }
@@ -80,7 +84,7 @@ async function abrir(ambiente: Record<string, string> = {}) {
         return processoPython;
       },
     };
-    if (nome === 'os') return { networkInterfaces: () => ({ eth0: [{ address: '192.168.0.10' }], lo: [{ address: '127.0.0.1' }] }) };
+    if (nome === 'os') return { tmpdir: () => pasta, networkInterfaces: () => ({ eth0: [{ address: '192.168.0.10' }], lo: [{ address: '127.0.0.1' }] }) };
     return carregarOriginal.call(this, nome, ...resto);
   };
   const main = join(pasta, 'totem/electron/main.cjs');
@@ -252,6 +256,31 @@ describe('travas do Electron (B78)', () => {
     expect(pedir('notifications')).toBe(false);
     expect(janela.conferirPermissao(janela.webContents, 'media')).toBe(true);
     expect(janela.conferirPermissao(janela.webContents, 'clipboard-read')).toBe(false);
+  });
+});
+
+describe('segredo da camera (B79)', () => {
+  const cabecalhosEnviados = (url: string) => {
+    let enviados: any;
+    janela.antesDeEnviar({ url, requestHeaders: { Accept: '*/*' } }, (r: any) => { enviados = r.requestHeaders; });
+    return enviados;
+  };
+
+  it('poe o segredo do arquivo so nos pedidos as rotas de camera do servico local', async () => {
+    writeFileSync(join(pasta, 'cpma-segredo-camera.txt'), 'segredo-sorteado\n');
+    await abrir();
+    expect(cabecalhosEnviados('http://127.0.0.1:8001/camera/capture')).toEqual({ Accept: '*/*', 'X-CPMA-Camera': 'segredo-sorteado' });
+    expect(cabecalhosEnviados('http://127.0.0.1:8001/camera/stream?camera_index=0')).toMatchObject({ 'X-CPMA-Camera': 'segredo-sorteado' });
+    expect(cabecalhosEnviados('http://127.0.0.1:8001/health')).toEqual({ Accept: '*/*' });
+    expect(cabecalhosEnviados('http://10.0.0.5:8080/api/v1/totem/status')).toEqual({ Accept: '*/*' });
+    expect(cabecalhosEnviados('http://outro.invalid:8001/camera/capture')).toEqual({ Accept: '*/*' });
+  });
+
+  it('le o arquivo a cada pedido (o servico sorteia outro ao reiniciar) e, sem arquivo, nao inventa', async () => {
+    await abrir();
+    expect(cabecalhosEnviados('http://127.0.0.1:8001/camera/capture')).toEqual({ Accept: '*/*' });
+    writeFileSync(join(pasta, 'cpma-segredo-camera.txt'), 'novo');
+    expect(cabecalhosEnviados('http://127.0.0.1:8001/camera/capture')).toMatchObject({ 'X-CPMA-Camera': 'novo' });
   });
 });
 

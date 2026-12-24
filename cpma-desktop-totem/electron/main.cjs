@@ -156,6 +156,34 @@ function checkFacialServiceRunning(callback) {
   });
 }
 
+// Segredo das rotas /camera/* do servico facial (B79): o servico o grava ao subir; aqui ele so e lido e posto
+// no cabecalho, no processo principal, para a tela nunca o ver. Lido a cada pedido: reiniciar o servico sorteia outro.
+function arquivoDoSegredoDaCamera() {
+  return process.env.CPMA_FACIAL_SEGREDO_ARQUIVO || path.join(os.tmpdir(), 'cpma-segredo-camera.txt');
+}
+
+function ehRotaDeCamera(url) {
+  try {
+    const alvo = new URL(url);
+    return alvo.hostname === '127.0.0.1' && alvo.port === '8001' && alvo.pathname.startsWith('/camera/');
+  } catch {
+    return false;
+  }
+}
+
+function porSegredoDaCamera(sessao) {
+  sessao.webRequest.onBeforeSendHeaders((detalhes, responder) => {
+    if (!ehRotaDeCamera(detalhes.url)) return responder({ requestHeaders: detalhes.requestHeaders });
+    let segredo = '';
+    try {
+      segredo = fs.readFileSync(arquivoDoSegredoDaCamera(), 'utf8').trim();
+    } catch {
+      // servico ainda subindo ou de outra instalacao: vai sem, e ele responde 403
+    }
+    responder({ requestHeaders: segredo ? { ...detalhes.requestHeaders, 'X-CPMA-Camera': segredo } : detalhes.requestHeaders });
+  });
+}
+
 // Localiza o diretório do cpma-facial-service tanto em desenvolvimento quanto empacotado
 function resolveFacialServicePath() {
   const candidates = [
@@ -265,6 +293,7 @@ function createWindow() {
   const devServerUrl = process.env.VITE_DEV_SERVER_URL;
   const isDev = (process.env.NODE_ENV === 'development' || !app.isPackaged) && !!devServerUrl;
   aplicarTravas(mainWindow, { origens: isDev ? origensDoDev(devServerUrl) : [] });
+  porSegredoDaCamera(mainWindow.webContents.session);
 
   mainWindow.webContents.on('did-fail-load', (event, errorCode, errorDescription) => {
     console.error('Falha ao carregar conteúdo da janela do totem:', errorCode, errorDescription);

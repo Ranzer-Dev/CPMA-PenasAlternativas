@@ -5,6 +5,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from app.biometrics import Analise, ModeloIndisponivel, ResultadoComparacao
+from app import segredo
 from app.main import app, obter_camera, obter_motor
 
 IMG = base64.b64encode(b"imagem").decode()
@@ -56,7 +57,7 @@ class CameraFalsa:
 
 @pytest.fixture
 def cliente():
-    yield TestClient(app)
+    yield TestClient(app, headers={segredo.CABECALHO: segredo.obter_segredo()})
     app.dependency_overrides.clear()
 
 

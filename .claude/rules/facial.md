@@ -15,4 +15,5 @@ Detalhes: [biometria](../../docs/ia/biometria.md), [api](../../docs/ia/api.md), 
 - Regras puras (proporcao, vivacidade, normalizacao, similaridade) ficam em `cpma-facial-service/app/regras.py`; o motor com modelos em `cpma-facial-service/app/biometrics.py`; a webcam em `cpma-facial-service/app/camera.py`. Regra nova entra em `regras.py` com teste.
 - Os modelos ficam em `cpma-facial-service/app/data/`; nao os apague nem os troque sem rodar `cpma-facial-service/tests/test_motor.py`.
 - O totem empacota esta pasta (`extraResources` em `cpma-desktop-totem/package.json`): arquivo novo precisa de caminho relativo.
+- `/camera/*` exige `X-CPMA-Camera` com o segredo de `cpma-facial-service/app/segredo.py`, posto pelo Electron do totem (B79). Rota nova que leia a webcam fica sob `/camera/`. Nao volte o CORS para `*`.
 - Prova: em `cpma-facial-service`, `.venv/bin/python -m pytest -q`.
