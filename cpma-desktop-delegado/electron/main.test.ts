@@ -75,6 +75,7 @@ describe('travas do Electron no painel (B78)', () => {
     expect(janela.abrirJanela({ url: 'https://exemplo.invalid' })).toEqual({ action: 'deny' });
     expect(navegar('https://exemplo.invalid/')).toBe(false);
     expect(navegar('file:///opt/cpma/dist/index.html')).toBe(true);
+    expect(navegar('nao e um endereco')).toBe(false);
   });
 
   it('em desenvolvimento, a origem do Vite tambem vale', async () => {

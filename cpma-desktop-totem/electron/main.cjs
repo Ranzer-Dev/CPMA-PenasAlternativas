@@ -302,7 +302,7 @@ function createWindow() {
   // Tela que cai (falta de memoria, GPU) recarrega sozinha: no quiosque nao ha quem aperte F5 (B77).
   // A espera de 1 s evita recarregar sem parar se ela cair de novo logo ao abrir.
   mainWindow.webContents.on('render-process-gone', (_evento, detalhes) => {
-    console.error('A tela do totem parou:', detalhes?.reason);
+    console.error('A tela do totem parou:', detalhes.reason);
     setTimeout(() => {
       if (!encerrando && mainWindow) mainWindow.webContents.reload();
     }, 1000);

@@ -66,4 +66,13 @@ describe('ConfigServidorModal: Testar Conexão (B61)', () => {
     expect(await screen.findByText(/banco de dados não está respondendo/)).toBeTruthy();
     expect(api.verificarTerminal).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ['com motivo, mostra o motivo', new TotemApiError('Sem resposta do servidor.', 0, 'NETWORK_OFFLINE'), 'Sem resposta do servidor.'],
+    ['sem motivo, o texto padrão', {}, 'Falha ao conectar ao servidor no IP informado.'],
+  ])('servidor fora do ar: %s', async (_nome, erro, texto) => {
+    api.verificarStatusServidor.mockRejectedValue(erro);
+    testar();
+    expect(await screen.findByText(texto)).toBeTruthy();
+  });
 });

@@ -24,7 +24,14 @@ describe('quadroDoVideo (B84)', () => {
     expect(quadroDoVideo(video(0, 0))).toBeNull();
     expect(quadroDoVideo(video(640, 480, 1))).toBeNull();
     expect(quadroDoVideo(null)).toBeNull();
+    expect(quadroDoVideo(video(640, 0))).toBeNull();
+    expect(quadroDoVideo(video(0, 480))).toBeNull();
     expect(ctx.drawImage).not.toHaveBeenCalled();
+  });
+
+  it('com o primeiro quadro (HAVE_CURRENT_DATA = 2) ja tira a foto', () => {
+    desenho();
+    expect(quadroDoVideo(video(640, 480, 2))).toBe('data:image/jpeg;base64,FOTO');
   });
 
   it('recorta o quadrado do centro em vez de esticar 640x480 para 400x400', () => {

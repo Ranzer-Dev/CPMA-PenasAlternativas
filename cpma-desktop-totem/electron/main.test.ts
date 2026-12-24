@@ -18,7 +18,7 @@ let app: any;
 let atalhos: string[];
 let handlers: Record<string, (...args: any[]) => any>;
 
-let saudeDoSidecar: 'ok' | 'fora' | 'ok-e-depois-tempo' = 'ok';
+let saudeDoSidecar: 'ok' | 'fora' | 'ok-e-depois-tempo' | 'calado' = 'ok';
 let corpoDescartado = false;
 let outraInstanciaAberta = false;
 let processoPython: EventEmitter | null = null;
@@ -70,6 +70,7 @@ async function abrir(ambiente: Record<string, string> = {}) {
         let aoEsgotar = () => {};
         const pedido = Object.assign(new EventEmitter(), { setTimeout(_ms: number, f: () => void) { aoEsgotar = f; }, abort() {}, destroy() {} });
         if (saudeDoSidecar === 'fora') setImmediate(() => pedido.emit('error', new Error('ECONNREFUSED')));
+        else if (saudeDoSidecar === 'calado') setImmediate(() => aoEsgotar()); // nem responde nem recusa
         else {
           fn({ statusCode: 200, resume() { corpoDescartado = true; } });
           // sem ler o corpo, o socket fica parado e o prazo de 800 ms estoura depois da resposta
@@ -239,6 +240,7 @@ describe('travas do Electron (B78)', () => {
     expect(janela.abrirJanela({ url: 'https://exemplo.invalid' })).toEqual({ action: 'deny' });
     expect(navegar('https://exemplo.invalid/pagina')).toBe(false);
     expect(navegar('http://192.168.0.50:3001/')).toBe(false);
+    expect(navegar('nao e um endereco')).toBe(false);
     expect(navegar('file:///opt/cpma/dist/index.html')).toBe(true);
   });
 
@@ -275,6 +277,7 @@ describe('segredo da camera (B79)', () => {
     expect(cabecalhosEnviados('http://127.0.0.1:8001/health')).toEqual({ Accept: '*/*' });
     expect(cabecalhosEnviados('http://10.0.0.5:8080/api/v1/totem/status')).toEqual({ Accept: '*/*' });
     expect(cabecalhosEnviados('http://outro.invalid:8001/camera/capture')).toEqual({ Accept: '*/*' });
+    expect(cabecalhosEnviados('nao e um endereco')).toEqual({ Accept: '*/*' });
   });
 
   it('le o arquivo a cada pedido (o servico sorteia outro ao reiniciar) e, sem arquivo, nao inventa', async () => {
@@ -329,6 +332,21 @@ describe('servico facial ja no ar (B75)', () => {
 
     expect(processoPython).toBeNull();
     expect(corpoDescartado).toBe(true);
+  });
+
+  it('servico que nao responde em 800 ms conta como fora: o totem sobe o seu', async () => {
+    mkdirSync(join(pasta, 'cpma-facial-service/app'), { recursive: true });
+    writeFileSync(join(pasta, 'cpma-facial-service/app/main.py'), '');
+    vi.spyOn(console, 'log').mockImplementation(() => {});
+    saudeDoSidecar = 'calado';
+    const recursosAntes = (process as any).resourcesPath;
+    (process as any).resourcesPath = join(pasta, 'recursos'); // so o Electron define
+    onTestFinished(() => { (process as any).resourcesPath = recursosAntes; });
+    await abrir();
+    await new Promise((r) => setImmediate(r));
+    await new Promise((r) => setImmediate(r));
+
+    expect(processoPython).not.toBeNull();
   });
 });
 

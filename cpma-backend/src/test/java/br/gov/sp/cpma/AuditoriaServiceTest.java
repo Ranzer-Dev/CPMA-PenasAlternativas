@@ -174,7 +174,7 @@ class AuditoriaServiceTest {
     }
 
     @ParameterizedTest(name = "limite {0} pede {1} ao banco")
-    @CsvSource({"2, 2", "0, 150", ", 150"})
+    @CsvSource({"2, 2", "1, 1", "0, 150", "-3, 150", ", 150"})
     void limiteSoValeQuandoPositivo(Integer limite, int pedidos) {
         auditoriaService.listarLogs(limite, null, null);
 

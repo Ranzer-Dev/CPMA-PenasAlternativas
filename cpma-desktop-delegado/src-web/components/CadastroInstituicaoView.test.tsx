@@ -71,10 +71,16 @@ describe('erro ao criar tipo (B85)', () => {
     }));
     render(<CadastroInstituicaoView onVoltar={() => {}} />);
     fireEvent.click(await screen.findByText('+ Novo Tipo'));
+    expect(screen.queryByRole('alert')).toBeNull();
     const janela = document.querySelector('.fixed.inset-0')!;
     fireEvent.change(janela.querySelector('input')!, { target: { value: 'Escola' } });
     fireEvent.submit(janela.querySelector('form')!);
     const msg = await screen.findByText('Ja existe o tipo de instituicao Escola.');
     expect(janela.contains(msg)).toBe(true);
+
+    // fechar e abrir de novo comeca sem o aviso anterior
+    fireEvent.click(screen.getByText('Cancelar'));
+    fireEvent.click(screen.getByText('+ Novo Tipo'));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 });

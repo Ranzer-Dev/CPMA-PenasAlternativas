@@ -27,12 +27,14 @@ describe('HeaderSaaS: estado do servidor (B61)', () => {
     montar();
     expect(screen.getByText(/Verificando servidor/)).toBeTruthy();
     expect(screen.queryByText(/Ativo/)).toBeNull();
+    expect(screen.queryByText(/fora do ar/)).toBeNull();
   });
 
   it('servidor com banco respondendo: banco ativo', async () => {
     get.mockResolvedValue({ status: 'UP', service: 'cpma-backend', database: 'PostgreSQL' });
     montar();
     expect(await screen.findByText('PostgreSQL Ativo')).toBeTruthy();
+    expect(screen.queryByText(/fora do ar/)).toBeNull();
   });
 
   it('503 DATABASE_UNAVAILABLE: banco fora, não "API Offline"', async () => {
