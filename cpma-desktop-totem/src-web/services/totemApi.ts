@@ -147,9 +147,24 @@ function montarCabecalhos(
   return headers;
 }
 
+/**
+ * Resposta de sucesso com JSON vazio ou quebrado e erro, nao sucesso nulo; tempo esgotado na leitura sobe
+ * como AbortError e vira NETWORK_TIMEOUT (B76). Em resposta de erro, corpo ilegivel so perde a mensagem.
+ */
 async function lerCorpo(response: Response): Promise<unknown> {
   const isJson = (response.headers.get('content-type') || '').includes('application/json');
-  return isJson ? response.json().catch(() => null) : response.text().catch(() => '');
+  if (!isJson) return response.text().catch(() => '');
+  try {
+    return await response.json();
+  } catch (err: any) {
+    if (err?.name === 'AbortError') throw err;
+    if (!response.ok) return null;
+    throw new TotemApiError(
+      'O servidor respondeu sem os dados esperados. Tente de novo.',
+      response.status,
+      'INVALID_RESPONSE',
+    );
+  }
 }
 
 function erroDaResposta(status: number, body: unknown): TotemApiError {

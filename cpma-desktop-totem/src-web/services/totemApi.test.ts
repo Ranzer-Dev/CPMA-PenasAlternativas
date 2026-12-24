@@ -127,6 +127,23 @@ describe('erros', () => {
     expect(await pedido).toMatchObject({ status: 0, errorCode: 'NETWORK_TIMEOUT' });
   });
 
+  it('B76: 200 JSON com corpo vazio ou quebrado e erro INVALID_RESPONSE, nao sucesso nulo', async () => {
+    fetchFalso({ '/totem/etapa1/validar-codigo': () => new Response('', { status: 200, headers: { 'content-type': 'application/json' } }) });
+    await expect(totemApi.validarCodigoEtapa1('123456')).rejects.toMatchObject({ errorCode: 'INVALID_RESPONSE' });
+    fetchFalso({ '/totem/etapa1/validar-codigo': () => new Response('{quebr', { status: 200, headers: { 'content-type': 'application/json' } }) });
+    await expect(totemApi.validarCodigoEtapa1('123456')).rejects.toMatchObject({ errorCode: 'INVALID_RESPONSE' });
+  });
+
+  it('B76: tempo esgotado durante a leitura do corpo e NETWORK_TIMEOUT', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      status: 200, ok: true,
+      headers: new Headers({ 'content-type': 'application/json' }),
+      json: async () => { throw new DOMException('aborted', 'AbortError'); },
+      text: async () => '',
+    })));
+    await expect(totemApi.validarCodigoEtapa1('123456')).rejects.toMatchObject({ errorCode: 'NETWORK_TIMEOUT' });
+  });
+
   it('204 devolve undefined', async () => {
     fetchFalso({ '/totem/status': () => new Response(null, { status: 204 }) });
     expect(await totemApi.verificarStatusServidor()).toBeUndefined();
