@@ -28,6 +28,15 @@ MOLDURA = "MOLDURA_DE_DISPOSITIVO_DETECTADA"
 REFLEXO = "REFLEXO_ESPECULAR_DE_TELA_DETECTADO"
 PELE = "DISTRIBUICAO_DE_PELE_INCOMPATIVEL"
 ROSTO_INVALIDO = "ROSTO_INVALIDO"
+# Sem rosto nao ha o que dar por vivo (B80): antes vinha isLive true sem motivo.
+SEM_ROSTO = "SEM_ROSTO"
+
+# Limites da imagem recebida (B80). Os bytes sao conferidos antes de decodificar; os pixels, pelo OpenCV
+# (OPENCV_IO_MAX_IMAGE_PIXELS, posto em app/__init__.py), que recusa ler o cabecalho de imagem maior: um PNG
+# de poucos KiB pode descomprimir em gigabytes. A imagem aceita e reduzida para LADO_DE_TRABALHO no lado maior.
+LIMITE_BYTES_DA_IMAGEM = 15 * 2**20
+LIMITE_PIXELS_DA_IMAGEM = 40_000_000
+LADO_DE_TRABALHO = 1280
 
 
 def proporcao_de_rosto(largura: int, altura: int) -> bool:
@@ -114,6 +123,64 @@ def bytes_do_base64(texto: str) -> bytes:
         return base64.b64decode(texto)
     except binascii.Error as e:
         raise ValueError(f"Base64 invalido: {e}") from e
+
+
+def pixels_aceitos(largura: int, altura: int) -> bool:
+    return 0 < largura and 0 < altura and largura * altura <= LIMITE_PIXELS_DA_IMAGEM
+
+
+def dimensoes_da_imagem(dados: bytes) -> Optional[Tuple[int, int]]:
+    """(largura, altura) lidas do cabecalho de JPEG, PNG, WebP ou BMP, sem decodificar (B80); None se nao reconhece."""
+    try:
+        if dados.startswith(b"\x89PNG\r\n\x1a\n") and dados[12:16] == b"IHDR":
+            return int.from_bytes(dados[16:20], "big"), int.from_bytes(dados[20:24], "big")
+        if dados.startswith(b"\xff\xd8"):
+            return _dimensoes_jpeg(dados)
+        if dados.startswith(b"RIFF") and dados[8:12] == b"WEBP":
+            return _dimensoes_webp(dados)
+        if dados.startswith(b"BM") and len(dados) >= 26:
+            return (int.from_bytes(dados[18:22], "little", signed=True),
+                    abs(int.from_bytes(dados[22:26], "little", signed=True)))
+    except IndexError:
+        return None
+    return None
+
+
+# Marcadores SOF do JPEG (inicio do quadro, com altura e largura); C4, C8 e CC nao sao SOF.
+_SOF = {0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF}
+
+
+def _dimensoes_jpeg(dados: bytes) -> Optional[Tuple[int, int]]:
+    i = 2
+    while i + 4 <= len(dados):
+        if dados[i] != 0xFF:
+            return None
+        marcador = dados[i + 1]
+        if marcador == 0xFF:  # preenchimento
+            i += 1
+            continue
+        if marcador in (0x01, *range(0xD0, 0xD9)):  # sem tamanho
+            i += 2
+            continue
+        tamanho = int.from_bytes(dados[i + 2:i + 4], "big")
+        if marcador in _SOF:
+            if i + 9 > len(dados):
+                return None
+            return int.from_bytes(dados[i + 7:i + 9], "big"), int.from_bytes(dados[i + 5:i + 7], "big")
+        i += 2 + tamanho
+    return None
+
+
+def _dimensoes_webp(dados: bytes) -> Optional[Tuple[int, int]]:
+    trecho = dados[12:16]
+    if trecho == b"VP8 " and len(dados) >= 30:
+        return int.from_bytes(dados[26:28], "little") & 0x3FFF, int.from_bytes(dados[28:30], "little") & 0x3FFF
+    if trecho == b"VP8L" and len(dados) >= 25:
+        bits = int.from_bytes(dados[21:25], "little")
+        return (bits & 0x3FFF) + 1, ((bits >> 14) & 0x3FFF) + 1
+    if trecho == b"VP8X" and len(dados) >= 30:
+        return int.from_bytes(dados[24:27], "little") + 1, int.from_bytes(dados[27:30], "little") + 1
+    return None
 
 
 def limiar_valido(limiar: Optional[float]) -> bool:

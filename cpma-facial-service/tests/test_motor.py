@@ -30,10 +30,10 @@ def test_sem_modelos_nao_ha_rostos(motor):
     assert motor.detect_faces(IMG_A) == []
 
 
-def test_sem_rosto_em_a_nao_confere_e_nao_avalia_vivacidade(motor, monkeypatch):
+def test_sem_rosto_em_a_nao_confere_e_nao_conta_como_vivo(motor, monkeypatch):
     preparar(motor, monkeypatch, [], [ROSTO])
     r = motor.comparar(IMG_A, IMG_B, 0.65)
-    assert (r.match, r.confidence, r.is_live, r.spoof_reason) == (False, 0.0, True, None)
+    assert (r.match, r.confidence, r.is_live, r.spoof_reason) == (False, 0.0, False, regras.SEM_ROSTO)
 
 
 def test_rosto_a_nao_vivo_nao_confere(motor, monkeypatch):
@@ -77,7 +77,7 @@ def test_sem_o_arquivo_do_modelo_o_motor_diz_que_nao_reconhece():
 def test_analisar_sem_rosto(motor, monkeypatch):
     monkeypatch.setattr(motor, "detect_faces", lambda img: [])
     a = motor.analisar(IMG_A)
-    assert (a.rostos, a.is_live, a.spoof_reason) == ([], True, None)
+    assert (a.rostos, a.is_live, a.spoof_reason) == ([], False, regras.SEM_ROSTO)
 
 
 def test_analisar_avalia_so_o_maior_rosto(motor, monkeypatch):

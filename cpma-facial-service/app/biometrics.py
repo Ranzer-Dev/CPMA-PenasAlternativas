@@ -66,16 +66,26 @@ class BiometricEngine:
         self._trava_deteccao = threading.Lock()
 
     def decode_image_from_base64(self, base64_str: str) -> np.ndarray:
-        img = cv2.imdecode(np.frombuffer(regras.bytes_do_base64(base64_str), np.uint8), cv2.IMREAD_COLOR)
-        if img is None:
-            raise ValueError("Unable to decode image from provided base64 string")
-        return img
+        return self.decode_image_from_bytes(regras.bytes_do_base64(base64_str.strip()))
 
     def decode_image_from_bytes(self, img_bytes: bytes) -> np.ndarray:
-        img = cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
+        """Imagem vazia, grande demais ou ilegivel e ValueError (400); a aceita sai com no maximo 1280 px de lado (B80)."""
+        if not img_bytes:
+            raise ValueError("Imagem vazia")
+        if len(img_bytes) > regras.LIMITE_BYTES_DA_IMAGEM:
+            raise ValueError("Imagem grande demais")
+        dimensoes = regras.dimensoes_da_imagem(img_bytes)
+        if dimensoes is None:
+            raise ValueError("Formato de imagem nao aceito: use JPEG, PNG, WebP ou BMP")
+        if not regras.pixels_aceitos(*dimensoes):
+            raise ValueError("Imagem grande demais")
+        try:
+            img = cv2.imdecode(np.frombuffer(img_bytes, np.uint8), cv2.IMREAD_COLOR)
+        except cv2.error as e:
+            raise ValueError("Imagem ilegivel") from e
         if img is None:
-            raise ValueError("Unable to decode image from provided raw bytes")
-        return img
+            raise ValueError("Imagem ilegivel ou com pixels demais")
+        return _reduzir(img)
 
     def detect_faces(self, img: np.ndarray) -> List[regras.Caixa]:
         """Rostos (x, y, w, h), maior primeiro: YuNet; sem YuNet ou sem rosto valido, Haar cascade.
@@ -153,7 +163,7 @@ class BiometricEngine:
         """Rostos da imagem e vivacidade do maior; sem rosto, vivo e sem motivo."""
         rostos = self.detect_faces(img)
         if not rostos:
-            return Analise(rostos, True, None)
+            return Analise(rostos, False, regras.SEM_ROSTO)
         vivo, motivo, _ = self.check_anti_spoofing(img, rostos[0])
         return Analise(rostos, vivo, motivo)
 
@@ -164,7 +174,7 @@ class BiometricEngine:
         """
         rostos_a = self.detect_faces(img_a)
         if not rostos_a:
-            return ResultadoComparacao(False, 0.0, True, None)
+            return ResultadoComparacao(False, 0.0, False, regras.SEM_ROSTO)
         vivo, motivo, _ = self.check_anti_spoofing(img_a, rostos_a[0])
         rostos_b = self.detect_faces(img_b)
         if not rostos_b or not vivo:
@@ -202,3 +212,12 @@ def _fracao_pele(rosto: np.ndarray) -> float:
     ycrcb = cv2.cvtColor(rosto, cv2.COLOR_BGR2YCrCb)
     return regras.fracao_pele(ycrcb[:, :, 1], ycrcb[:, :, 2])
 
+
+def _reduzir(img: np.ndarray) -> np.ndarray:
+    """Lado maior ate LADO_DE_TRABALHO, mantendo a proporcao: deteccao e recorte nao precisam de mais."""
+    altura, largura = img.shape[:2]
+    maior = max(altura, largura)
+    if maior <= regras.LADO_DE_TRABALHO:
+        return img
+    escala = regras.LADO_DE_TRABALHO / maior
+    return cv2.resize(img, (round(largura * escala), round(altura * escala)), interpolation=cv2.INTER_AREA)
