@@ -6,6 +6,7 @@ import br.gov.sp.cpma.api.security.SecurityConfig;
 import br.gov.sp.cpma.api.security.TotemSecurityFilter;
 import br.gov.sp.cpma.domain.repository.LogAcessoApenadoRepository;
 import br.gov.sp.cpma.domain.service.TokenService;
+import br.gov.sp.cpma.domain.service.SaudeDoBanco;
 import br.gov.sp.cpma.domain.service.TotemService;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -42,6 +43,9 @@ public class ReconhecimentoFacialSecurityTest {
 
     @MockBean
     private TotemService totemService;
+
+    @MockBean
+    private SaudeDoBanco saudeDoBanco;
 
     @MockBean
     private LogAcessoApenadoRepository logAcessoRepository;

@@ -14,7 +14,7 @@ import {
   LogOut,
 } from 'lucide-react';
 import { TotemConfig, TotemStatusResponse } from '../types';
-import { getTotemConfig, saveTotemConfig, totemApi } from '../services/totemApi';
+import { getTotemConfig, saveTotemConfig, totemApi, TotemApiError } from '../services/totemApi';
 import { PinOperador } from './PinOperador';
 import { TecladoNumerico } from './TecladoNumerico';
 
@@ -22,6 +22,21 @@ interface ConfigServidorModalProps {
   isOpen: boolean;
   onClose: () => void;
   onSaved: (newConfig: TotemConfig, status: TotemStatusResponse | null) => void;
+}
+
+/** O que o operador precisa corrigir, pelo código que o servidor devolveu (B61). */
+function motivoDaFalha(err: unknown): string {
+  const codigo = err instanceof TotemApiError ? err.errorCode : undefined;
+  switch (codigo) {
+    case 'UNAUTHORIZED_TERMINAL_DEVICE':
+      return 'O servidor respondeu, mas recusou a chave do terminal. Confira a chave digitada.';
+    case 'UNAUTHORIZED_NETWORK_IP':
+      return 'O servidor respondeu, mas não libera o IP deste totem. Peça ao responsável para incluí-lo na lista.';
+    case 'DATABASE_UNAVAILABLE':
+      return 'O servidor respondeu, mas o banco de dados não está respondendo.';
+    default:
+      return (err as Error | undefined)?.message || 'Falha ao conectar ao servidor no IP informado.';
+  }
 }
 
 export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
@@ -65,16 +80,14 @@ export const ConfigServidorModal: React.FC<ConfigServidorModalProps> = ({
     setTestResult(null);
     try {
       const resp = await totemApi.verificarStatusServidor(formData);
+      await totemApi.verificarTerminal(formData);
       setTestResult({
         ok: true,
         message: `Conectado com sucesso ao PC do Delegado (${formData.serverIp}:${formData.serverPort})!`,
         details: resp,
       });
     } catch (err: any) {
-      setTestResult({
-        ok: false,
-        message: err?.message || 'Falha ao conectar ao servidor no IP informado.',
-      });
+      setTestResult({ ok: false, message: motivoDaFalha(err) });
     } finally {
       setTesting(false);
     }

@@ -55,6 +55,7 @@ Electron (`cpma-desktop-delegado/electron/main.cjs`, `cpma-desktop-delegado/elec
 
 - `listarPorUsuario` vem da pena mais recente para a mais antiga. Qual pena cada tela usa: [penas](penas.md).
 - O painel ainda manda `adminId` (1 quando nao ha sessao) em `payloadDoUsuario` e na geracao de codigo, mas o servidor usa o administrador do token (B19). Nao dependa do `adminId` em codigo novo.
+- `HeaderSaaS` comeca em "Verificando servidor…" e depois mostra banco ativo, "Banco de dados fora do ar" (503 `DATABASE_UNAVAILABLE`) ou "API Offline" (B61; `HeaderSaaS.test.tsx`).
 - `HeaderSaaS` e o `/totem/status` sao a unica chamada que roda sozinha em intervalo; nao adicione outras sem `cancelado`/limpeza no `useEffect`.
 - Lista que falhou ao carregar nao e lista vazia: mostre o erro, como a tela de ponto faz com as penas (`penasCarregadas`). "Nenhuma pena" so com a resposta em maos.
 - Ficha (`DetalheApenadoView`), "Gerar PIN Totem (24h)": pede confirmacao antes de `POST /totem/codigo-temporario`, porque o servidor cancela o codigo ativo do apenado e o que ele ja recebeu deixa de valer (B90).

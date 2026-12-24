@@ -62,7 +62,8 @@ PAINEL: sem token, mas so dos IPs de `cpma.painel.allowed-ips` (403 `PAINEL_FORA
 | GET `/auditoria/logs` | ADMIN | query opcional `limite` (padrao 150), `termo`, `apenasFalhas` -> `LogAuditoriaDTO`, mais novos primeiro. Filtro e limite rodam no banco (`LogAcessoApenadoRepository.buscar`, B68): o termo e texto literal (`%` e `_` nao sao curinga) e procura em nome e CPF do apenado, codigo tentado, mensagem e codigo do metodo |
 | GET `/auditoria/eventos` | ADMIN | query opcional `limite` (padrao 150, maximo 500) -> `EventoAdministrativoDTO`, mais recente primeiro (B19) |
 | GET `/auditoria/estatisticas` | ADMIN | `EstatisticasAuditoriaDTO`, contado no banco (B68). Falha biometrica: metodo biometrico ou mensagem com "biometric" ou "rosto", a mesma regra do risco CRITICO |
-| GET `/totem/status` | ANON, sem filtro de IP | `status`, `service`, `database` |
+| GET `/totem/status` | ANON, sem filtro de IP | `status`, `service`, `database`, so com o banco respondendo (`SaudeDoBanco`, `SELECT 1`); banco fora: 503 `DATABASE_UNAVAILABLE` (B61). A espera por conexao e de 3 s (`spring.datasource.hikari.connection-timeout`) |
+| GET `/totem/terminal` | IP liberado e `X-Totem-Terminal-Key` | 200 `{terminalAutorizado: true}`; o filtro recusa antes com 403 `UNAUTHORIZED_NETWORK_IP` ou `UNAUTHORIZED_TERMINAL_DEVICE`. Usada pelo "Testar Conexão" do totem (B61) |
 | POST `/totem/codigo-temporario` | ADMIN | `GerarCodigoAcessoRequest` (`minutosValidade` ausente ou <=0 vale 60) -> 201 `CodigoAcessoResponse`. O administrador do codigo e o do token; o `adminId` do corpo e ignorado (B19) |
 | POST `/totem/etapa1/validar-codigo` | TOTEM | `ValidarCodigoEtapa1Request`; 400 `INVALID_OR_EXPIRED_CODE`, `USER_PHOTO_NOT_REGISTERED`; 429 `TOO_MANY_ATTEMPTS` (tambem na etapa 2) |
 | POST `/totem/etapa2/validar-biometria` | TOTEM | `ValidarBiometriaEtapa2Request` -> `ValidarAcessoResponse` com `tokenSessao`; 403 `BIOMETRIA_MISMATCH` |

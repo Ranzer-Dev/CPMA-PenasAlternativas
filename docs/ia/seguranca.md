@@ -27,10 +27,10 @@ O backend nao usa Spring Security (o `pom.xml` nao o traz). A protecao e feita p
 | Rota | Filtro que atua | Exige |
 |---|---|---|
 | `/auth/*` | `PainelNaRedeFilter` | IP em `cpma.painel.allowed-ips`; sem token |
-| `/totem/status` | nenhum | nada |
+| `/totem/status` | nenhum | nada. Nao confere chave nem IP: por isso a chave e conferida em `/totem/terminal`, e nao aqui, para nao virar teste de chave aberto a qualquer IP |
 | `/usuarios`, `/penas`, `/instituicoes`, `/registros-trabalho`, `/auditoria` | `AdminAuthFilter` | token `ADMIN` vindo de IP em `cpma.painel.allowed-ips`; token `APENADO_SESSION` so onde `PoliticaAcessoApenado` permite |
 | `/totem/codigo-temporario` | `AdminAuthFilter` | token `ADMIN` (sem IP e sem chave) |
-| `/totem/etapa1/*`, `/totem/etapa2/*` | `TotemSecurityFilter` | IP liberado e `X-Totem-Terminal-Key`; sem JWT |
+| `/totem/etapa1/*`, `/totem/etapa2/*`, `/totem/terminal` | `TotemSecurityFilter` | IP liberado e `X-Totem-Terminal-Key`; sem JWT |
 | `/totem/reconhecer` | os dois filtros | token `ADMIN` e IP liberado; sem chave do terminal, porque quem chama e o painel (B47) |
 
 - `PoliticaAcessoApenado.permite`: so GET, so com `usuarioId` no token, e a rota inteira precisa casar com os padroes. Rota de pena vale se `PenaRepository` disser que o dono e o mesmo usuario do token.

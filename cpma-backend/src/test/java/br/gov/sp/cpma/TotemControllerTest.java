@@ -4,6 +4,7 @@ import br.gov.sp.cpma.api.controller.TotemController;
 import br.gov.sp.cpma.api.dto.*;
 import br.gov.sp.cpma.api.exception.DomainException;
 import br.gov.sp.cpma.api.exception.GlobalExceptionHandler;
+import br.gov.sp.cpma.domain.service.SaudeDoBanco;
 import br.gov.sp.cpma.domain.service.TotemService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -37,6 +38,9 @@ public class TotemControllerTest {
 
     @MockBean
     private TotemService totemService;
+
+    @MockBean
+    private SaudeDoBanco saudeDoBanco;
 
     private static final String CHAVE_TERMINAL = "CPMA-TOTEM-KIOSK-TERMINAL-01-SP-GOV-AUTH-2026";
 
@@ -96,10 +100,20 @@ public class TotemControllerTest {
     @Test
     @DisplayName("Deve retornar status UP e identificacao do servico em GET /totem/status")
     void deveRetornarStatusDoTotemComSucesso() throws Exception {
+        when(saudeDoBanco.responde()).thenReturn(true);
         mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/totem/status"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"))
                 .andExpect(jsonPath("$.service").value("cpma-backend"));
+    }
+
+    @Test
+    @DisplayName("B61: banco que nao responde faz o status responder 503 DATABASE_UNAVAILABLE")
+    void statusComBancoFora() throws Exception {
+        when(saudeDoBanco.responde()).thenReturn(false);
+        mockMvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get("/totem/status"))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.code").value("DATABASE_UNAVAILABLE"));
     }
 
     @Test

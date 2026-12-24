@@ -1,7 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { BackendStatusResponse, ViewDelegado } from '../types';
-import { api } from '../services/api';
-import { Search, Database, WifiOff, ChevronRight } from 'lucide-react';
+import { api, ApiError } from '../services/api';
+import { Search, Database, WifiOff, ChevronRight, Loader2 } from 'lucide-react';
+
+/** Começa em verificando: antes da primeira resposta não se sabe nada (B61). */
+type EstadoServidor = 'verificando' | 'online' | 'banco-fora' | 'offline';
 
 interface HeaderSaaSProps {
   currentView: ViewDelegado;
@@ -20,7 +23,7 @@ export const HeaderSaaS: React.FC<HeaderSaaSProps> = ({
   onBuscarSubmit,
   subtitulo,
 }) => {
-  const [statusOnline, setStatusOnline] = useState<boolean>(true);
+  const [estado, setEstado] = useState<EstadoServidor>('verificando');
   const [dbLabel, setDbLabel] = useState<string>('Banco Local Ativo');
 
   useEffect(() => {
@@ -32,11 +35,11 @@ export const HeaderSaaS: React.FC<HeaderSaaSProps> = ({
           timeoutMs: 3000,
         });
         if (!mounted) return;
-        setStatusOnline(res?.status === 'UP');
+        setEstado(res?.status === 'UP' ? 'online' : 'offline');
         setDbLabel(res?.database ? `${res.database} Ativo` : 'API Local Ativa');
-      } catch {
+      } catch (err) {
         if (!mounted) return;
-        setStatusOnline(false);
+        setEstado(err instanceof ApiError && err.code === 'DATABASE_UNAVAILABLE' ? 'banco-fora' : 'offline');
       }
     };
 
@@ -111,12 +114,25 @@ export const HeaderSaaS: React.FC<HeaderSaaSProps> = ({
 
       {/* Right: Status Pill */}
       <div className="flex items-center space-x-3">
-        {statusOnline ? (
+        {estado === 'verificando' && (
+          <div className="hidden lg:flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-slate-50 text-slate-600 border border-slate-200 text-3xs font-semibold">
+            <Loader2 className="w-3 h-3 animate-spin" />
+            <span>Verificando servidor…</span>
+          </div>
+        )}
+        {estado === 'online' && (
           <div className="hidden lg:flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-3xs font-semibold">
             <Database className="w-3 h-3 text-emerald-600" />
             <span>{dbLabel}</span>
           </div>
-        ) : (
+        )}
+        {estado === 'banco-fora' && (
+          <div className="hidden lg:flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-amber-50 text-amber-800 border border-amber-200 text-3xs font-semibold">
+            <Database className="w-3 h-3 text-amber-600" />
+            <span>Banco de dados fora do ar</span>
+          </div>
+        )}
+        {estado === 'offline' && (
           <div className="hidden lg:flex items-center space-x-1.5 px-2.5 py-1 rounded-lg bg-red-50 text-red-700 border border-red-200 text-3xs font-semibold">
             <WifiOff className="w-3 h-3 text-red-600" />
             <span>API Offline (127.0.0.1:8080)</span>

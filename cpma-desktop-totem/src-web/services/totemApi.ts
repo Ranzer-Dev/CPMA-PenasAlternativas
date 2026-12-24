@@ -187,6 +187,17 @@ export const totemApi = {
     ),
 
   /**
+   * Confere IP e chave do terminal no servidor: 403 UNAUTHORIZED_TERMINAL_DEVICE (chave) ou
+   * UNAUTHORIZED_NETWORK_IP (rede). O /totem/status nao confere nenhum dos dois (B61).
+   */
+  verificarTerminal: (overrideConfig?: Partial<TotemConfig>) =>
+    totemFetch<{ terminalAutorizado: boolean }>(
+      '/totem/terminal',
+      { method: 'GET' },
+      { timeoutMs: 3500, overrideConfig },
+    ),
+
+  /**
    * Etapa 1: Valida o PIN de 6 dígitos sem consumi-lo
    */
   validarCodigoEtapa1: (codigo: string) =>

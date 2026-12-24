@@ -88,7 +88,8 @@ public class TotemSecurityFilter extends OncePerRequestFilter {
      */
     private static boolean isEndpointOperacaoTotem(String subPath) {
         return subPath.startsWith("/totem/etapa1")
-                || subPath.startsWith("/totem/etapa2");
+                || subPath.startsWith("/totem/etapa2")
+                || subPath.equals("/totem/terminal");
     }
 
     /** Comparacao em tempo constante; chave ausente nunca vale. */

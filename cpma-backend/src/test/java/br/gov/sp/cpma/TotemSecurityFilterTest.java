@@ -5,6 +5,7 @@ import br.gov.sp.cpma.api.dto.ValidarCodigoEtapa1Request;
 import br.gov.sp.cpma.api.dto.ValidarCodigoEtapa1Response;
 import br.gov.sp.cpma.api.security.TotemSecurityFilter;
 import br.gov.sp.cpma.domain.repository.LogAcessoApenadoRepository;
+import br.gov.sp.cpma.domain.service.SaudeDoBanco;
 import br.gov.sp.cpma.domain.service.TotemService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.DisplayName;
@@ -40,6 +41,9 @@ public class TotemSecurityFilterTest {
 
     @MockBean
     private TotemService totemService;
+
+    @MockBean
+    private SaudeDoBanco saudeDoBanco;
 
     @MockBean
     private LogAcessoApenadoRepository logAcessoRepository;
@@ -138,6 +142,7 @@ public class TotemSecurityFilterTest {
     @Test
     @DisplayName("Deve permitir GET /totem/status sem necessidade de chave de terminal para monitoramento de liveness")
     void devePermitirStatusSemChave() throws Exception {
+        when(saudeDoBanco.responde()).thenReturn(true);
         mockMvc.perform(get("/totem/status")
                         .with(request -> {
                             request.setRemoteAddr("127.0.0.1");
@@ -145,5 +150,27 @@ public class TotemSecurityFilterTest {
                         }))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("UP"));
+    }
+
+    @Test
+    @DisplayName("B61: GET /totem/terminal confere a chave: errada ou ausente da 403, certa da 200")
+    void terminalConfereAChave() throws Exception {
+        mockMvc.perform(get("/totem/terminal").header("X-Totem-Terminal-Key", "chave-errada"))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED_TERMINAL_DEVICE"));
+        mockMvc.perform(get("/totem/terminal"))
+                .andExpect(status().isForbidden());
+        mockMvc.perform(get("/totem/terminal").header("X-Totem-Terminal-Key", CHAVE_OFICIAL))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.terminalAutorizado").value(true));
+    }
+
+    @Test
+    @DisplayName("B61: GET /totem/terminal de IP fora da lista da 403 de rede, mesmo com a chave certa")
+    void terminalDeForaDaRede() throws Exception {
+        mockMvc.perform(get("/totem/terminal").header("X-Totem-Terminal-Key", CHAVE_OFICIAL)
+                        .with(pedido -> { pedido.setRemoteAddr("203.0.113.9"); return pedido; }))
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("UNAUTHORIZED_NETWORK_IP"));
     }
 }
